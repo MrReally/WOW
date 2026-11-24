@@ -2328,7 +2328,7 @@ export function createProjectsService(
           pickupTimingId=(await one<{id:string}>(client,`INSERT INTO projects.timings (project_id,title,starts_at,ends_at) VALUES ($1,$2,$3,$4) RETURNING id`,[input.projectId,`Забор подрядчиком: ${input.name.trim()}`,input.pickupAt,pickupEnd]))!.id;
           await query(client,`UPDATE projects.contractor_orders SET delivery_timing_id=$2,pickup_timing_id=$3 WHERE id=$1`,[row!.id,deliveryTimingId,pickupTimingId]);
         }
-        await query(client,`INSERT INTO projects.contractor_items (project_id,contractor_id,kind,pricing_mode,name,qty,price_eur,cost_eur,note,booked,order_id,paid_at) VALUES ($1,$2,'equipment','flat_total',$3,1,$4,$5,$6,$7,$8,CASE WHEN $5::numeric=0 THEN now() ELSE NULL END)`,[input.projectId,input.contractorId,input.name.trim(),input.clientPriceEUR,input.supplierPriceEUR,input.fulfillmentMode==='contractor_delivery'?'Цена подрядчика включает доставку':'Сухая аренда у подрядчика',input.booked??false,row!.id]);
+        await query(client,`INSERT INTO projects.contractor_items (project_id,contractor_id,kind,pricing_mode,name,qty,price_eur,cost_eur,note,booked,order_id,paid_at) VALUES ($1,$2,'equipment','flat_total',$3,1,$4,$5,$6,$7,$8,CASE WHEN $5::numeric=0 THEN now() ELSE NULL END)`,[input.projectId,input.contractorId,input.name.trim(),input.clientPriceEUR,input.supplierPriceEUR,null,input.booked??false,row!.id]);
         for (const line of input.lines) {
           const catalogItem=catalogItems.find(item=>item.id===line.catalogItemId)!;
           await query(client,`INSERT INTO projects.contractor_order_lines (order_id,catalog_item_id,name,note,qty) VALUES ($1,$2,$3,$4,$5)`,[row!.id,line.catalogItemId,line.name.trim(),catalogItem.note,line.qty]);
@@ -2368,7 +2368,7 @@ export function createProjectsService(
           pickupTimingId = null;
         }
         const row = await one<ContractorOrderRow>(client, `UPDATE projects.contractor_orders SET contractor_id=$2, warehouse_id=$3, name=$4, fulfillment_mode=$5, supplier_price_eur=$6, client_price_eur=$7, delivery_at=$8, pickup_at=$9, booked=$10, delivery_timing_id=$11, pickup_timing_id=$12 WHERE id=$1 RETURNING *`, [id, input.contractorId, input.warehouseId ?? null, input.name.trim(), input.fulfillmentMode, input.supplierPriceEUR, input.clientPriceEUR, input.deliveryAt ?? null, input.pickupAt ?? null, input.booked ?? false, deliveryTimingId, pickupTimingId]);
-        await query(client, `UPDATE projects.contractor_items SET contractor_id=$2, name=$3, price_eur=$4, cost_eur=$5, note=$6, booked=$7 WHERE order_id=$1`, [id, input.contractorId, input.name.trim(), input.clientPriceEUR, input.supplierPriceEUR, input.fulfillmentMode === "contractor_delivery" ? "Цена подрядчика включает доставку" : "Сухая аренда у подрядчика", input.booked ?? false]);
+        await query(client, `UPDATE projects.contractor_items SET contractor_id=$2, name=$3, price_eur=$4, cost_eur=$5, note=$6, booked=$7 WHERE order_id=$1`, [id, input.contractorId, input.name.trim(), input.clientPriceEUR, input.supplierPriceEUR, null, input.booked ?? false]);
         await query(client, `DELETE FROM projects.contractor_order_lines WHERE order_id=$1`, [id]);
         for (const line of input.lines) {
           const catalogItem = catalogItems.find(item => item.id === line.catalogItemId)!;
