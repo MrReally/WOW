@@ -7,6 +7,8 @@ export const SITE_IMPORT_STATUSES = [
   "received",
   "processing",
   "needs_review",
+  /** R3 preflight completed; R4 is the only phase allowed to import business objects. */
+  "ready_for_import",
   "imported",
   "failed",
   "retryable_failure",
