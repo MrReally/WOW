@@ -18,10 +18,10 @@ The dedicated Windows host runs SEVER development without changing the GitHub re
 - Git for Windows
 - Node.js 20 or newer
 - pnpm 10.33.0 through Corepack
-- Docker Desktop with Linux containers
+- PostgreSQL 17 server and client tools (default `C:\Program Files\PostgreSQL\17\bin`; override with `SEVER_PG_BIN`)
 - GitHub SSH access for the repository
 
-WSL is not required. The repository and agent worktrees use native Windows paths. Verification uses a separate Docker Compose project and test database on 127.0.0.1:55432; it does not use the application database. This preparation has not yet been validated on the target Windows host.
+WSL and Docker are not required. The full gate starts an isolated native PostgreSQL cluster on demand at `127.0.0.1:55432`, stored under `state/isolated-pg17`. It verifies the server data directory before any database writes. Each full run drops and recreates only `sever_test` in that verified cluster; do not put useful data there. The separate `sever` database in this cluster supports a negative test. Cluster authentication trusts local connections, so it must listen only on loopback and contain no real data.
 
 ## First installation
 
@@ -34,7 +34,7 @@ cd C:\ServerApps\SEVER-dev\repo
 .\scripts\agent\bootstrap-windows.ps1
 ```
 
-The bootstrap script validates the environment, creates runtime directories, installs locked dependencies, starts the development database, applies migrations, and runs the initial verification gate. It does not alter production and does not push to GitHub.
+The bootstrap script validates the environment, creates runtime directories, installs locked dependencies, starts the isolated test database on demand, applies migrations, and runs the initial verification gate. It does not alter production and does not push to GitHub.
 
 ## Git and line endings
 
@@ -51,11 +51,11 @@ Each task branch follows `agent/<agent-name>-<task-id>` and is based on current 
 - `Quick`: install, typecheck, and boundary checks.
 - `Full`: Quick checks plus database start, migrations, API tests, and build.
 
-The integration gate always uses `Full`.
+The integration gate always uses `Full`. API tests require `TEST_DATABASE_URL=postgres://sever:sever@127.0.0.1:55432/sever_test` and `SEVER_TEST_PGDATA` pointing to the absolute isolated cluster directory. The gate sets and validates both, and runs test files serially. Do not run two full gates concurrently: both use the disposable `sever_test` database. After a Windows restart, running the gate starts the cluster again; verify that recovery explicitly before declaring migration complete.
 
 ## Publishing to master
 
-`merge-check.ps1` creates a dedicated integration worktree, rebases the source branch onto current `origin/master`, and runs the full gate. Without `-PushToMaster`, it stops after verification. When publication has been requested, repeat the command with `-PushToMaster`. The script pushes only the verified integration `HEAD` to `origin/master` and never force-pushes.
+`merge-check.ps1` creates a new uniquely named integration worktree on each run, rebases the source branch onto current `origin/master`, and runs the full gate. Prior integration worktrees are retained for inspection; clean them up deliberately after review. Without `-PushToMaster`, it stops after verification. When publication has been requested, repeat the command with `-PushToMaster`. The script pushes only the verified integration `HEAD` to `origin/master` and never force-pushes.
 
 ## Removing development from the Mac
 

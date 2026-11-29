@@ -727,6 +727,7 @@ describe("Tech pickup/return → некомплект", () => {
     });
     const account = await finance.service.createAccount({ name: `Settlement EUR ${Date.now()}`, currency: "EUR" });
 
+    await projects.service.setContractorItemReceived(item.id, true);
     await projects.service.setOperationStage(project.id, "return");
     await projects.service.completeWarehouseTurnover(project.id);
     await finance.service.createTransaction({

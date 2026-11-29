@@ -15,9 +15,9 @@ jobs:
         env:
           POSTGRES_USER: sever
           POSTGRES_PASSWORD: sever
-          POSTGRES_DB: sever
+          POSTGRES_DB: sever_test
         ports:
-          - 5432:5432
+          - 55432:5432
         options: >-
           --health-cmd "pg_isready -U sever -d sever"
           --health-interval 5s
@@ -25,7 +25,9 @@ jobs:
           --health-retries 10
 
     env:
-      DATABASE_URL: postgres://sever:sever@localhost:5432/sever
+      DATABASE_URL: postgres://sever:sever@127.0.0.1:55432/sever_test
+      TEST_DATABASE_URL: postgres://sever:sever@127.0.0.1:55432/sever_test
+      SEVER_TEST_PGDATA: /var/lib/postgresql/data
 
     steps:
       - uses: actions/checkout@v4
@@ -40,6 +42,11 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
+
+      - name: Create isolated negative-test database
+        working-directory: apps/api
+        run: |
+          node --input-type=module -e "import pg from 'pg'; const client = new pg.Client({ connectionString: process.env.TEST_DATABASE_URL }); await client.connect(); await client.query('CREATE DATABASE sever'); await client.end();"
 
       - name: Typecheck
         run: pnpm -r lint
