@@ -107,7 +107,7 @@ describe("Telegram finance permission boundary", () => {
       voidedAt: null,
       createdAt: new Date().toISOString(),
     } as Finance.TransactionDTO));
-    const finance = { listAccounts: vi.fn().mockResolvedValue([account]), createTransaction } as unknown as Finance.FinanceService;
+    const finance = { listAccounts: vi.fn().mockResolvedValue([account]), listTransactionCategories: vi.fn().mockResolvedValue([{ id: "44444444-4444-4444-8444-444444444444", name: "Прочее", kind: "expense", semantic: "other", active: true }]), createTransaction } as unknown as Finance.FinanceService;
     const user = { id: "11111111-1111-4111-8111-111111111111", active: true, telegramId: "12345" };
     const people = {
       list: vi.fn().mockResolvedValue([user]),
@@ -120,7 +120,7 @@ describe("Telegram finance permission boundary", () => {
       { update_id: 1, message: { message_id: 1, text: "/transaction", from: { id: 12345 }, chat: { id: 12345, type: "private" } } },
       { update_id: 2, callback_query: { id: "a", data: `tx:account:${account.id}`, from: { id: 12345 }, message: { chat: { id: 12345 }, message_id: 2 } } },
       { update_id: 3, callback_query: { id: "b", data: "tx:kind:expense", from: { id: 12345 }, message: { chat: { id: 12345 }, message_id: 3 } } },
-      { update_id: 4, callback_query: { id: "c", data: "tx:category:other", from: { id: 12345 }, message: { chat: { id: 12345 }, message_id: 4 } } },
+      { update_id: 4, callback_query: { id: "c", data: "tx:category:44444444-4444-4444-8444-444444444444", from: { id: 12345 }, message: { chat: { id: 12345 }, message_id: 4 } } },
       { update_id: 5, message: { message_id: 5, text: "1200 + 3*450", from: { id: 12345 }, chat: { id: 12345, type: "private" } } },
       { update_id: 6, message: { message_id: 6, text: "Кабели", from: { id: 12345 }, chat: { id: 12345, type: "private" } } },
       { update_id: 7, callback_query: { id: "d", data: "tx:confirm", from: { id: 12345 }, message: { chat: { id: 12345 }, message_id: 7 } } },
@@ -151,6 +151,26 @@ describe("Telegram finance permission boundary", () => {
     }));
     expect(people.permissionsForUser).toHaveBeenCalledTimes(8);
     expect(people.logTelegramDialogMessage).not.toHaveBeenCalled();
+  });
+
+  it("creates a confirmed currency transfer with a manually entered amount", async () => {
+    env.auth.telegramBotToken = "test-token";
+    const from = { id: "22222222-2222-4222-8222-222222222222", name: "EUR", currency: "EUR", balance: 100 };
+    const to = { id: "33333333-3333-4333-8333-333333333333", name: "RSD", currency: "RSD", balance: 0 };
+    const createTransfer = vi.fn().mockResolvedValue([]);
+    const finance = { listAccounts: vi.fn().mockResolvedValue([from, to]), listFxRates: vi.fn().mockResolvedValue([{currency: "RSD", rateToEUR: 1 / 117}]), createTransfer } as unknown as Finance.FinanceService;
+    const people = { list: vi.fn().mockResolvedValue([{ id: "user", active: true, telegramId: "12345" }]), permissionsForUser: vi.fn().mockResolvedValue(["telegram.finance.transactions", "finance.manage"]), getTelegramInboxSettings: vi.fn().mockResolvedValue({workUsername: null}), logTelegramDialogMessage: vi.fn(), markTelegramDialogMessageDeleted: vi.fn() } as unknown as People.PeopleService;
+    const callback = (id: number, data: string) => ({update_id: id, callback_query: {id: String(id), data, from: {id: 12345}}});
+    const message = (id: number, text: string) => ({update_id: id, message: {message_id: id, text, from: {id: 12345}, chat: {id: 12345, type: "private"}}});
+    const updates = [message(1, "/transaction"), callback(2, `tx:account:${from.id}`), callback(3, "tx:kind:transfer"), callback(4, `tx:destination:${to.id}`), message(5, "100"), message(6, "11700"), message(7, "-"), callback(8, "tx:confirm")];
+    let polled = false;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async url => {
+      if (String(url).endsWith("/getUpdates")) { if (polled) return new Promise<Response>(() => {}); polled = true; return Response.json({ok: true, result: updates}); }
+      return Response.json({ok: true, result: {message_id: 10}});
+    });
+    startTelegramBot({people, finance, appSettings: {} as AppSettings.AppSettingsService});
+    await vi.waitFor(() => expect(createTransfer).toHaveBeenCalledOnce());
+    expect(createTransfer).toHaveBeenCalledWith(expect.objectContaining({fromAccountId: from.id, toAccountId: to.id, amount: 100, receivedAmount: 11700, createdByUserId: "user", requestKey: expect.any(String)}));
   });
 
   it("does not expose accounts or create a session without the dedicated permission", async () => {
