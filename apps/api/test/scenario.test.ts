@@ -730,6 +730,7 @@ describe("Tech pickup/return → некомплект", () => {
     await projects.service.setContractorItemReceived(item.id, true);
     await projects.service.setOperationStage(project.id, "return");
     await projects.service.completeWarehouseTurnover(project.id);
+    await projects.service.setContractorItemReceived(item.id, true);
     await finance.service.createTransaction({
       accountId: account.id,
       projectId: project.id,
