@@ -77,7 +77,7 @@ interface OperatorSession {
   menuMessageIds: number[];
 }
 
-type FinanceSessionStage = "account" | "kind" | "category" | "amount" | "note" | "confirm";
+type FinanceSessionStage = "account" | "kind" | "category" | "destination" | "amount" | "received" | "note" | "confirm";
 type FinanceSessionMode = "transaction" | "account_adjustment";
 interface FinanceSession {
   userId: string;
@@ -85,7 +85,10 @@ interface FinanceSession {
   mode: FinanceSessionMode;
   stage: FinanceSessionStage;
   accountId: string | null;
-  kind: Finance.TxKind | null;
+  kind: Finance.TxKind | "transfer" | null;
+  categoryId?: string | null;
+  destinationId?: string | null;
+  receivedAmount?: number | null;
   category: Finance.TxCategory | null;
   amount: number | null;
   expression: string | null;
@@ -871,7 +874,7 @@ export function startTelegramBot(deps: BotDeps): () => void {
     ] });
   };
   const sendFinanceConfirmation = async (chatId: string, session: FinanceSession) => {
-    if (!finance || !session.accountId || session.amount == null || (session.mode === "transaction" && (!session.kind || !session.category))) return;
+    if (!finance || !session.accountId || session.amount == null || (session.mode === "transaction" && (!session.kind || (session.kind !== "transfer" && !session.category)))) return;
     const account = (await finance.listAccounts()).find((item) => item.id === session.accountId);
     if (!account) {
       financeSessions.delete(chatId);
@@ -888,14 +891,20 @@ export function startTelegramBot(deps: BotDeps): () => void {
       ].join("\n"), { inline_keyboard: [[{ text: "✅ Провести сверку", callback_data: "tx:confirm" }, { text: "Отмена", callback_data: "tx:cancel" }]] });
       return;
     }
+    if (session.kind === "transfer") {
+      const destination = (await finance.listAccounts()).find(item => item.id === session.destinationId);
+      if (!destination || session.receivedAmount == null) return;
+      await sendFinance(chatId, `<b>Проверьте перевод</b>\nСо счёта: ${escapeHtml(account.name)} · ${session.amount.toFixed(2)} ${account.currency}\nНа счёт: ${escapeHtml(destination.name)} · ${session.receivedAmount.toFixed(2)} ${destination.currency}\nКомментарий: ${escapeHtml(session.note || "—")}`, { inline_keyboard: [[{ text: "✅ Провести", callback_data: "tx:confirm" }, { text: "Отмена", callback_data: "tx:cancel" }]] });
+      return;
+    }
     if (!session.kind || !session.category) return;
     const direction = session.kind === "income" ? "Доход" : "Расход";
-    const category = financeCategoryLabels[session.category] ?? "Прочее";
+    const category = session.categoryId ? (await finance.listTransactionCategories()).find(item => item.id === session.categoryId)?.name ?? "Категория недоступна" : financeCategoryLabels[session.category] ?? session.category;
     await sendFinance(chatId, [
       "<b>Проверьте транзакцию</b>",
       `Счёт: ${escapeHtml(account.name)} · ${account.currency}`,
       `Тип: ${direction}`,
-      `Категория: ${category}`,
+      `Категория: ${escapeHtml(category)}`,
       session.projectId ? "Проект: выбран в панели" : null,
       `Сумма: <b>${session.amount.toFixed(2)} ${account.currency}</b>`,
       session.expression && session.expression !== String(session.amount) ? `Расчёт: <code>${escapeHtml(session.expression)}</code>` : null,
@@ -932,11 +941,34 @@ export function startTelegramBot(deps: BotDeps): () => void {
       try {
         session.amount = evaluateTelegramAmount(text);
         session.expression = text;
+        if (session.kind === "transfer") {
+          const accounts = await finance!.listAccounts();
+          const from = accounts.find(item => item.id === session.accountId), to = accounts.find(item => item.id === session.destinationId);
+          if (!from || !to) throw new Error("Счёт больше недоступен");
+          if (from.currency !== to.currency) {
+            const rates = await finance!.listFxRates();
+            const fromRate = from.currency === "EUR" ? 1 : rates.find(item => item.currency === from.currency)?.rateToEUR;
+            const toRate = to.currency === "EUR" ? 1 : rates.find(item => item.currency === to.currency)?.rateToEUR;
+            const suggested = fromRate && toRate ? Math.round(session.amount * fromRate / toRate * 100) / 100 : null;
+            session.stage = "received";
+            await sendFinance(chatId, `Введите сумму зачисления в ${to.currency}${suggested ? ` (по курсу настроек: ${suggested.toFixed(2)})` : ""}. Её можно указать вручную.`);
+            return true;
+          }
+          session.receivedAmount = session.amount;
+        }
         session.stage = "note";
         await sendFinance(chatId, `${session.mode === "account_adjustment" ? "Фактический остаток" : "Сумма"}: <b>${session.amount.toFixed(2)}</b>\nТеперь отправьте комментарий или <code>-</code>, чтобы оставить его пустым.`);
       } catch (error) {
         await sendFinance(chatId, `${escapeHtml(error instanceof Error ? error.message : "Не удалось посчитать сумму")}\nПример: <code>1200 + 3*450</code>`);
       }
+      return true;
+    }
+    if (session.stage === "received") {
+      try {
+        session.receivedAmount = evaluateTelegramAmount(text);
+        session.stage = "note";
+        await sendFinance(chatId, `Зачислить: <b>${session.receivedAmount.toFixed(2)}</b>\nОтправьте комментарий или <code>-</code>, чтобы оставить его пустым.`);
+      } catch (error) { await sendFinance(chatId, escapeHtml(error instanceof Error ? error.message : "Не удалось посчитать сумму")); }
       return true;
     }
     if (session.stage === "note") {
@@ -985,38 +1017,45 @@ export function startTelegramBot(deps: BotDeps): () => void {
       session.stage = "kind";
       await sendFinance(chatId, `Счёт: <b>${escapeHtml(account.name)}</b> · ${account.currency}\nВыберите тип операции:`, {
         inline_keyboard: [[
-          { text: "＋ Доход", callback_data: "tx:kind:income" },
-          { text: "− Расход", callback_data: "tx:kind:expense" },
-        ], [{ text: "Отмена", callback_data: "tx:cancel" }]],
+          { text: "＋ Начисление", callback_data: "tx:kind:income" },
+          { text: "− Списание", callback_data: "tx:kind:expense" },
+        ], [{ text: "⇄ Перевод", callback_data: "tx:kind:transfer" }], [{ text: "Отмена", callback_data: "tx:cancel" }]],
       });
       return true;
     }
-    const kindMatch = data.match(/^tx:kind:(income|expense)$/);
+    const kindMatch = data.match(/^tx:kind:(income|expense|transfer)$/);
     if (kindMatch && session.stage === "kind") {
-      session.kind = kindMatch[1] as Finance.TxKind;
-      if (session.kind === "income") {
-        session.category = "other";
-        session.stage = "amount";
-        await sendFinance(chatId, "Введите сумму или выражение. Например: <code>1200 + 3*450</code>");
+      session.kind = kindMatch[1] as Finance.TxKind | "transfer";
+      if (session.kind === "transfer") {
+        const permissions = await people.permissionsForUser(session.userId);
+        if (!permissions.includes("finance.manage")) { session.kind = null; await sendFinance(chatId, "Для перевода необходимо право управления финансами."); return true; }
+        const accounts = (await finance.listAccounts()).filter(item => item.id !== session.accountId);
+        if (!accounts.length) { session.kind = null; await sendFinance(chatId, "Нет другого счёта для перевода. Выберите другой тип операции."); return true; }
+        session.stage = "destination";
+        await sendFinance(chatId, "Выберите счёт зачисления:", { inline_keyboard: [...accounts.map(item => [{ text: `${item.name} · ${item.currency}`.slice(0, 60), callback_data: `tx:destination:${item.id}` }]), [{ text: "Отмена", callback_data: "tx:cancel" }]] });
       } else {
+        const categories = (await finance.listTransactionCategories()).filter(item => item.active && item.kind === session.kind);
         session.stage = "category";
-        await sendFinance(chatId, "Выберите категорию расхода:", {
-          inline_keyboard: [[
-            { text: "Закупка", callback_data: "tx:category:purchase" },
-            { text: "Ремонт", callback_data: "tx:category:repair" },
-          ], [{ text: "Прочее", callback_data: "tx:category:other" }], [{ text: "Отмена", callback_data: "tx:cancel" }]],
-        });
+        await sendFinance(chatId, categories.length ? "Выберите категорию:" : "Нет активных категорий этого типа. Добавьте категорию в настройках приложения.", { inline_keyboard: [...categories.map(item => [{ text: item.name.slice(0, 60), callback_data: `tx:category:${item.id}` }]), [{ text: "Отмена", callback_data: "tx:cancel" }]] });
       }
       return true;
     }
-    const categoryMatch = data.match(/^tx:category:(purchase|repair|other)$/);
-    if (categoryMatch && session.stage === "category" && session.kind === "expense") {
-      session.category = categoryMatch[1] as Finance.TxCategory;
-      session.stage = "amount";
-      await sendFinance(chatId, "Введите сумму или выражение. Например: <code>1200 + 3*450</code>");
-      return true;
+    const destinationMatch = data.match(/^tx:destination:([0-9a-f-]{36})$/i);
+    if (destinationMatch && session.stage === "destination" && session.kind === "transfer") {
+      const destination = (await finance.listAccounts()).find(item => item.id === destinationMatch[1] && item.id !== session.accountId);
+      if (!destination) { await sendFinance(chatId, "Счёт недоступен."); return true; }
+      session.destinationId = destination.id; session.stage = "amount";
+      await sendFinance(chatId, "Введите сумму списания или выражение. Например: <code>1200 + 3*450</code>"); return true;
     }
-    if (data === "tx:confirm" && session.stage === "confirm" && session.accountId && session.amount != null && (session.mode === "account_adjustment" || (session.kind && session.category))) {
+    const categoryMatch = data.match(/^tx:category:([0-9a-f-]{36})$/i);
+    if (categoryMatch && session.stage === "category" && session.kind && session.kind !== "transfer") {
+      const category = (await finance.listTransactionCategories()).find(item => item.id === categoryMatch[1] && item.active && item.kind === session.kind);
+      if (!category) { await sendFinance(chatId, "Категория больше недоступна. Начните заново: /transaction"); return true; }
+      session.categoryId = category.id; session.category = category.semantic;
+      session.stage = "amount";
+      await sendFinance(chatId, "Введите сумму или выражение. Например: <code>1200 + 3*450</code>"); return true;
+    }
+    if (data === "tx:confirm" && session.stage === "confirm" && session.accountId && session.amount != null && (session.mode === "account_adjustment" || (session.kind === "transfer" && session.destinationId && session.receivedAmount != null) || (session.kind && session.category))) {
       const account = (await finance.listAccounts()).find((item) => item.id === session.accountId);
       if (!account) {
         financeSessions.delete(chatId);
@@ -1038,12 +1077,20 @@ export function startTelegramBot(deps: BotDeps): () => void {
           await sendFinance(chatId, `✅ Сверка проведена: <b>${adjusted.amount.toFixed(2)} ${adjusted.currency}</b>`, { inline_keyboard: [[{ text: "☰ Меню", callback_data: "nav:menu" }]] });
           return true;
         }
-        if (!session.kind || !session.category) return true;
+        if (session.kind === "transfer" && session.destinationId && session.receivedAmount != null) {
+          const permissions = await people.permissionsForUser(session.userId);
+          if (!permissions.includes("finance.manage")) throw new Error("Недостаточно прав для перевода");
+          await finance.createTransfer({ requestKey: session.requestKey, fromAccountId: account.id, toAccountId: session.destinationId, amount: session.amount, receivedAmount: session.receivedAmount, note: session.note, createdByUserId: session.userId });
+          financeSessions.delete(chatId);
+          await sendFinance(chatId, "✅ Перевод проведён.", { inline_keyboard: [[{ text: "☰ Меню", callback_data: "nav:menu" }]] }); return true;
+        }
+        if (!session.kind || session.kind === "transfer" || !session.category) return true;
         const created = await finance.createTransaction({
           requestKey: session.requestKey,
           accountId: account.id,
           kind: session.kind,
           category: session.category,
+          categoryId: session.categoryId ?? null,
           amount: session.amount,
           currency: account.currency,
           projectId: session.projectId,

@@ -685,7 +685,7 @@ export interface CreateContractorOrderInput {
   lines: { catalogItemId: ID; name: string; qty: number }[];
 }
 
-/** An order can be revised while it is still in Planning, before receipt begins. */
+/** After receipt, an order's composition is immutable, while its supplier and client prices remain correctable. */
 export type UpdateContractorOrderInput = Omit<CreateContractorOrderInput, "projectId">;
 
 // ── Public service contract ──────────────────────────────────────────────────
@@ -846,6 +846,13 @@ export interface ReservationUpdatedEvent {
   at: ISODateTime;
 }
 
+/** Project time range changed; daily-priced commercial sources must be rebuilt. */
+export interface ProjectScheduleUpdatedEvent {
+  type: "project.schedule.updated";
+  projectId: ID;
+  at: ISODateTime;
+}
+
 export interface ProjectAssignedEvent {
   type: "project.assigned";
   projectId: ID;
@@ -986,6 +993,7 @@ export type ProjectsEvent =
   | ReservationConflictEvent
   | ReservationDeletedEvent
   | ReservationUpdatedEvent
+  | ProjectScheduleUpdatedEvent
   | ProjectAssignedEvent
   | ProjectUnassignedEvent
   | ProjectInvitedEvent

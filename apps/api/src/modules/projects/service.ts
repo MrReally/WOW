@@ -1112,6 +1112,18 @@ export function createProjectsService(
             [id]
           );
         }
+        // A project-date edit changes the number of billable days. Reuse the
+        // reservation event so finance discards visible generated snapshots,
+        // including the parent kit rows (not just their child reservations).
+        const sources = await query<{ id: string }>(db, `
+          SELECT id FROM projects.reservations WHERE project_id=$1
+          UNION
+          SELECT id FROM projects.kit_reservations WHERE project_id=$1
+        `, [id]);
+        for (const source of sources) {
+          await bus.publish({ type: "reservation.updated", reservationId: source.id, projectId: id, at: new Date().toISOString() });
+        }
+        await bus.publish({ type: "project.schedule.updated", projectId: id, at: new Date().toISOString() });
       }
       if (existing.dressCodeLabel !== updated.dressCodeLabel || existing.dressCodeUniform !== updated.dressCodeUniform) {
         await bus.publish({ type: "project.dress_code.changed", projectId: id, roleId: null, at: new Date().toISOString() });
@@ -1399,6 +1411,7 @@ export function createProjectsService(
         return locked;
       });
       if(group.starts_at&&group.ends_at) for(const component of group.components) await syncReservationAvailabilityProblems(component.modelId,group.starts_at.toISOString(),group.ends_at.toISOString());
+      await bus.publish({type:"reservation.updated",reservationId:id,projectId:group.project_id,at:new Date().toISOString()});
       return kitReservationDTO((await one<KitReservationRow>(db,`SELECT * FROM projects.kit_reservations WHERE id=$1`,[id]))!);
     },
     async deleteKitReservation(id) {
@@ -1819,7 +1832,9 @@ export function createProjectsService(
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
         [input.projectId, input.title.trim(), input.comment?.trim() || null, input.requiredCount, input.rateEUR ?? null, startsAt, endsAt, input.dressCodeEnabled ?? false]
       );
-      return projectRoleDTO((await loadProjectRole(row!.id))!);
+      const dto = projectRoleDTO((await loadProjectRole(row!.id))!);
+      await bus.publish({ type: "project.role.updated", projectId: input.projectId, roleId: dto.id, at: new Date().toISOString() });
+      return dto;
     },
     async updateProjectRole(id, input) {
       const existing = await one<ProjectRoleRow>(db, `SELECT * FROM projects.project_roles WHERE id=$1`, [id]);
@@ -1883,6 +1898,7 @@ export function createProjectsService(
       for (const assignment of removedAssignments.filter((a) => a.status === "added" || a.status === "accepted")) {
         await bus.publish({ type: "project.unassigned", projectId: assignment.project_id, userId: assignment.user_id, at: new Date().toISOString() });
       }
+      await bus.publish({ type: "project.role.updated", projectId: existing.project_id, roleId: id, at: new Date().toISOString() });
     },
     async listAssignments(projectId) {
       const rows = await query<AssignmentRow>(
@@ -2200,7 +2216,9 @@ export function createProjectsService(
           null,
         ]
       );
-      return contractorItemDTO(row!);
+      const dto = contractorItemDTO(row!);
+      await bus.publish({ type: "project.contractor_items.changed", projectId: dto.projectId, contractorId: dto.contractorId, at: new Date().toISOString() });
+      return dto;
     },
     async updateContractorItem(id, input) {
       const existing = await one<ContractorItemRow>(db, `SELECT * FROM projects.contractor_items WHERE id=$1`, [id]);
@@ -2211,7 +2229,9 @@ export function createProjectsService(
         `UPDATE projects.contractor_items SET contractor_id=$2, kind=$3, pricing_mode=$4, name=$5, qty=$6, price_eur=$7, cost_eur=$8, note=$9, booked=$10 WHERE id=$1 RETURNING *`,
         [id, input.contractorId ?? existing.contractor_id, input.kind ?? existing.kind, input.pricingMode ?? existing.pricing_mode, input.name ?? existing.name, input.qty ?? existing.qty, input.priceEUR ?? Number(existing.price_eur), input.costEUR ?? Number(existing.cost_eur), input.note === undefined ? existing.note : input.note, input.booked ?? existing.booked]
       );
-      return contractorItemDTO(row!);
+      const dto = contractorItemDTO(row!);
+      await bus.publish({ type: "project.contractor_items.changed", projectId: dto.projectId, contractorId: dto.contractorId, at: new Date().toISOString() });
+      return dto;
     },
     async setContractorItemsBooked(projectId, contractorId, booked) {
       const rows = await query<ContractorItemRow>(
@@ -2284,6 +2304,7 @@ export function createProjectsService(
       if (!existing) throw NotFound("contractor item", id);
       if(existing?.order_id)throw BadRequest("пакетный заказ нельзя удалить как ручную позицию");
       await query(db, `DELETE FROM projects.contractor_items WHERE id=$1`, [id]);
+      await bus.publish({ type: "project.contractor_items.changed", projectId: existing.project_id, contractorId: existing.contractor_id, at: new Date().toISOString() });
     },
     async contractorDebts() {
       const rows = await query<{ contractor_id: string; debt: string }>(
@@ -2328,7 +2349,8 @@ export function createProjectsService(
           pickupTimingId=(await one<{id:string}>(client,`INSERT INTO projects.timings (project_id,title,starts_at,ends_at) VALUES ($1,$2,$3,$4) RETURNING id`,[input.projectId,`Забор подрядчиком: ${input.name.trim()}`,input.pickupAt,pickupEnd]))!.id;
           await query(client,`UPDATE projects.contractor_orders SET delivery_timing_id=$2,pickup_timing_id=$3 WHERE id=$1`,[row!.id,deliveryTimingId,pickupTimingId]);
         }
-        await query(client,`INSERT INTO projects.contractor_items (project_id,contractor_id,kind,pricing_mode,name,qty,price_eur,cost_eur,note,booked,order_id,paid_at) VALUES ($1,$2,'equipment','flat_total',$3,1,$4,$5,$6,$7,$8,CASE WHEN $5::numeric=0 THEN now() ELSE NULL END)`,[input.projectId,input.contractorId,input.name.trim(),input.clientPriceEUR,input.supplierPriceEUR,null,input.booked??false,row!.id]);
+        const totalQty=input.lines.reduce((sum,line)=>sum+line.qty,0);
+        await query(client,`INSERT INTO projects.contractor_items (project_id,contractor_id,kind,pricing_mode,name,qty,price_eur,cost_eur,note,booked,order_id,paid_at) VALUES ($1,$2,'equipment','flat_total',$3,$4,$5,$6,$7,$8,$9,CASE WHEN $6::numeric=0 THEN now() ELSE NULL END)`,[input.projectId,input.contractorId,input.name.trim(),totalQty,input.clientPriceEUR/totalQty,input.supplierPriceEUR/totalQty,null,input.booked??false,row!.id]);
         for (const line of input.lines) {
           const catalogItem=catalogItems.find(item=>item.id===line.catalogItemId)!;
           await query(client,`INSERT INTO projects.contractor_order_lines (order_id,catalog_item_id,name,note,qty) VALUES ($1,$2,$3,$4,$5)`,[row!.id,line.catalogItemId,line.name.trim(),catalogItem.note,line.qty]);
@@ -2341,7 +2363,6 @@ export function createProjectsService(
       const order = await one<ContractorOrderRow & { project_status: Projects.ProjectStatus }>(db, `SELECT co.*, p.status AS project_status FROM projects.contractor_orders co JOIN projects.projects p ON p.id=co.project_id WHERE co.id=$1`, [id]);
       if (!order) throw NotFound("contractor order", id);
       if (order.project_status === "cancelled") throw BadRequest("нельзя изменить заказ подрядчику для отменённого проекта");
-      if (order.receipt_completed_at) throw BadRequest("нельзя изменить заказ после завершения приёмки");
       if (!input.lines.length) throw BadRequest("добавьте хотя бы одну позицию каталога");
       const catalogItems = await loadContractorCatalogItems(input.lines.map(line => line.catalogItemId));
       for (const line of input.lines) {
@@ -2351,6 +2372,11 @@ export function createProjectsService(
       }
       if (input.fulfillmentMode === "contractor_delivery" && (!input.deliveryAt || !input.pickupAt)) throw BadRequest("для доставки подрядчиком укажите доставку и забор");
       if (input.deliveryAt && input.pickupAt && Date.parse(input.pickupAt) <= Date.parse(input.deliveryAt)) throw BadRequest("забор должен быть позже доставки");
+      const existingLines=await query<ContractorOrderLineRow>(db,`SELECT * FROM projects.contractor_order_lines WHERE order_id=$1 ORDER BY id`,[id]);
+      if (order.receipt_completed_at) {
+        const sameOrder = input.contractorId===order.contractor_id && (input.warehouseId??null)===order.warehouse_id && input.name.trim()===order.name && input.fulfillmentMode===order.fulfillment_mode && (input.deliveryAt??null)===(order.delivery_at?.toISOString()??null) && (input.pickupAt??null)===(order.pickup_at?.toISOString()??null) && input.lines.length===existingLines.length && input.lines.every(line=>existingLines.some(existing=>existing.catalog_item_id===line.catalogItemId&&existing.name===line.name.trim()&&Number(existing.qty)===line.qty));
+        if (!sameOrder) throw BadRequest("после приёмки можно изменить только цену подрядчика и цену клиенту");
+      }
       const updated = await tx(async client => {
         let deliveryTimingId = order.delivery_timing_id;
         let pickupTimingId = order.pickup_timing_id;
@@ -2368,11 +2394,14 @@ export function createProjectsService(
           pickupTimingId = null;
         }
         const row = await one<ContractorOrderRow>(client, `UPDATE projects.contractor_orders SET contractor_id=$2, warehouse_id=$3, name=$4, fulfillment_mode=$5, supplier_price_eur=$6, client_price_eur=$7, delivery_at=$8, pickup_at=$9, booked=$10, delivery_timing_id=$11, pickup_timing_id=$12 WHERE id=$1 RETURNING *`, [id, input.contractorId, input.warehouseId ?? null, input.name.trim(), input.fulfillmentMode, input.supplierPriceEUR, input.clientPriceEUR, input.deliveryAt ?? null, input.pickupAt ?? null, input.booked ?? false, deliveryTimingId, pickupTimingId]);
-        await query(client, `UPDATE projects.contractor_items SET contractor_id=$2, name=$3, price_eur=$4, cost_eur=$5, note=$6, booked=$7 WHERE order_id=$1`, [id, input.contractorId, input.name.trim(), input.clientPriceEUR, input.supplierPriceEUR, null, input.booked ?? false]);
-        await query(client, `DELETE FROM projects.contractor_order_lines WHERE order_id=$1`, [id]);
-        for (const line of input.lines) {
-          const catalogItem = catalogItems.find(item => item.id === line.catalogItemId)!;
-          await query(client, `INSERT INTO projects.contractor_order_lines (order_id,catalog_item_id,name,note,qty) VALUES ($1,$2,$3,$4,$5)`, [id, line.catalogItemId, line.name.trim(), catalogItem.note, line.qty]);
+        const totalQty=input.lines.reduce((sum,line)=>sum+line.qty,0);
+        await query(client, `UPDATE projects.contractor_items SET contractor_id=$2, name=$3, qty=$4, price_eur=$5, cost_eur=$6, note=$7, booked=$8 WHERE order_id=$1`, [id, input.contractorId, input.name.trim(), totalQty, input.clientPriceEUR/totalQty, input.supplierPriceEUR/totalQty, null, input.booked ?? false]);
+        if (!order.receipt_completed_at) {
+          await query(client, `DELETE FROM projects.contractor_order_lines WHERE order_id=$1`, [id]);
+          for (const line of input.lines) {
+            const catalogItem = catalogItems.find(item => item.id === line.catalogItemId)!;
+            await query(client, `INSERT INTO projects.contractor_order_lines (order_id,catalog_item_id,name,note,qty) VALUES ($1,$2,$3,$4,$5)`, [id, line.catalogItemId, line.name.trim(), catalogItem.note, line.qty]);
+          }
         }
         return row;
       });

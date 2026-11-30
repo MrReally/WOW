@@ -107,7 +107,7 @@ describe("Telegram finance permission boundary", () => {
       voidedAt: null,
       createdAt: new Date().toISOString(),
     } as Finance.TransactionDTO));
-    const finance = { listAccounts: vi.fn().mockResolvedValue([account]), createTransaction } as unknown as Finance.FinanceService;
+    const finance = { listAccounts: vi.fn().mockResolvedValue([account]), listTransactionCategories: vi.fn().mockResolvedValue([{ id: "44444444-4444-4444-8444-444444444444", name: "Прочее", kind: "expense", semantic: "other", active: true }]), createTransaction } as unknown as Finance.FinanceService;
     const user = { id: "11111111-1111-4111-8111-111111111111", active: true, telegramId: "12345" };
     const people = {
       list: vi.fn().mockResolvedValue([user]),
@@ -120,7 +120,7 @@ describe("Telegram finance permission boundary", () => {
       { update_id: 1, message: { message_id: 1, text: "/transaction", from: { id: 12345 }, chat: { id: 12345, type: "private" } } },
       { update_id: 2, callback_query: { id: "a", data: `tx:account:${account.id}`, from: { id: 12345 }, message: { chat: { id: 12345 }, message_id: 2 } } },
       { update_id: 3, callback_query: { id: "b", data: "tx:kind:expense", from: { id: 12345 }, message: { chat: { id: 12345 }, message_id: 3 } } },
-      { update_id: 4, callback_query: { id: "c", data: "tx:category:other", from: { id: 12345 }, message: { chat: { id: 12345 }, message_id: 4 } } },
+      { update_id: 4, callback_query: { id: "c", data: "tx:category:44444444-4444-4444-8444-444444444444", from: { id: 12345 }, message: { chat: { id: 12345 }, message_id: 4 } } },
       { update_id: 5, message: { message_id: 5, text: "1200 + 3*450", from: { id: 12345 }, chat: { id: 12345, type: "private" } } },
       { update_id: 6, message: { message_id: 6, text: "Кабели", from: { id: 12345 }, chat: { id: 12345, type: "private" } } },
       { update_id: 7, callback_query: { id: "d", data: "tx:confirm", from: { id: 12345 }, message: { chat: { id: 12345 }, message_id: 7 } } },
