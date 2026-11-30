@@ -10,8 +10,9 @@ param(
 
 $repoRoot = Get-SeverRepoRoot
 $hostRoot = Get-SeverHostRoot -RepoRoot $repoRoot
-$integrationPath = Join-Path $hostRoot "worktrees\integration"
-$integrationBranch = "integration/verify"
+$runId = [guid]::NewGuid().ToString("N").Substring(0, 12)
+$integrationPath = Join-Path $hostRoot "worktrees\integration-$runId"
+$integrationBranch = "integration/verify-$runId"
 
 Push-Location $repoRoot
 try {
@@ -23,13 +24,6 @@ try {
       Invoke-Checked "Create local source branch" { git branch $SourceBranch "origin/$SourceBranch" }
     }
     else { throw "Source branch '$SourceBranch' was not found locally or on origin." }
-  }
-
-  if (Test-Path $integrationPath) {
-    Invoke-Checked "Remove previous clean integration worktree" { git worktree remove $integrationPath }
-  }
-  if (Test-GitRef -Ref "refs/heads/$integrationBranch") {
-    Invoke-Checked "Delete previous integration branch" { git branch -D $integrationBranch }
   }
 
   Invoke-Checked "Create integration branch from task" {

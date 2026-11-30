@@ -1,28 +1,44 @@
 import { spawnSync } from "node:child_process";
+import path from "node:path";
+import pg from "pg";
 
-const watch = process.argv.includes("--watch");
-const pnpm = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
-const databaseUrl =
-  process.env.TEST_DATABASE_URL ??
-  "postgres://sever:sever@localhost:5432/sever_test";
-
-function run(args, env = process.env) {
-  const result = spawnSync(pnpm, args, {
-    cwd: process.cwd(),
-    env,
-    stdio: "inherit",
-  });
-
-  if (result.error) {
-    throw result.error;
-  }
-  if (result.status !== 0) {
-    process.exit(result.status ?? 1);
-  }
+const args = process.argv.slice(2);
+if (args[0] === "--") args.shift();
+const mode = args[0] === "run" || args[0] === "watch" ? args.shift() : null;
+const watch = mode === "watch" || args.includes("--watch");
+const vitestArgs = watch ? ["--watch", ...args.filter(arg => arg !== "--watch")] : ["run", ...args];
+const fullRun = !watch && args.length === 0;
+const databaseUrl = process.env.TEST_DATABASE_URL;
+const expectedDataDir = process.env.SEVER_TEST_PGDATA;
+if (!databaseUrl || !expectedDataDir || !path.isAbsolute(expectedDataDir)) {
+  throw new Error("Set TEST_DATABASE_URL and absolute SEVER_TEST_PGDATA for the isolated test cluster.");
 }
-
-run(["exec", "tsx", "src/core/prepareTestDb.ts"]);
-run(
-  ["exec", "vitest", watch ? "--watch" : "run"],
-  { ...process.env, DATABASE_URL: databaseUrl },
-);
+const target = new URL(databaseUrl);
+if (!["postgres:", "postgresql:"].includes(target.protocol) || target.hostname !== "127.0.0.1" || target.port !== "55432" || target.pathname !== "/sever_test" || target.search || target.hash) {
+  throw new Error("API tests require 127.0.0.1:55432/sever_test with no URL options.");
+}
+const client = new pg.Client({ connectionString: databaseUrl });
+await client.connect();
+try {
+  const { rows: [server] } = await client.query("SELECT current_setting('data_directory') AS data_dir, host(inet_server_addr()) AS address, inet_server_port() AS port");
+  const normalize = value => path.resolve(value).replaceAll("\\", "/").toLowerCase();
+  // Containerized CI sees the container's address and internal port, while
+  // the client still connects only through the loopback URL checked above.
+  const nativeEndpointMismatch = process.platform === "win32" && (server.address !== "127.0.0.1" || server.port !== 55432);
+  if (normalize(server.data_dir) !== normalize(expectedDataDir) || nativeEndpointMismatch) {
+    throw new Error("Test server identity does not match SEVER_TEST_PGDATA on 127.0.0.1:55432.");
+  }
+} finally { await client.end(); }
+const testEnv = { ...process.env, DATABASE_URL: databaseUrl, TEST_DATABASE_URL: databaseUrl };
+function run(cli, cliArgs) {
+  const result = spawnSync(process.execPath, [cli, ...cliArgs], { cwd: process.cwd(), env: testEnv, stdio: "inherit" });
+  if (result.error) throw result.error;
+  return result.status ?? 1;
+}
+const vitest = "./node_modules/vitest/vitest.mjs";
+if (fullRun) {
+  const ddl = run(vitest, ["run", "test/site-integration-postgres.test.ts", "--no-file-parallelism"]);
+  process.exitCode = ddl || run(vitest, ["run", "--exclude", "test/site-integration-postgres.test.ts", "--no-file-parallelism"]);
+} else {
+  process.exitCode = run(vitest, vitestArgs);
+}

@@ -24,6 +24,7 @@ vi.mock("../src/features/projects/hooks.ts", () => ({
   useAllUnits: () => ({ data: [] }),
   useEquipmentModelAvailability: () => ({ data: {}, isLoading: false }),
   useContractors: () => ({ data: [] }),
+  useContractorCatalog: () => ({ data: [] }),
   useCreateClient: mocks.idleMutation,
   useCreateProject: () => ({ mutateAsync: mocks.createProject, isPending: false }),
   useCreateReservation: mocks.idleMutation,

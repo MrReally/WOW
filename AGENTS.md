@@ -55,11 +55,13 @@ pnpm install
 bash scripts/dev-setup.sh        # starts Postgres (docker or local), migrates
 pnpm api:dev / pnpm web:dev
 pnpm -r lint                     # typecheck all
-pnpm --filter @sever/api test    # needs DATABASE_URL
+pnpm --filter @sever/api test    # requires isolated TEST_DATABASE_URL and SEVER_TEST_PGDATA
 pnpm boundaries                  # module boundary check
 ```
 
-`DATABASE_URL` defaults to `postgres://sever:sever@localhost:5432/sever`.
+Application `DATABASE_URL` defaults to `postgres://sever:sever@localhost:5432/sever`.
+For Windows tests use `scripts/agent/verify-change.ps1 -Level Full`, which
+starts and verifies a separate test cluster and sets both test variables.
 
 ## Do / don't
 

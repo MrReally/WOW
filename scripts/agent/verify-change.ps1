@@ -24,22 +24,29 @@ try {
     Write-Host "Verification level: $Level"
     Write-Host "Commit: $(& git rev-parse HEAD)"
     Write-Host "Branch: $(& git branch --show-current)"
-    Invoke-Checked "Activate repository pnpm version" { corepack prepare pnpm@10.33.0 --activate }
-    if (-not $SkipInstall) { Invoke-Checked "Install locked dependencies" { pnpm install --frozen-lockfile } }
-    Invoke-Checked "Typecheck all packages" { pnpm -r lint }
-    Invoke-Checked "Check module boundaries" { pnpm boundaries }
+    $env:NODE_USE_SYSTEM_CA = "1"
+    Invoke-Checked "Check repository pnpm version" { corepack pnpm --version }
+    if (-not $SkipInstall) { Invoke-Checked "Install locked dependencies" { corepack pnpm install --frozen-lockfile } }
+    Invoke-Checked "Typecheck all packages" { corepack pnpm -r lint }
+    Invoke-Checked "Check module boundaries" { corepack pnpm --filter @sever/api boundaries }
     if ($Level -eq "Full") {
-      Assert-Command docker
       $previousDatabaseUrl = $env:DATABASE_URL
+      $previousTestDatabaseUrl = $env:TEST_DATABASE_URL
+      $previousTestData = $env:SEVER_TEST_PGDATA
+      $previousConnectTimeout = $env:PGCONNECT_TIMEOUT
       try {
-        $env:DATABASE_URL = "postgres://sever:sever@localhost:55432/sever_agent_test"
-        Invoke-Checked "Start isolated test PostgreSQL" { docker compose -p sever-agent-test -f scripts/agent/compose.test.yml up -d --wait db }
-        Invoke-Checked "Apply test database migrations" { pnpm api:migrate }
-        Invoke-Checked "Run API tests" { pnpm --filter @sever/api test }
+        . (Join-Path $PSScriptRoot "start-test-postgres.ps1")
+        Invoke-Checked "Apply test database migrations" { corepack pnpm --filter @sever/api migrate }
+        Invoke-Checked "Run API tests" { corepack pnpm --filter @sever/api test }
       }
-      finally { $env:DATABASE_URL = $previousDatabaseUrl }
-      Invoke-Checked "Run web tests" { pnpm --filter @sever/web test }
-      Invoke-Checked "Build all packages" { pnpm build }
+      finally {
+        $env:DATABASE_URL = $previousDatabaseUrl
+        $env:TEST_DATABASE_URL = $previousTestDatabaseUrl
+        $env:SEVER_TEST_PGDATA = $previousTestData
+        $env:PGCONNECT_TIMEOUT = $previousConnectTimeout
+      }
+      Invoke-Checked "Run web tests" { corepack pnpm --filter @sever/web test }
+      Invoke-Checked "Build all packages" { corepack pnpm -r build }
     }
     Write-Host "`nVERIFICATION PASSED" -ForegroundColor Green
   }
