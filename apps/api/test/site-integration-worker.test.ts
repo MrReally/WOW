@@ -3,7 +3,7 @@ import { Pool } from "pg";
 import { describe, expect, it } from "vitest";
 import { pool } from "../src/core/db.js";
 import { runMigrations } from "../src/core/migrate.js";
-import { createSiteIntegrationWorker, PermanentSiteWorkerError, RetryableSiteWorkerError, type SitePreflightHandler } from "../src/modules/siteIntegration/worker.js";
+import { createSiteIntegrationWorker, createSitePreflightHandler, PermanentSiteWorkerError, RetryableSiteWorkerError, type SitePreflightHandler } from "../src/modules/siteIntegration/worker.js";
 
 const dbUrl = process.env.DATABASE_URL ?? "postgres://sever:sever@localhost:5432/sever_test";
 const ready: SitePreflightHandler = { preflight: async () => ({ kind: "ready" }) };
@@ -29,6 +29,19 @@ async function state(id: string) {
 }
 
 describe.sequential("R3 durable inbox worker", () => {
+  it("does not confuse mappings from other sources with the approved site catalog", async () => {
+    await runMigrations();
+    const product = randomUUID();
+    const other = randomUUID();
+    for (const source of ["sever-site", `other-${randomUUID()}`]) {
+      const mapping = await pool.query<{id: string}>("INSERT INTO site_integration.product_mappings(source,site_product_id) VALUES ($1,$2) RETURNING id", [source, product]);
+      await pool.query("INSERT INTO site_integration.product_mapping_versions(mapping_id,version,accounting_unit,status) VALUES ($1,1,'catalog_unit','published')", [mapping.rows[0]!.id]);
+    }
+    const rawPayload = { id: randomUUID(), event: "order.created", createdAt: "2026-11-08T12:00:00Z", source: "test", lang: "ru", items: [product, other].map(id => ({ id, name: { sr: "X", ru: "X", en: "X" }, qty: 1, pricePerDay: 1 })), rental: { start: "2026-11-20", end: "2026-11-22", pickupTime: "10:00", returnTime: "10:00", days: 2, discountPercent: 0 }, totals: { perDay: 2, total: 4, currency: "EUR" }, delivery: { type: "pickup", address: "" }, customer: { name: "I", telegram: "", phone: "", instagram: "", other: "", preferred: [] } };
+    const result = await createSitePreflightHandler(pool).preflight({ id: randomUUID(), rawPayload, attempts: 1, leaseToken: randomUUID(), environment: "test" });
+    expect(result).toMatchObject({ kind: "needs_review", reasons: ["unknown_product"] });
+  });
+
   it("atomically gives concurrent workers one active lease", async () => {
     await runMigrations();
     const id = await inbox();

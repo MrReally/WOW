@@ -58,7 +58,8 @@ export function createSitePreflightHandler(db: Pool): SitePreflightHandler {
         `SELECT m.site_product_id
            FROM site_integration.product_mappings m
            JOIN site_integration.product_mapping_versions v ON v.mapping_id=m.id
-          WHERE m.site_product_id = ANY($1::text[]) AND v.status='published'`,
+          WHERE m.source='sever-site' AND m.archived_at IS NULL
+            AND m.site_product_id = ANY($1::text[]) AND v.status='published'`,
         [ids],
       );
       if (found.rows.length !== ids.length) {
