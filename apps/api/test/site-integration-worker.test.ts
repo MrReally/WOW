@@ -76,6 +76,30 @@ describe.sequential("R3 durable inbox worker", () => {
     expect(await state(id)).toMatchObject({ status: "ready_for_import", attempts: 2 });
   });
 
+  it("checks expiry after waiting for a locked inbox row", async () => {
+    await runMigrations();
+    const id = await inbox();
+    let unblock!: () => void;
+    let entered!: () => void;
+    const started = new Promise<void>(resolve => { entered = resolve; });
+    const slow: SitePreflightHandler = { preflight: () => new Promise(resolve => { entered(); unblock = () => resolve({ kind: "ready" }); }) };
+    const pending = worker(pool, slow).processOne();
+    await started;
+    const lock = await pool.connect();
+    try {
+      await lock.query("BEGIN");
+      await lock.query("UPDATE site_integration.inbox SET lease_expires_at=clock_timestamp() + interval '300 milliseconds' WHERE id=$1", [id]);
+      unblock();
+      await new Promise(resolve => setTimeout(resolve, 500));
+      await lock.query("COMMIT");
+      expect(await pending).toBe("stale_lease");
+    } finally {
+      await lock.query("ROLLBACK").catch(() => undefined);
+      lock.release();
+    }
+    expect(await worker(pool, ready).processOne()).toBe("ready_for_import");
+  });
+
   it("recovers an expired crashed claim and survives a pre-save crash", async () => {
     await runMigrations();
     const afterClaim = await inbox();
