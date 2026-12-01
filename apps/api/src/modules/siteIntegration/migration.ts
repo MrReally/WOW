@@ -1,4 +1,4 @@
-// R1 persistence only. The receiver/worker belongs to a later, explicitly approved phase.
+// R1/R2 persistence plus R3's durable worker state. Business import remains R4 work.
 export const siteIntegrationMigration = `
 CREATE SCHEMA IF NOT EXISTS site_integration;
 
@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS site_integration.inbox (
   raw_payload jsonb NOT NULL,
   raw_body bytea,
   payload_digest text,
-  status text NOT NULL DEFAULT 'received' CONSTRAINT inbox_status_check CHECK (status IN ('received','processing','needs_review','imported','failed','retryable_failure')),
+  status text NOT NULL DEFAULT 'received' CONSTRAINT inbox_status_check CHECK (status IN ('received','processing','needs_review','ready_for_import','imported','failed','retryable_failure')),
   attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
   lease_token uuid,
   lease_expires_at timestamptz,
@@ -53,7 +53,7 @@ END $$;
 ALTER TABLE site_integration.inbox ALTER COLUMN status SET NOT NULL;
 ALTER TABLE site_integration.inbox DROP CONSTRAINT IF EXISTS inbox_status_check;
 ALTER TABLE site_integration.inbox
-  ADD CONSTRAINT inbox_status_check CHECK (status IN ('received','processing','needs_review','imported','failed','retryable_failure'));
+  ADD CONSTRAINT inbox_status_check CHECK (status IN ('received','processing','needs_review','ready_for_import','imported','failed','retryable_failure'));
 DO $$ BEGIN
   IF NOT EXISTS (
     SELECT 1
@@ -69,6 +69,11 @@ DO $$ BEGIN
   END IF;
 END $$;
 CREATE INDEX IF NOT EXISTS site_integration_inbox_recovery_idx ON site_integration.inbox(status, retry_after, lease_expires_at);
+-- R3 workers scan only claimable test rows. This partial index avoids a full
+-- inbox scan while preserving PostgreSQL as the sole queue authority.
+CREATE INDEX IF NOT EXISTS site_integration_inbox_claim_idx
+  ON site_integration.inbox(environment, status, retry_after, lease_expires_at, received_at)
+  WHERE environment = 'test';
 
 CREATE TABLE IF NOT EXISTS site_integration.product_mappings (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

@@ -25,6 +25,14 @@ export const env = {
     /** R2 accepts test deliveries only; live delivery remains deliberately disabled. */
     testSecret: process.env.SEVER_SITE_WEBHOOK_TEST_SECRET ?? "",
   },
+  siteWorker: {
+    /** Off by default. R3 permits it only against the isolated sever_test DB. */
+    enabled: bool(process.env.SEVER_SITE_WORKER_ENABLED, false),
+    concurrency: Math.max(1, Number(process.env.SEVER_SITE_WORKER_CONCURRENCY ?? 1)),
+    pollMs: Math.max(25, Number(process.env.SEVER_SITE_WORKER_POLL_MS ?? 1_000)),
+    leaseSeconds: Math.max(1, Number(process.env.SEVER_SITE_WORKER_LEASE_SECONDS ?? 30)),
+    maxAttempts: Math.max(1, Number(process.env.SEVER_SITE_WORKER_MAX_ATTEMPTS ?? 5)),
+  },
   /** Destructive database reset is disabled in production unless explicitly enabled. */
   allowDataReset: bool(process.env.ALLOW_DATA_RESET, false),
   /** Restore is separately gated because it replaces every schema and row. */

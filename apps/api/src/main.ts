@@ -1,6 +1,6 @@
 import { buildApp } from "./app.js";
 import { runMigrations } from "./core/migrate.js";
-import { closePool } from "./core/db.js";
+import { closePool, pool } from "./core/db.js";
 import { seedDemo } from "./seedData.js";
 import { startTelegramBot } from "./core/telegramBot.js";
 import { env } from "./env.js";
@@ -38,6 +38,27 @@ async function main() {
 
   await app.listen({ port: env.port, host: "0.0.0.0" });
 
+  // R3 is deliberately opt-in and test-only. It never starts for a production
+  // database, even if the environment flag is accidentally set.
+  let stopSiteWorker = () => Promise.resolve();
+  if (env.siteWorker.enabled) {
+    const currentDb = (await pool.query<{ current_database: string }>("SELECT current_database() AS current_database")).rows[0]?.current_database;
+    if (env.isProd || currentDb !== "sever_test") {
+      app.log.warn({ currentDb, production: env.isProd }, "[site-worker] refused: R3 worker is restricted to sever_test");
+    } else {
+      const worker = wiring.siteIntegration.service.createWorker({
+        concurrency: env.siteWorker.concurrency,
+        pollMs: env.siteWorker.pollMs,
+        leaseSeconds: env.siteWorker.leaseSeconds,
+        maxAttempts: env.siteWorker.maxAttempts,
+        onDiagnostic: event => app.log.info({ event: event.event, status: event.status }, "[site-worker] queue state"),
+      });
+      worker.start();
+      stopSiteWorker = () => worker.stop();
+      app.log.info("[site-worker] enabled for isolated test preflight");
+    }
+  }
+
   // Telegram notifications bot (long polling). No-op without a token.
   const stopTelegramBot = startTelegramBot({ people: wiring.people.service, appSettings: wiring.appSettings.service, finance: wiring.finance.service, projects: wiring.projects.service, equipment: wiring.equipment.service, onCallback: wiring.handleTelegramCallback });
   wiring.startReminderScheduler();
@@ -46,6 +67,7 @@ async function main() {
   wiring.startInventoryScheduler();
 
   const shutdown = async () => {
+    await stopSiteWorker();
     stopTelegramBot();
     await app.close();
     await closePool();
