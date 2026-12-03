@@ -30,3 +30,17 @@ test("narrow viewport keeps the previous backoffice", async ({ page }) => {
   await expect(page.locator(".bo-workspace")).toBeVisible();
 });
 
+
+test("resources shows availability returned for the chosen model", async ({ page }, testInfo) => {
+  await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "projects.view", "projects.reservation.manage"], isOwner: false } }));
+  await page.route("**/api/equipment/models", route => route.fulfill({ json: [{ id: "model-1", name: "Тестовая модель", manufacturer: "SEVER" }] }));
+  await page.route("**/api/reservations/availability?**", route => route.fulfill({ json: { modelId: "model-1", total: 12, booked: 5, free: 7, shortage: 0 } }));
+  await page.goto("/backoffice/resources");
+  await page.getByRole("combobox", { name: "Добавить модель" }).selectOption("model-1");
+  await expect(page.getByText("7", { exact: true })).toBeVisible();
+  await expect(page.getByText("Всего: 12")).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("resources.png") });
+  await page.getByRole("button", { name: "Убрать Тестовая модель" }).click();
+  await expect(page.getByText("Модели не выбраны")).toBeVisible();
+});
+

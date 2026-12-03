@@ -1,0 +1,10 @@
+.bo2-resources-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.bo2-resources-toolbar label { color: var(--text-4); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+.bo2-resources-toolbar select, .bo2-resources-toolbar input { height: 32px; padding: 0 10px; color: var(--text); background: var(--bg-nav); border: 1px solid var(--line-strong); border-radius: 7px; font: 13px var(--font-text); }
+.bo2-resource-list { margin-top: 16px; display: grid; gap: 8px; }
+.bo2-resource { padding: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.bo2-resource div { display: flex; justify-content: space-between; }
+.bo2-resource button { color: var(--text-3); background: none; border: 0; font-size: 18px; cursor: pointer; }
+.bo2-resource p { margin: 8px 0; color: var(--text-3); }
+.bo2-resource b { font-size: 24px; color: var(--text); }
+.bo2-resource small { color: var(--text-4); }
