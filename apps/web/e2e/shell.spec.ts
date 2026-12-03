@@ -97,3 +97,16 @@ test("finance accounts displays returned balances", async ({ page }, testInfo) =
   await expect(page.getByRole("cell", { name: /125/ })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("finance.png") });
 });
+
+test("directories show records from their APIs", async ({ page }, testInfo) => {
+  await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "venues.view", "projects.reservation.manage", "people.view"], isOwner: false } }));
+  await page.route("**/api/venues", route => route.fulfill({ json: [{ id: "v1", name: "Площадка", isVenue: true, address: "Адрес" }] }));
+  await page.route("**/api/equipment/contractors", route => route.fulfill({ json: [{ id: "c1", name: "Подрядчик", contacts: null }] }));
+  await page.route("**/api/people", route => route.fulfill({ json: [{ id: "u1", displayName: "Имя", roleName: "Роль", isSystem: false }] }));
+  for (const [path, name, filename] of [["venues", "Площадка", "venues"], ["contractors", "Подрядчик", "contractors"], ["people", "Имя", "people"]]) {
+    await page.goto(`/backoffice/${path}`);
+    await page.getByRole("button", { name, exact: true }).click();
+    await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath(`${filename}.png`) });
+  }
+});

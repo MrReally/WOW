@@ -4,3 +4,5 @@
 .bo2-documents th, .bo2-documents td { padding: 10px; border-bottom: 1px solid var(--line-soft); text-align: left; }
 .bo2-documents th { font-size: 11px; color: var(--text-4); text-transform: uppercase; background: var(--surface-3); }
 .bo2-documents a { color: var(--accent-2); }
+.bo2-documents td button { padding: 0; border: 0; background: none; color: var(--accent-2); font: inherit; cursor: pointer; }
+.bo2-documents aside { margin-top: 14px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
