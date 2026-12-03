@@ -1,0 +1,27 @@
+.bo2-shell { min-height: 100vh; display: flex; background: var(--bg); color: var(--text); font: 13px/1.4 var(--font-text); color-scheme: dark; }
+.bo2-shell * { box-sizing: border-box; }
+.bo2-shell a { color: inherit; text-decoration: none; }
+.bo2-nav { width: 200px; flex: none; height: 100vh; position: sticky; top: 0; display: flex; flex-direction: column; background: var(--bg-nav); border-right: 1px solid var(--line); }
+.bo2-brand { height: 72px; display: flex; align-items: center; gap: 12px; padding: 0 20px; font-family: var(--font-display); letter-spacing: .14em; }
+.bo2-brand span { font-size: 24px; filter: drop-shadow(0 0 6px var(--accent)); }
+.bo2-nav nav { overflow-y: auto; padding: 0 8px; flex: 1; }
+.bo2-nav h2 { margin: 16px 12px 6px; color: var(--text-5); font: 600 10px var(--font-text); text-transform: uppercase; letter-spacing: .08em; }
+.bo2-navrow { height: 34px; display: flex; align-items: center; border-radius: 9px; color: var(--text-3); }
+.bo2-navrow:hover { background: var(--surface-3); color: var(--text); }
+.bo2-navrow.is-active { background: linear-gradient(90deg,rgba(157,140,255,.20),rgba(157,140,255,.04)); color: white; box-shadow: inset 0 0 0 1px rgba(157,140,255,.22); }
+.bo2-navrow a { display: flex; flex: 1; align-items: center; gap: 12px; height: 100%; padding: 0 12px; min-width: 0; }
+.bo2-navrow a span { width: 16px; text-align: center; }
+.bo2-navrow button { color: inherit; border: 0; background: transparent; cursor: pointer; padding: 6px 12px; }
+.bo2-navrow button[aria-expanded=true] { transform: rotate(90deg); }
+.bo2-subnav { display: flex; flex-direction: column; margin: 2px 0 6px 20px; padding-left: 12px; border-left: 1px solid var(--line-strong); }
+.bo2-subnav a { height: 28px; line-height: 28px; padding: 0 10px; border-radius: 7px; color: var(--text-4); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.bo2-subnav a.is-active { color: white; background: rgba(157,140,255,.1); box-shadow: inset 2px 0 0 var(--accent); }
+.bo2-nav-footer { display: grid; gap: 8px; padding: 16px 20px; color: var(--text-3); }
+.bo2-main { flex: 1; min-width: 0; }
+.bo2-top { height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 20px; background: var(--surface-2); border-bottom: 1px solid var(--line); }
+.bo2-top strong { flex: 1; font: 500 14px var(--font-display); }
+.bo2-top input { width: 340px; height: 32px; padding: 0 10px; background: var(--bg-nav); border: 1px solid var(--line-strong); border-radius: 7px; color: var(--text); font: inherit; }
+.bo2-top span { color: var(--text-5); }
+.bo2-content { padding: 24px; }
+.bo2-shell a:focus-visible, .bo2-shell button:focus-visible, .bo2-shell input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bo2-top .bo2-search { width: 340px; height: 32px; padding: 0 10px; text-align: left; background: var(--bg-nav); border: 1px solid var(--line-strong); border-radius: 7px; color: var(--text-4); font: inherit; cursor: pointer; }

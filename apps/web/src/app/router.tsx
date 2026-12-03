@@ -1,5 +1,5 @@
 import { Navigate, Route, Routes } from "react-router-dom";
-import type { ReactNode } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 import type { Permission } from "@sever/contracts";
 import { useSession } from "./session.ts";
 import { workspacesFor } from "./workspaces.ts";
@@ -17,9 +17,17 @@ import { ContractorsPage } from "../features/contractors/ContractorsPage.tsx";
 import { CrewPage } from "../features/crew/CrewPage.tsx";
 import { SettingsPage } from "../features/settings/SettingsPage.tsx";
 import { MySettingsPage } from "../features/settings/MySettingsPage.tsx";
+import { BackofficeShell } from "../backoffice2/shell/BackofficeShell.tsx";
 import { BackofficePage } from "../features/backoffice/BackofficePage.tsx";
 import { VenuesPage } from "../features/venues/VenuesPage.tsx";
 import { SuppliesPage } from "../features/supplies/SuppliesPage.tsx";
+
+const desktopMedia = "(min-width: 1200px)";
+function subscribeViewport(callback: () => void) { const media = window.matchMedia(desktopMedia); media.addEventListener("change", callback); return () => media.removeEventListener("change", callback); }
+function BackofficeEntry() {
+  const desktop = useSyncExternalStore(subscribeViewport, () => window.matchMedia(desktopMedia).matches, () => false);
+  return desktop ? <BackofficeShell /> : <BackofficePage />;
+}
 
 export function AppRouter() {
   const { can } = useSession();
@@ -35,7 +43,8 @@ export function AppRouter() {
   return (
     <Routes>
       <Route path="/" element={<Navigate to={home} replace />} />
-      <Route path="/backoffice" element={<Guard allow={["backoffice.access"]}><BackofficePage /></Guard>} />
+      <Route path="/backoffice-old" element={<Guard allow={["backoffice.access"]}><BackofficePage /></Guard>} />
+      <Route path="/backoffice/*" element={<Guard allow={["backoffice.access"]}><BackofficeEntry /></Guard>} />
       <Route path="/apex" element={<Guard allow={["apex.view"]}><ApexPage /></Guard>} />
       <Route path="/operations" element={<Guard allow={["operations.view"]}><OperationsPage /></Guard>} />
       <Route path="/operations/projects/:id" element={<Guard allow={["operations.view"]}><OperationsProjectPage /></Guard>} />
@@ -60,3 +69,5 @@ export function AppRouter() {
     </Routes>
   );
 }
+
+
