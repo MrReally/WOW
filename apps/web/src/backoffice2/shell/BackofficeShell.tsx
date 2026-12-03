@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import type { Permission } from "@sever/contracts";
 import { useI18n } from "../../app/i18n.tsx";
+import { FinanceAccountsPage } from "../pages/FinanceAccountsPage.tsx";
 import { OperationsPage } from "../pages/OperationsPage.tsx";
 import { TodayPage } from "../pages/TodayPage.tsx";
 import { ProjectsPage } from "../pages/ProjectsPage.tsx";
@@ -49,10 +50,11 @@ export function BackofficeShell() {
       })}</section>)}</nav>
       <div className="bo2-nav-footer"><Link to="/backoffice-old">{t("bo2.old")}</Link><span>{user?.displayName ?? ""}</span></div>
     </aside>
-    <div className="bo2-main"><header className="bo2-top"><strong>{active ? t(active.label) : "SEVER"}</strong><button className="bo2-search" type="button" onClick={() => setSearchOpen(true)}>{t("bo2.search")}</button><span>⌘K</span><NotificationsBell /><time>{new Intl.DateTimeFormat("ru-RU", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(now)}</time></header><main className="bo2-content">{permitted && (section === "" ? <TodayPage /> : section === "operations" ? <OperationsPage /> : section === "resources" ? <ResourcesPage /> : section === "projects" && (tab === "list" || pathname.startsWith("/backoffice/projects/")) ? <ProjectsPage id={pathname.split("/")[3]} /> : section === "warehouse" && (tab === "documents" || pathname.startsWith("/backoffice/warehouse/documents/")) ? <DocumentsPage id={pathname.split("/")[4]} /> : <p>{t("bo2.pending")}</p>)}</main></div>
+    <div className="bo2-main"><header className="bo2-top"><strong>{active ? t(active.label) : "SEVER"}</strong><button className="bo2-search" type="button" onClick={() => setSearchOpen(true)}>{t("bo2.search")}</button><span>⌘K</span><NotificationsBell /><time>{new Intl.DateTimeFormat("ru-RU", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(now)}</time></header><main className="bo2-content">{permitted && (section === "" ? <TodayPage /> : section === "finance" && tab === "accounts" ? <FinanceAccountsPage /> : section === "operations" ? <OperationsPage /> : section === "resources" ? <ResourcesPage /> : section === "projects" && (tab === "list" || pathname.startsWith("/backoffice/projects/")) ? <ProjectsPage id={pathname.split("/")[3]} /> : section === "warehouse" && (tab === "documents" || pathname.startsWith("/backoffice/warehouse/documents/")) ? <DocumentsPage id={pathname.split("/")[4]} /> : <p>{t("bo2.pending")}</p>)}</main></div>
     <GlobalSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
   </div>;
 }
+
 
 
 

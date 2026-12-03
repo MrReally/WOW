@@ -88,3 +88,12 @@ test("operations lists assigned projects and opens one", async ({ page }, testIn
   await expect(page.getByRole("heading", { name: "Монтаж" })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("operations.png") });
 });
+
+test("finance accounts displays returned balances", async ({ page }, testInfo) => {
+  await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "finance.view"], isOwner: false } }));
+  await page.route("**/api/finance/accounts", route => route.fulfill({ json: [{ id: "a1", name: "Касса", balance: 125, currency: "EUR" }] }));
+  await page.goto("/backoffice/finance?tab=accounts");
+  await expect(page.getByRole("cell", { name: "Касса" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: /125/ })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("finance.png") });
+});
