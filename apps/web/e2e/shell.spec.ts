@@ -79,3 +79,12 @@ test("today shows actual problems and upcoming projects", async ({ page }, testI
   await expect(page.getByRole("link", { name: "Следующий проект" })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("today.png") });
 });
+
+test("operations lists assigned projects and opens one", async ({ page }, testInfo) => {
+  await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "operations.view"], isOwner: false } }));
+  await page.route("**/api/projects?mine=true", route => route.fulfill({ json: [{ id: "p1", name: "Монтаж", status: "in_progress", startsAt: null, endsAt: null }] }));
+  await page.goto("/backoffice/operations");
+  await page.getByRole("button", { name: "Монтаж" }).click();
+  await expect(page.getByRole("heading", { name: "Монтаж" })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("operations.png") });
+});
