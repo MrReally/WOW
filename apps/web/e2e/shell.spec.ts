@@ -135,3 +135,12 @@ test("warehouse equipment shows real unit fields", async ({ page }, testInfo) =>
   await expect(page.getByRole("cell", { name: "SN-1" })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("equipment.png") });
 });
+
+test("settings displays actual date and time formats", async ({ page }, testInfo) => {
+  await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "roles.manage"], isOwner: false } }));
+  await page.route("**/api/app-settings/date-time", route => route.fulfill({ json: { dateFormat: "DD.MM.YYYY", timeFormat: "24h" } }));
+  await page.goto("/backoffice/settings");
+  await expect(page.getByRole("cell", { name: "DD.MM.YYYY" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "24h" })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("settings.png") });
+});
