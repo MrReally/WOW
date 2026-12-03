@@ -6,3 +6,4 @@
 .bo2-documents a { color: var(--accent-2); }
 .bo2-documents td button { padding: 0; border: 0; background: none; color: var(--accent-2); font: inherit; cursor: pointer; }
 .bo2-documents aside { margin-top: 14px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.bo2-documents input[type=search] { height: 32px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--bg-nav); color: var(--text); font: inherit; }

@@ -71,6 +71,9 @@ test("projects list and card use project data", async ({ page }, testInfo) => {
   await page.goto("/backoffice/projects");
   await expect(page.getByRole("link", { name: "Тестовый проект" })).toBeVisible();
   await expect(page.getByText("Клиент")).toBeVisible();
+  await page.getByRole("searchbox", { name: "Поиск" }).fill("не найдено");
+  await expect(page.getByRole("link", { name: "Тестовый проект" })).toHaveCount(0);
+  await page.getByRole("searchbox", { name: "Поиск" }).fill("Клиент");
   await page.screenshot({ path: testInfo.outputPath("projects.png") });
   await page.getByRole("link", { name: "Тестовый проект" }).click();
   await expect(page.getByRole("heading", { name: "Тестовый проект" })).toBeVisible();
@@ -144,3 +147,4 @@ test("settings displays actual date and time formats", async ({ page }, testInfo
   await expect(page.getByRole("cell", { name: "24h" })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("settings.png") });
 });
+
