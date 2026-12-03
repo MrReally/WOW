@@ -3,7 +3,7 @@
 .bo2-shell a { color: inherit; text-decoration: none; }
 .bo2-nav { width: 200px; flex: none; height: 100vh; position: sticky; top: 0; display: flex; flex-direction: column; background: var(--bg-nav); border-right: 1px solid var(--line); }
 .bo2-brand { height: 72px; display: flex; align-items: center; gap: 12px; padding: 0 20px; font-family: var(--font-display); letter-spacing: .14em; }
-.bo2-brand span { font-size: 24px; filter: drop-shadow(0 0 6px var(--accent)); }
+
 .bo2-nav nav { overflow-y: auto; padding: 0 8px; flex: 1; }
 .bo2-nav h2 { margin: 16px 12px 6px; color: var(--text-5); font: 600 10px var(--font-text); text-transform: uppercase; letter-spacing: .08em; }
 .bo2-navrow { height: 34px; display: flex; align-items: center; border-radius: 9px; color: var(--text-3); }
@@ -25,3 +25,8 @@
 .bo2-content { padding: 24px; }
 .bo2-shell a:focus-visible, .bo2-shell button:focus-visible, .bo2-shell input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .bo2-top .bo2-search { width: 340px; height: 32px; padding: 0 10px; text-align: left; background: var(--bg-nav); border: 1px solid var(--line-strong); border-radius: 7px; color: var(--text-4); font: inherit; cursor: pointer; }
+.bo2-brand svg { flex: none; filter: drop-shadow(0 0 6px rgba(255,255,255,.35)); }
+.bo2-brand-text { display: flex; flex-direction: column; line-height: 1.1; }
+.bo2-brand-text small { margin-top: 3px; font: 400 8.5px var(--font-text); letter-spacing: .2em; color: var(--text-4); }
+.bo2-navrow a svg { flex: none; }
+

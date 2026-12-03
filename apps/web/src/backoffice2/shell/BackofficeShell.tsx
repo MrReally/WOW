@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import type { Permission } from "@sever/contracts";
+import { NavIcon } from "./NavIcon.tsx";
 import { useI18n } from "../../app/i18n.tsx";
 import { SettingsSummaryPage } from "../pages/SettingsSummaryPage.tsx";
 import { EquipmentPage } from "../pages/EquipmentPage.tsx";
@@ -45,11 +46,11 @@ export function BackofficeShell() {
   const tab = searchParams.get("tab") ?? active?.tabs?.[0]?.id;
   const permitted = active && can(...active.permissions);
   return <div className="bo2 bo2-shell" data-theme="dark">
-    <aside className="bo2-nav"><div className="bo2-brand"><svg aria-hidden="true" viewBox="0 0 1033 1050" width="25" height="25"><path fill="currentColor" fillRule="evenodd" d="M517 28L600 375L737 310L665 440L1015 522L665 605L737 743L600 680L517 1022L434 680L297 743L369 605L18 522L369 440L297 310L434 375ZM517 362L545 498L682 527L545 553L517 692L489 553L352 527L489 498Z" /></svg><strong>SEVER</strong></div>
+    <aside className="bo2-nav"><div className="bo2-brand"><svg aria-hidden="true" viewBox="0 0 1033 1050" width="25" height="25"><path fill="currentColor" fillRule="evenodd" d="M517 28L600 375L737 310L665 440L1015 522L665 605L737 743L600 680L517 1022L434 680L297 743L369 605L18 522L369 440L297 310L434 375ZM517 362L545 498L682 527L545 553L517 692L489 553L352 527L489 498Z" /></svg><span className="bo2-brand-text"><strong>SEVER</strong><small>TECHNICAL PRODUCTION</small></span></div>
       <nav>{groups.map(group => <section key={group.label}><h2>{t(group.label)}</h2>{group.items.filter(entry => can(...entry.permissions)).map(entry => {
         const href = `/backoffice${entry.id ? `/${entry.id}` : ""}`;
         const selected = entry.id === section;
-        return <div key={entry.id || "today"}><div className={`bo2-navrow${selected ? " is-active" : ""}`}><Link to={href} onClick={() => { if (entry.tabs) setExpanded(expanded === entry.id ? null : entry.id); }}><span aria-hidden="true">{entry.icon}</span>{t(entry.label)}</Link>{entry.tabs && <button type="button" aria-expanded={expanded === entry.id} aria-label={t(entry.label)} onClick={() => setExpanded(expanded === entry.id ? null : entry.id)}>›</button>}</div>
+        return <div key={entry.id || "today"}><div className={`bo2-navrow${selected ? " is-active" : ""}`}><Link to={href} onClick={() => { if (entry.tabs) setExpanded(expanded === entry.id ? null : entry.id); }}><NavIcon id={entry.id} />{t(entry.label)}</Link>{entry.tabs && <button type="button" aria-expanded={expanded === entry.id} aria-label={t(entry.label)} onClick={() => setExpanded(expanded === entry.id ? null : entry.id)}>›</button>}</div>
           {entry.tabs && expanded === entry.id && <div className="bo2-subnav">{entry.tabs.map(sub => <Link key={sub.id} className={selected && tab === sub.id ? "is-active" : ""} to={`${href}?tab=${sub.id}`}>{t(sub.label)}</Link>)}</div>}</div>;
       })}</section>)}</nav>
       <div className="bo2-nav-footer"><Link to="/backoffice-old">{t("bo2.old")}</Link><span>{user?.displayName ?? ""}</span></div>
@@ -58,6 +59,7 @@ export function BackofficeShell() {
     <GlobalSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
   </div>;
 }
+
 
 
 
