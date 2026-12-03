@@ -65,12 +65,13 @@ test("warehouse documents hide deleted entries and open a document", async ({ pa
 });
 
 test("projects list and card use project data", async ({ page }, testInfo) => {
-  await page.route("**/api/projects", route => route.fulfill({ json: [{ id: "p1", name: "Тестовый проект", clientId: "c1", venueId: null, status: "draft", startsAt: null, endsAt: null, note: null }] }));
+  await page.route("**/api/projects", route => route.fulfill({ json: [{ id: "p1", name: "Тестовый проект", clientId: "c1", venueId: null, status: "draft", operationStage: "prep", startsAt: null, endsAt: null, note: null }] }));
   await page.route("**/api/clients", route => route.fulfill({ json: [{ id: "c1", name: "Клиент" }] }));
   await page.route("**/api/venues", route => route.fulfill({ json: [] }));
   await page.goto("/backoffice/projects");
   await expect(page.getByRole("link", { name: "Тестовый проект" })).toBeVisible();
   await expect(page.getByText("Клиент")).toBeVisible();
+  await expect(page.getByText("не начат")).toBeVisible();
   await page.getByRole("searchbox", { name: "Поиск" }).fill("не найдено");
   await expect(page.getByRole("link", { name: "Тестовый проект" })).toHaveCount(0);
   await page.getByRole("searchbox", { name: "Поиск" }).fill("Клиент");
@@ -89,10 +90,11 @@ test("today shows actual problems and upcoming projects", async ({ page }, testI
 
 test("operations lists assigned projects and opens one", async ({ page }, testInfo) => {
   await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "operations.view"], isOwner: false } }));
-  await page.route("**/api/projects?mine=true", route => route.fulfill({ json: [{ id: "p1", name: "Монтаж", status: "in_progress", startsAt: null, endsAt: null }] }));
+  await page.route("**/api/projects?mine=true", route => route.fulfill({ json: [{ id: "p1", name: "Монтаж", status: "in_progress", operationStage: "pickup", startsAt: null, endsAt: null }] }));
   await page.goto("/backoffice/operations");
   await page.getByRole("button", { name: "Монтаж" }).click();
   await expect(page.getByRole("heading", { name: "Монтаж" })).toBeVisible();
+  await expect(page.getByText("2/7 · Забор")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("operations.png") });
 });
 
@@ -147,4 +149,5 @@ test("settings displays actual date and time formats", async ({ page }, testInfo
   await expect(page.getByRole("cell", { name: "24h" })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("settings.png") });
 });
+
 

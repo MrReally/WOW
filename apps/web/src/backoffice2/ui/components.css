@@ -23,3 +23,7 @@
 .bo2 .bo2-tabs button { padding: 8px 0; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--text-3); }
 .bo2 .bo2-tabs button[aria-selected=true] { color: var(--text); border-bottom-color: var(--accent); }
 .bo2 .bo2-segmented button:focus-visible, .bo2 .bo2-tabs button:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
+.bo2-stage { display: grid; gap: 4px; color: var(--text-3); font-size: 11px; }
+.bo2-stage > div { display: flex; gap: 3px; }
+.bo2-stage > div > span { width: 14px; height: 3px; border-radius: 2px; background: var(--line-strong); }
+.bo2-stage .is-done { background: var(--ok); } .bo2-stage .is-current { background: var(--accent); }
