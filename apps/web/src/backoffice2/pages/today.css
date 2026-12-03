@@ -1,0 +1,7 @@
+.bo2-today { display: grid; grid-template-columns: minmax(0,1fr) 420px; gap: 14px; }
+.bo2-today section { padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.bo2-today h1, .bo2-today h2 { font-family: var(--font-display); font-weight: 500; }
+.bo2-today h1 { font-size: 20px; } .bo2-today h2 { font-size: 15px; }
+.bo2-today ul { list-style: none; margin: 0; padding: 0; }
+.bo2-today li { display: grid; gap: 4px; padding: 12px 0; border-bottom: 1px solid var(--line-soft); }
+.bo2-today li span { color: var(--text-4); } .bo2-today a { color: var(--accent-2); }

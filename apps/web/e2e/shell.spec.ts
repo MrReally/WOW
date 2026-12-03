@@ -71,3 +71,11 @@ test("projects list and card use project data", async ({ page }, testInfo) => {
   await page.getByRole("link", { name: "Тестовый проект" }).click();
   await expect(page.getByRole("heading", { name: "Тестовый проект" })).toBeVisible();
 });
+
+test("today shows actual problems and upcoming projects", async ({ page }, testInfo) => {
+  await page.route("**/api/apex/dashboard", route => route.fulfill({ json: { problems: [{ id: "problem-1", title: "Проблема", detail: "Нужно проверить", resolved: false }], current: [], upcoming: [{ project: { id: "p1", name: "Следующий проект", startsAt: null, endsAt: null }, clientName: "Клиент" }], debts: [], financeSummary: {} } }));
+  await page.goto("/backoffice");
+  await expect(page.getByText("Нужно проверить")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Следующий проект" })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("today.png") });
+});
