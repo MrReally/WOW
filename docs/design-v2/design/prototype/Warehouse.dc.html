@@ -1,0 +1,713 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>SEVER — Склад</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Unbounded:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#ECEDF1;background:#07080B;-webkit-font-smoothing:antialiased;font-size:13px;line-height:1.4;color-scheme:dark}
+a{color:#B4A6FF}a:hover{color:#D8D0FF}
+*{box-sizing:border-box;scrollbar-color:#2A2F3A transparent;scrollbar-width:thin}
+.sv-root{container-type:inline-size;container-name:sv;background:radial-gradient(1200px 600px at 70% -10%,rgba(123,107,239,.10),transparent 60%),#07080B !important}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+button{font:inherit;color:inherit}
+.btn{font-size:13px;height:32px;padding:0 12px;border-radius:7px;border:1px solid #2A2F3A;background:#12151C;color:#ECEDF1;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;transition:border-color .18s,background .18s,box-shadow .18s}
+.btn:hover{background:#181B24;border-color:#3A3F4E}
+.btn-p{background:linear-gradient(180deg,#8E7EF8,#6B5BE0);border-color:#9D8CFF;color:#fff;box-shadow:0 0 0 1px rgba(157,140,255,.25),0 6px 18px -6px rgba(139,124,246,.7)}
+.btn-p:hover{background:linear-gradient(180deg,#9D8EFF,#7565EA);box-shadow:0 0 0 1px rgba(157,140,255,.4),0 8px 24px -6px rgba(139,124,246,.85)}
+.btn-g{border-color:transparent;background:transparent}.btn-g:hover{background:#151821}
+.btn-s{height:26px;font-size:12px;padding:0 8px}
+button:focus-visible,input:focus-visible,select:focus-visible,.fx:focus-visible,a:focus-visible{outline:2px solid #B4A6FF;outline-offset:2px;box-shadow:0 0 0 4px rgba(157,140,255,.2)}
+.seg{display:inline-flex;border:1px solid #2A2F3A;border-radius:7px;overflow:hidden;background:#0E1016;flex:none}
+.seg button{font-size:12.5px;height:30px;padding:0 10px;border:0;border-right:1px solid #1E222B;background:transparent;cursor:pointer;color:#A3A8B4;white-space:nowrap;transition:background .18s,color .18s}
+.seg button:last-child{border-right:0}
+.seg button:hover{background:#151821;color:#ECEDF1}
+.seg button.on{background:linear-gradient(180deg,#2A2350,#1F1A3D);color:#EDE9FF;box-shadow:inset 0 0 0 1px #5B4BD6}
+.nb{display:flex;align-items:center;gap:12px;height:34px;padding:0 12px;border:0;border-radius:9px;background:transparent;color:#A3A8B4;cursor:pointer;text-align:left;width:100%;transition:background .2s,color .2s}
+.nb:hover{background:#13151C;color:#fff}
+.nb.on{background:linear-gradient(90deg,rgba(157,140,255,.20),rgba(157,140,255,.04));color:#fff;box-shadow:inset 0 0 0 1px rgba(157,140,255,.22)}
+.nb.on svg{filter:drop-shadow(0 0 6px rgba(157,140,255,.8))}
+.inp{min-width:0;max-width:100%;box-sizing:border-box;font:inherit;font-size:13px;height:32px;border:1px solid #2A2F3A;border-radius:7px;padding:0 10px;background:#0B0D12;color:#ECEDF1}
+.lbl{font-size:11px;color:#8C92A0;text-transform:uppercase;letter-spacing:.08em;font-weight:600}
+.firm{background:linear-gradient(180deg,#3D4563,#2F3651);border:1px solid #515C82;color:#EEF0FF}
+.tent{background:repeating-linear-gradient(135deg,rgba(157,140,255,.26) 0 4px,rgba(157,140,255,.05) 4px 8px);border:1px dashed #9D8CFF;color:#E4DEFF}
+.newh{background:repeating-linear-gradient(135deg,rgba(157,140,255,.55) 0 4px,rgba(157,140,255,.12) 4px 8px);border:1.5px dashed #D8D0FF;color:#fff;box-shadow:0 0 12px rgba(157,140,255,.55);animation:glowp 2.4s ease-in-out infinite}
+.rep{background:repeating-linear-gradient(45deg,#262A34 0 2px,#15181F 2px 6px);border:1px solid #2F3441;color:#A3A8B4}
+.ovd{background:repeating-linear-gradient(45deg,rgba(240,138,75,.28) 0 3px,rgba(240,138,75,.06) 3px 7px);border:1px solid #F08A4B;color:#FFC9A3}
+.free{background:#0B0D12;border:1.5px solid #3FBF9B;color:#7FE0C2}
+.bk{position:absolute;height:24px;border-radius:5px;font-size:11.5px;padding:0 8px;display:flex;align-items:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;text-align:left;transition:filter .15s,box-shadow .15s}
+.bk:hover{filter:brightness(1.18);box-shadow:0 0 0 1px rgba(157,140,255,.5)}
+.bk.sel{outline:2px solid #B4A6FF;outline-offset:1px;box-shadow:0 0 14px rgba(157,140,255,.6)}
+.sg{position:absolute;top:0;height:22px;display:flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:600;color:#8C92A0;background:#14171F;border-right:1px solid #07080B}
+.sgp{background:#1F1A3D;color:#DCD4FF}
+.sg0{background:#2A1A10;color:#FFB37E}
+.sgl{box-shadow:inset 0 0 0 1.5px #F08A4B,0 0 12px rgba(240,138,75,.45);background:#2A1A10;color:#FFC9A3;z-index:1}
+.mrow{display:flex;border-bottom:1px solid #1A1E27;background:transparent;transition:background .2s}
+.mrow:hover{background:rgba(255,255,255,.015)}
+.mrow.on{background:linear-gradient(90deg,rgba(157,140,255,.08),transparent 40%);box-shadow:inset 2px 0 0 #9D8CFF}
+.mhead{width:250px;flex:none;border:0;border-right:1px solid #1A1E27;background:transparent;text-align:left;padding:10px 12px;cursor:pointer;display:flex;flex-direction:column;gap:2px;color:#ECEDF1}
+.mhead:hover{background:rgba(157,140,255,.05)}
+.erow{display:grid;grid-template-columns:44px minmax(220px,1fr) 88px 124px 50px 52px 78px 64px 56px 86px 100px 92px 58px;align-items:stretch;border-bottom:1px solid #191C24;min-height:30px;background:#0D0F15;transition:background .15s}
+.erow:hover{background:#11131A}
+.erow>div{padding:0 8px;display:flex;align-items:center;font-size:12.5px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border-right:1px solid #161920}
+.erow.hd{background:#12151C;position:sticky;top:0;z-index:2;min-height:30px}
+.erow.hd>div{font-size:11px;color:#8C92A0;font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+.erow.grp{background:linear-gradient(90deg,#16152A,#11131A);min-height:32px}
+.erow.rsel{background:#1B1733}
+.erow.rdirty>div:first-child{box-shadow:inset 3px 0 0 #E2B341}
+.erow.rerr>div:first-child{box-shadow:inset 3px 0 0 #F08A4B}
+.erow.rv4{background:#0F1A14}
+.r{justify-content:flex-end;text-align:right}
+.ce{cursor:cell}
+.ce.csel{outline:2px solid #9D8CFF;outline-offset:-2px;background:#1E1A3A;box-shadow:0 0 12px rgba(157,140,255,.35)}
+.ce.cerr{outline:2px solid #F08A4B;outline-offset:-2px;background:#2A1A10;color:#FFB37E}
+.ce.cdirty{background:#2A2311}
+.cin{width:100%;height:26px;border:0;outline:2px solid #B4A6FF;border-radius:3px;font:inherit;font-size:12.5px;text-align:right;padding:0 4px;background:#0B0D12;color:#fff;font-variant-numeric:tabular-nums}
+.cin.bad{outline-color:#F08A4B}
+.chip{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 6px;border-radius:4px;font-size:11px;font-weight:600;white-space:nowrap}
+.card{background:linear-gradient(180deg,rgba(255,255,255,.028),rgba(255,255,255,.008)),#0D0F15;border:1px solid #1E222B;border-radius:12px;transition:border-color .25s,box-shadow .25s}
+.card:hover{border-color:#2E2A4A;box-shadow:0 0 0 1px rgba(157,140,255,.06),0 12px 36px -18px rgba(157,140,255,.35)}
+.cal{border:0;background:#0D0F15;text-align:left;cursor:pointer;padding:6px 8px;display:flex;flex-direction:column;gap:3px;min-height:92px;border-radius:0;box-shadow:inset 0 0 0 1px #1A1E27;color:#ECEDF1;transition:background .15s}
+.cal:hover{background:#13151D}
+.cal.inp2{background:linear-gradient(180deg,#1E1940,#17142E);box-shadow:inset 0 0 0 1px #4A3FA0}
+.cal.dim{background:#090A0E;color:#4A4F5C}
+.mk{position:absolute;transform:translate(-50%,-50%);border:0;background:transparent;cursor:pointer;padding:0;display:flex;align-items:center;gap:4px;color:#ECEDF1}
+.mv{stroke:#5B6170;stroke-width:2;stroke-dasharray:5 5;fill:none;opacity:.35}
+.mv.on{stroke:#B4A6FF;opacity:1;stroke-width:2.5;animation:dashmove 1.2s linear infinite;filter:drop-shadow(0 0 4px rgba(157,140,255,.8))}
+.mv.ovd{stroke:#F08A4B;opacity:1;background:none;border:0;animation:dashmove 2s linear infinite}
+.plan{border:1px solid #1E222B;background:#0D0F15;border-radius:8px;padding:8px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:4px;min-height:96px;color:#ECEDF1;transition:border-color .2s,box-shadow .2s}
+.plan:hover{border-color:#4A3FA0}
+.plan.on{outline:1.5px solid #9D8CFF;outline-offset:-1px;background:#14112A;box-shadow:0 0 18px -4px rgba(157,140,255,.45)}
+.plan.closed{background:repeating-linear-gradient(135deg,#12141A 0 5px,#0B0D12 5px 10px);color:#6E7482;cursor:default}
+.plan.dimc{opacity:.35}
+.step{flex:1;min-width:0;border:1px solid #1E222B;border-radius:8px;background:#0D0F15;padding:8px 10px;text-align:left;cursor:pointer;color:#ECEDF1;position:relative;overflow:hidden}
+.step.on{outline:1.5px solid #9D8CFF;outline-offset:-1px;box-shadow:0 0 18px -4px rgba(157,140,255,.5)}
+.tr{display:grid;grid-template-columns:minmax(0,1fr) 70px 90px 100px;gap:8px;padding:4px 0;border-bottom:1px solid #EEEEEA;font-size:12.5px}
+.pr{display:grid;grid-template-columns:minmax(0,1fr) 34px 50px 64px;gap:6px;padding:2px 0;border-bottom:1px solid #EEE;font-size:8.6px;line-height:1.35}
+.paper{background:#fff !important;color:#16181D !important}
+.paper *{color:#16181D !important;border-color:#D8D8D2 !important}
+.paper .chip{background:#E3F0DC !important;color:#24521A !important}
+.paper section[style*="border: 2px"]{border-color:#3C7A2A !important}
+/* hero & modules */
+.hero{position:relative;border-radius:16px;overflow:hidden;border:1px solid #1E222B;background:radial-gradient(600px 260px at 72% 100%,rgba(123,107,239,.16),transparent 70%),linear-gradient(180deg,#0E1017,#08090D)}
+.hero::before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(157,140,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(157,140,255,.05) 1px,transparent 1px);background-size:32px 32px;mask-image:linear-gradient(90deg,transparent,#000 40%,#000);-webkit-mask-image:linear-gradient(90deg,transparent,#000 40%,#000);pointer-events:none}
+.corner{position:absolute;width:14px;height:14px;border-color:#5B4BD6;border-style:solid;opacity:.8}
+.qa{padding:1px;background:linear-gradient(140deg,#3A3460,#1E222B 50%,#2A2F3A);clip-path:polygon(16px 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%,0 16px);border:0;cursor:pointer;text-align:left;transition:background .25s,transform .25s;flex:1;min-width:0}
+.qa>span{display:flex;flex-direction:column;gap:4px;height:100%;padding:14px 16px;background:linear-gradient(180deg,#11131A,#0B0D12);clip-path:polygon(16px 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%,0 16px);transition:background .25s}
+.qa:hover{background:linear-gradient(140deg,#9D8CFF,#3A3460 55%,#5B4BD6);transform:translateY(-2px)}
+.qa:hover>span{background:linear-gradient(180deg,#16132B,#0C0D14)}
+.qa.prim{background:linear-gradient(140deg,#B4A6FF,#5B4BD6 50%,#3A3460)}
+.qa.prim>span{background:radial-gradient(220px 120px at 20% 0%,rgba(157,140,255,.28),transparent 70%),linear-gradient(180deg,#1A1636,#0E0D1A)}
+.qa svg{color:#C9C0FF}
+.kpi{border:0;background:transparent;text-align:left;cursor:pointer;padding:4px 18px;display:flex;flex-direction:column;gap:2px;border-left:1px solid #1E222B;color:#ECEDF1}
+.kpi:first-child{border-left:0;padding-left:0}
+.kpi:hover .kv{text-shadow:0 0 18px rgba(157,140,255,.7)}
+.kv{font-size:30px;font-weight:600;letter-spacing:-.01em;line-height:1.1;transition:text-shadow .25s}
+/* motion */
+@keyframes draw{to{stroke-dashoffset:0}}
+.wire{stroke-dasharray:420;stroke-dashoffset:420;animation:draw 1.6s cubic-bezier(.6,.1,.2,1) forwards}
+.hcase{filter:drop-shadow(0 0 3px rgba(180,166,255,.55))}
+@keyframes starIn{0%{opacity:0;transform:scale(.4)}60%{opacity:1}100%{opacity:1;transform:scale(1)}}
+.hstar{transform-box:fill-box;transform-origin:center;animation:starIn 1s 1.9s ease both,twinkle 4s 3s ease-in-out infinite;filter:drop-shadow(0 0 6px #9D8CFF)}
+@keyframes twinkle{0%,100%{filter:drop-shadow(0 0 4px #9D8CFF)}50%{filter:drop-shadow(0 0 12px #B4A6FF)}}
+.logo{animation:twinkle 5s ease-in-out infinite}
+@keyframes floor{from{transform:translateY(0)}to{transform:translateY(8px)}}
+.floor{animation:floor 6s ease-in-out infinite alternate}
+@keyframes scan{0%{transform:translateX(-40%)}100%{transform:translateX(260%)}}
+.scan{position:absolute;top:0;bottom:0;width:30%;background:linear-gradient(90deg,transparent,rgba(157,140,255,.07),rgba(157,140,255,.14),transparent);animation:scan 8s linear infinite;pointer-events:none}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.rise{animation:rise .38s cubic-bezier(.2,.7,.2,1) both}
+.rise > *{animation:rise .45s cubic-bezier(.2,.7,.2,1) both}
+.rise > *:nth-child(2){animation-delay:.05s}.rise > *:nth-child(3){animation-delay:.1s}.rise > *:nth-child(4){animation-delay:.15s}.rise > *:nth-child(5){animation-delay:.2s}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(240,138,75,.5)}70%{box-shadow:0 0 0 7px rgba(240,138,75,0)}100%{box-shadow:0 0 0 0 rgba(240,138,75,0)}}
+.pulse{animation:pulse 2.2s infinite}
+@keyframes shimmer{0%{background-position:100% 0}100%{background-position:-100% 0}}
+.band{animation:shimmer 3.5s linear infinite}
+@keyframes dashmove{to{stroke-dashoffset:-20}}
+@keyframes glowp{0%,100%{box-shadow:0 0 8px rgba(157,140,255,.4)}50%{box-shadow:0 0 18px rgba(157,140,255,.85)}}
+@keyframes toastIn{from{opacity:0;transform:translate(-50%,12px)}to{opacity:1;transform:translate(-50%,0)}}
+.toast{animation:toastIn .3s cubic-bezier(.2,.7,.2,1) both;border:1px solid #2E2A4A;box-shadow:0 12px 40px rgba(0,0,0,.6),0 0 0 1px rgba(157,140,255,.12) !important;backdrop-filter:blur(12px)}
+@keyframes peak{to{stroke-dashoffset:0}}
+.pkline{stroke-dasharray:1400;stroke-dashoffset:1400;animation:peak 2.2s .3s cubic-bezier(.6,.1,.2,1) forwards}
+.pkdrop{stroke-dasharray:4 4;opacity:.45}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+.pkarea{animation:fadein 1.2s 1.4s both}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.35}}
+.live{width:7px;height:7px;border-radius:50%;background:#9D8CFF;box-shadow:0 0 8px #9D8CFF;display:inline-block;animation:blink 2s ease-in-out infinite}
+@keyframes pfA{to{stroke-dashoffset:0}}@keyframes pfB{to{stroke-dashoffset:0}}
+.pfLA{stroke-dasharray:1600;stroke-dashoffset:1600;animation:pfA 1.6s .1s cubic-bezier(.6,.1,.2,1) forwards}
+.pfLB{stroke-dasharray:1600;stroke-dashoffset:1600;animation:pfB 1.6s .1s cubic-bezier(.6,.1,.2,1) forwards}
+@keyframes pfFA{from{opacity:0}to{opacity:1}}@keyframes pfFB{from{opacity:0}to{opacity:1}}
+.pfFA{animation:pfFA 1s .9s both}.pfFB{animation:pfFB 1s .9s both}
+@keyframes pfDA{from{opacity:0;transform:scale(0)}to{opacity:1;transform:scale(1)}}@keyframes pfDB{from{opacity:0;transform:scale(0)}to{opacity:1;transform:scale(1)}}
+.pfDA{animation:pfDA .4s both}.pfDB{animation:pfDB .4s both}
+@keyframes tipIn{from{opacity:0;margin-top:4px}to{opacity:1;margin-top:0}}
+.pftip{animation:tipIn .18s ease both}
+@media (prefers-reduced-motion: reduce){*,*::before{animation:none !important;transition:none !important}.wire,.pkline,.pfLA,.pfLB{stroke-dashoffset:0 !important}}
+@container sv (max-width: 1360px){
+ .c-navlabel{display:none !important}
+ .c-nav{width:64px !important}
+ .c-insp{width:304px !important}
+ .c-hide-sm{display:none !important}
+ .erow{grid-template-columns:44px minmax(200px,1fr) 112px 46px 50px 72px 60px 52px 82px 96px}
+ .mhead{width:210px}
+ .c-today-side{width:340px !important}
+ .hero-art{width:44% !important}
+}
+
+
+.sec-root{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden;background:#07080B}
+.tabs{display:flex;gap:2px;padding:0 16px;border-bottom:1px solid #1E222B;background:#0F1117;flex:none;overflow-x:auto}
+.tab{border:0;background:transparent;padding:11px 12px 9px;cursor:pointer;font-size:13px;color:#8C92A0;border-bottom:2px solid transparent;white-space:nowrap;display:inline-flex;gap:6px;align-items:center}
+.tab:hover{color:#ECEDF1}
+.tab.on{color:#fff;border-bottom-color:#9D8CFF;font-weight:600}
+.tb{display:flex;align-items:center;gap:8px;padding:10px 16px;flex-wrap:wrap;flex:none}
+.tbl{display:grid;align-items:center;border-bottom:1px solid #191C24;min-height:38px;font-size:12.5px}
+.tbl>*{padding:6px 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tbl.h{min-height:30px;font-size:11px;color:#8C92A0;text-transform:uppercase;letter-spacing:.05em;font-weight:600;background:#12151C;position:sticky;top:0;z-index:2}
+.tbl.row{cursor:pointer;background:#0D0F15;transition:background .15s}
+.tbl.row:hover{background:#13151D}
+.tbl.row.on{background:#17142E;box-shadow:inset 2px 0 0 #9D8CFF}
+.drawer{width:400px;flex:none;border-left:1px solid #1E222B;background:#0F1117;overflow:auto;display:flex;flex-direction:column;animation:slideIn .28s cubic-bezier(.2,.7,.2,1) both}
+@keyframes slideIn{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:none}}
+.sec{padding:14px 16px;border-bottom:1px solid #1E222B;display:flex;flex-direction:column;gap:8px}
+.kv{display:grid;grid-template-columns:130px 1fr;gap:6px 12px;font-size:12.5px}
+.kv>span:nth-child(odd){color:#8C92A0}
+.pill{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 7px;border-radius:10px;font-size:11px;font-weight:600;white-space:nowrap}
+.p-ok{background:#0F2A23;color:#7FE0C2}.p-risk{background:#2A1A10;color:#FFB37E}.p-info{background:#1F1A3D;color:#D8D0FF}.p-mute{background:#1A1D25;color:#A3A8B4}.p-warn{background:#2A2311;color:#F2D27A}
+.modal-bg{position:absolute;inset:0;background:rgba(0,0,0,.62);display:flex;align-items:center;justify-content:center;z-index:50;animation:fadein .2s both}
+.modal{width:560px;max-height:86%;overflow:auto;background:#0F1117;border:1px solid #2E2A4A;border-radius:14px;box-shadow:0 24px 60px rgba(0,0,0,.6),0 0 0 1px rgba(157,140,255,.12);display:flex;flex-direction:column;animation:rise .3s cubic-bezier(.2,.7,.2,1) both}
+.fld{min-width:0;display:flex;flex-direction:column;gap:4px;font-size:12px;color:#8C92A0}
+.bar{height:6px;border-radius:3px;background:#1A1D25;overflow:hidden}
+.bar>i{display:block;height:100%;background:linear-gradient(90deg,#6B5BE0,#B4A6FF);border-radius:3px;box-shadow:0 0 8px rgba(157,140,255,.6);animation:grow 1s cubic-bezier(.2,.7,.2,1) both;transform-origin:left}
+@keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.stat{display:flex;flex-direction:column;gap:2px;padding:14px 16px}
+.stat b{font-size:26px;font-weight:600;letter-spacing:-.01em}
+
+
+[style*="flex-direction: column"]>*{flex-shrink:0}
+[style*="flex-direction: column"]>.rise,[style*="flex-direction: column"]>[style*="flex: 1"]{flex-shrink:1}
+h1,h2,.brand{font-family:Unbounded,Inter,system-ui,sans-serif;letter-spacing:.005em;font-weight:500 !important}
+</style>
+</helmet>
+<div class="sec-root rise">
+<div class="tabs" role="tablist">
+<sc-for list="{{ tabs }}" as="t" hint-placeholder-count="7"><button class="{{ t.cls }}" role="tab" onClick="{{ t.go }}">{{ t.label }}<sc-if value="{{ t.hasN }}" hint-placeholder-val="{{ false }}"><span class="pill p-mute num">{{ t.n }}</span></sc-if></button></sc-for>
+<div style="flex: 1"></div>
+<div style="display: flex; gap: 6px; align-items: center; padding: 6px 0">
+<button class="btn btn-s" onClick="{{ openIssue }}">Выдача</button>
+<button class="btn btn-s" onClick="{{ quickReturn }}">Возврат</button>
+<button class="btn btn-s" onClick="{{ quickMove }}">Перемещение</button>
+</div>
+</div>
+
+<sc-if value="{{ tOver }}" hint-placeholder-val="{{ true }}">
+<div class="rise" style="flex: 1; overflow: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px">
+<div class="card" style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); overflow: hidden">
+<sc-for list="{{ stats }}" as="s" hint-placeholder-count="6"><button onClick="{{ s.go }}" class="stat" style="border: 0; border-right: 1px solid #1E222B; background: transparent; text-align: left; cursor: pointer; color: #ECEDF1"><b class="num" style="color: {{ s.c }}">{{ s.v }}</b><span style="font-size: 12.5px; color: #A3A8B4">{{ s.l }}</span><div class="bar" style="margin-top: 6px"><i style="width: {{ s.p }}%"></i></div></button></sc-for>
+</div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 14px">
+<section class="card" style="overflow: hidden">
+<div style="padding: 12px 16px; border-bottom: 1px solid #1E222B; display: flex; justify-content: space-between"><b style="font-weight: 600">Операции на сегодня и завтра</b><span style="font-size: 12px; color: #8C92A0">склад Земун</span></div>
+<sc-for list="{{ todayOps }}" as="o" hint-placeholder-count="4">
+<button onClick="{{ o.go }}" style="display: flex; gap: 12px; width: 100%; border: 0; border-bottom: 1px solid #1A1E27; background: transparent; padding: 10px 16px; text-align: left; cursor: pointer; color: #ECEDF1; align-items: center">
+<span class="num" style="width: 92px; font-size: 12px; color: #A3A8B4">{{ o.when }}</span>
+<span style="flex: 1; min-width: 0"><b style="font-weight: 600">{{ o.t }}</b><br><span style="font-size: 12px; color: #A3A8B4">{{ o.d }}</span></span>
+<span class="{{ o.pc }}">{{ o.st }}</span>
+</button>
+</sc-for>
+</section>
+<section class="card" style="overflow: hidden">
+<div style="padding: 12px 16px; border-bottom: 1px solid #1E222B"><b style="font-weight: 600">Требует внимания</b></div>
+<sc-for list="{{ attention }}" as="a" hint-placeholder-count="3">
+<button onClick="{{ a.go }}" style="display: flex; gap: 10px; width: 100%; border: 0; border-bottom: 1px solid #1A1E27; background: transparent; padding: 10px 16px; text-align: left; cursor: pointer; color: #ECEDF1; align-items: flex-start">
+<span style="width: 8px; height: 8px; border-radius: 2px; margin-top: 6px; background: {{ a.c }}; flex: none"></span>
+<span style="flex: 1; font-size: 12.5px"><b style="font-weight: 600">{{ a.t }}</b><br><span style="color: #A3A8B4">{{ a.d }}</span></span>
+</button>
+</sc-for>
+</section>
+</div>
+<section class="card" style="overflow: hidden">
+<div style="padding: 12px 16px; border-bottom: 1px solid #1E222B; display: flex; justify-content: space-between; align-items: center"><b style="font-weight: 600">Склады и места хранения</b><button class="btn btn-s" onClick="{{ addWh }}">+ Склад</button></div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr))">
+<sc-for list="{{ whs }}" as="w" hint-placeholder-count="3">
+<div style="padding: 12px 16px; border-right: 1px solid #1A1E27; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; justify-content: space-between; gap: 8px; align-items: center"><b style="font-weight: 600">{{ w.name }}</b><sc-if value="{{ w.main }}" hint-placeholder-val="{{ false }}"><span class="pill p-info">основной</span></sc-if></div>
+<span style="font-size: 12px; color: #8C92A0">{{ w.addr }}</span>
+<div style="display: flex; gap: 6px; flex-wrap: wrap"><span class="pill p-mute">{{ w.rooms }} помещ.</span><span class="pill p-mute">{{ w.racks }} стеллажей</span><span class="pill p-mute">{{ w.shelves }} полок</span><span class="pill p-ok">{{ w.units }} ед.</span></div>
+<button class="btn btn-s" onClick="{{ w.edit }}" style="align-self: flex-start">Структура хранения</button>
+</div>
+</sc-for>
+</div>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{ tModels }}" hint-placeholder-val="{{ false }}">
+<div class="rise" style="flex: 1; min-height: 0; display: flex">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+<div class="tb">
+<input class="inp" value="{{ q }}" onChange="{{ onQ }}" placeholder="Модель, производитель, S/N, зона" aria-label="Поиск по складу" style="width: 280px">
+<div class="seg"><sc-for list="{{ whSeg }}" as="w" hint-placeholder-count="3"><button class="{{ w.cls }}" onClick="{{ w.go }}">{{ w.l }}</button></sc-for></div>
+<div class="seg"><sc-for list="{{ catSeg }}" as="w" hint-placeholder-count="5"><button class="{{ w.cls }}" onClick="{{ w.go }}">{{ w.l }}</button></sc-for></div>
+<div style="flex: 1"></div>
+<div class="seg"><sc-for list="{{ mvSeg }}" as="w" hint-placeholder-count="2"><button class="{{ w.cls }}" onClick="{{ w.go }}">{{ w.l }}</button></sc-for></div>
+<button class="btn btn-s" onClick="{{ csvImport }}">Импорт CSV</button>
+<button class="btn btn-s" onClick="{{ newType }}">+ Тип</button>
+<button class="btn btn-p btn-s" onClick="{{ newModel }}">+ Модель</button>
+</div>
+<sc-if value="{{ isTypes }}" hint-placeholder-val="{{ false }}">
+<div style="flex: 1; overflow: auto">
+<div class="tbl h" style="grid-template-columns: minmax(200px, 1fr) minmax(260px, 1.4fr) 90px 90px 120px"><span>Тип</span><span>Учёт</span><span style="text-align: right">Моделей</span><span style="text-align: right">Единиц</span><span></span></div>
+<sc-for list="{{ types }}" as="t" hint-placeholder-count="6"><div class="tbl" style="grid-template-columns: minmax(200px, 1fr) minmax(260px, 1.4fr) 90px 90px 120px; background: #0D0F15"><b style="font-weight: 600">{{ t.name }}</b><span style="color: #A3A8B4">{{ t.mode }}</span><span class="num" style="text-align: right">{{ t.models }}</span><span class="num" style="text-align: right">{{ t.units }}</span><span style="text-align: right"><button class="btn btn-g btn-s" onClick="{{ t.edit }}">Настроить</button></span></div></sc-for>
+</div>
+</sc-if>
+<div style="flex: 1; overflow: auto; display: {{ modelsDisp }}">
+<div class="tbl h" style="grid-template-columns: 28px minmax(220px, 1fr) 100px 64px 100px 76px 112px 84px 100px 96px"><span></span><span>Модель</span><span>Учёт</span><span style="text-align: right">Всего</span><span style="text-align: right">Свободно</span><span style="text-align: right">Резерв</span><span style="text-align: right">На проекте</span><span style="text-align: right">Ремонт</span><span style="text-align: right">Инстал.</span><span style="text-align: right">€ / сутки</span></div>
+<sc-for list="{{ mrows }}" as="m" hint-placeholder-count="8">
+<div class="{{ m.cls }}" onClick="{{ m.toggle }}" style="grid-template-columns: 28px minmax(220px, 1fr) 100px 64px 100px 76px 112px 84px 100px 96px">
+<span style="color: #8C92A0">{{ m.caret }}</span>
+<span><b style="font-weight: 600">{{ m.name }}</b> <span style="color: #8C92A0">· {{ m.cat }}</span><sc-if value="{{ m.kit }}" hint-placeholder-val="{{ false }}"> <span class="pill p-info">комплект</span></sc-if></span>
+<span style="color: #A3A8B4">{{ m.mode }}</span>
+<span class="num" style="text-align: right">{{ m.total }}</span>
+<span class="num" style="text-align: right; color: #7FE0C2; font-weight: 600">{{ m.free }}</span>
+<span class="num" style="text-align: right">{{ m.res }}</span>
+<span class="num" style="text-align: right">{{ m.proj }}</span>
+<span class="num" style="text-align: right; color: {{ m.repC }}">{{ m.rep }}</span>
+<span class="num" style="text-align: right">{{ m.inst }}</span>
+<span class="num" style="text-align: right; color: #C3C7D0">{{ m.rent }} €</span>
+</div>
+<sc-if value="{{ m.open }}" hint-placeholder-val="{{ false }}">
+<div style="background: #0B0D12; padding: 6px 16px 10px 44px; border-bottom: 1px solid #191C24">
+<sc-if value="{{ m.hasKit }}" hint-placeholder-val="{{ false }}"><div style="font-size: 12px; color: #A3A8B4; padding: 4px 0 8px">Состав комплекта: {{ m.kitText }}</div></sc-if>
+<sc-if value="{{ m.isQty }}" hint-placeholder-val="{{ false }}"><div style="font-size: 12.5px; color: #C3C7D0; padding: 4px 0">Количественный учёт: {{ m.qtyText }}</div></sc-if>
+<div style="display: flex; flex-wrap: wrap; gap: 6px">
+<sc-for list="{{ m.units }}" as="u" hint-placeholder-count="6">
+<button onClick="{{ u.pick }}" title="{{ u.tip }}" style="display: flex; flex-direction: column; gap: 2px; border: 1px solid {{ u.bd }}; background: {{ u.bg }}; border-radius: 8px; padding: 6px 9px; cursor: pointer; text-align: left; color: #ECEDF1; min-width: 128px">
+<span class="mono" style="font-size: 11.5px">{{ u.sn }}</span><span style="font-size: 11px; color: {{ u.sc }}">{{ u.st }}</span>
+</button>
+</sc-for>
+</div>
+</div>
+</sc-if>
+</sc-for>
+</div>
+</div>
+<sc-if value="{{ hasUnit }}" hint-placeholder-val="{{ false }}">
+<aside class="drawer" aria-label="Единица">
+<div class="sec" style="background: linear-gradient(180deg, #14112A, #0F1117)">
+<div style="display: flex; justify-content: space-between; align-items: center"><span class="lbl">Серийная единица</span><button class="btn btn-g btn-s" onClick="{{ closeUnit }}" aria-label="Закрыть">×</button></div>
+<span class="mono" style="font-size: 18px; font-weight: 500">{{ u.sn }}</span>
+<span style="font-size: 13px; color: #A3A8B4">{{ u.model }}</span>
+<span class="{{ u.pc }}" style="align-self: flex-start">{{ u.st }}</span>
+</div>
+<div class="sec"><div class="kv">
+<span>Серийный номер</span><span class="mono">{{ u.serial }}</span>
+<span>Место хранения</span><span>{{ u.zone }}</span>
+<span>Проект</span><span>{{ u.project }}</span>
+<span>Покупка</span><span class="num">{{ u.buy }} € · {{ u.bought }}</span>
+<span>Заработано</span><span class="num">{{ u.earned }} € · окупаемость {{ u.pb }}%</span>
+</div><div class="bar"><i style="width: {{ u.pbw }}%"></i></div></div>
+<div class="sec">
+<span class="lbl">Изменить статус</span>
+<div style="display: flex; gap: 6px; flex-wrap: wrap">
+<button class="btn btn-s" onClick="{{ u.toFree }}">В наличии</button>
+<button class="btn btn-s" onClick="{{ u.toRepair }}">В ремонт</button>
+<button class="btn btn-s" onClick="{{ u.toLost }}">Утеряна</button>
+<button class="btn btn-s" onClick="{{ u.toMove }}">Переместить…</button>
+</div>
+<span style="font-size: 11.5px; color: #8C92A0">Каждое изменение пишется в неизменяемый журнал.</span>
+</div>
+<div class="sec">
+<span class="lbl">История</span>
+<sc-for list="{{ u.hist }}" as="h" hint-placeholder-count="4">
+<div style="display: flex; gap: 10px; font-size: 12px"><span class="num" style="width: 82px; color: #8C92A0; flex: none">{{ h.when }}</span><span><b style="font-weight: 600">{{ h.t }}</b><br><span style="color: #A3A8B4">{{ h.who }}</span></span></div>
+</sc-for>
+</div>
+</aside>
+</sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{ tRepair }}" hint-placeholder-val="{{ false }}">
+<div class="rise" style="flex: 1; overflow: auto">
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 14px 16px"><sc-for list="{{ repKpi }}" as="k" hint-placeholder-count="3"><div class="card" style="padding: 12px 16px; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: #A3A8B4">{{ k.l }}</span><b class="num" style="font-size: 22px; font-weight: 600; color: {{ k.c }}">{{ k.v }}</b><span style="font-size: 11.5px; color: #8C92A0">{{ k.d }}</span></div></sc-for></div>
+<div class="tbl h" style="grid-template-columns: 90px 130px minmax(160px, 1fr) minmax(160px, 1fr) 150px 90px 90px 120px 150px"><span>№</span><span>Единица</span><span>Модель</span><span>Проблема</span><span>Исполнитель</span><span style="text-align: right">План</span><span style="text-align: right">Факт</span><span>Статус</span><span></span></div>
+<sc-for list="{{ repairs }}" as="r" hint-placeholder-count="3">
+<div class="tbl" style="grid-template-columns: 90px 130px minmax(160px, 1fr) minmax(160px, 1fr) 150px 90px 90px 120px 150px; background: #0D0F15">
+<span class="mono">{{ r.id }}</span><span class="mono">{{ r.sn }}</span><span>{{ r.model }}</span><span style="color: #C3C7D0">{{ r.problem }}</span><span>{{ r.who }}</span><span class="num" style="text-align: right">{{ r.plan }} €</span><span class="num" style="text-align: right">{{ r.fact }}</span><span><span class="{{ r.pc }}">{{ r.st }}</span></span>
+<span><sc-if value="{{ r.open }}" hint-placeholder-val="{{ true }}"><button class="btn btn-s" onClick="{{ r.close }}">Закрыть ремонт</button></sc-if></span>
+</div>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{ tInst }}" hint-placeholder-val="{{ false }}">
+<div class="rise" style="flex: 1; overflow: auto; padding: 16px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-content: start">
+<sc-for list="{{ installs }}" as="v" hint-placeholder-count="2">
+<section class="card" style="overflow: hidden">
+<div style="padding: 12px 16px; border-bottom: 1px solid #1E222B"><b style="font-weight: 600">{{ v.venue }}</b><br><span style="font-size: 12px; color: #8C92A0">{{ v.addr }} · установлено {{ v.n }} ед. · не входит в складской остаток</span></div>
+<sc-for list="{{ v.units }}" as="u" hint-placeholder-count="2">
+<div style="display: flex; align-items: center; gap: 10px; padding: 9px 16px; border-bottom: 1px solid #1A1E27; font-size: 12.5px"><span class="mono" style="width: 90px">{{ u.sn }}</span><span style="flex: 1">{{ u.model }}<br><span style="color: #8C92A0; font-size: 11.5px">с {{ u.since }}</span></span><button class="btn btn-s" onClick="{{ u.back }}">Вернуть на склад</button></div>
+</sc-for>
+<sc-if value="{{ v.empty }}" hint-placeholder-val="{{ false }}"><div style="padding: 12px 16px; font-size: 12.5px; color: #8C92A0">Все единицы возвращены.</div></sc-if>
+</section>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{ tCables }}" hint-placeholder-val="{{ false }}">
+<div class="rise" style="flex: 1; min-height: 0; display: flex">
+<div style="flex: 1; overflow: auto">
+<div style="padding: 12px 16px; border-bottom: 1px solid #1E222B; display: flex; flex-direction: column; gap: 8px"><span class="lbl">Справочник разъёмов · {{ connN }}</span><div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center"><sc-for list="{{ conns }}" as="c" hint-placeholder-count="8"><span class="pill p-mute" style="height: 24px">{{ c }}</span></sc-for><input class="inp" value="{{ newConn }}" onChange="{{ onNewConn }}" placeholder="Новый разъём" aria-label="Новый разъём" style="width: 150px; height: 26px"><button class="btn btn-s" onClick="{{ addConn }}">Добавить</button></div></div>
+<div class="tbl h" style="grid-template-columns: minmax(240px, 1.4fr) 100px minmax(200px, 1fr) 120px 100px 110px"><span>Кабель</span><span>Тип</span><span>Концы</span><span style="text-align: center">Земун</span><span style="text-align: right">Нови Сад</span><span style="text-align: right">На проектах</span></div>
+<sc-for list="{{ cables }}" as="c" hint-placeholder-count="5">
+<div class="tbl" style="grid-template-columns: minmax(240px, 1.4fr) 100px minmax(200px, 1fr) 120px 100px 110px; background: #0D0F15"><b style="font-weight: 600">{{ c.name }}</b><span style="color: #A3A8B4">{{ c.type }}</span><span style="color: #C3C7D0">{{ c.ends }}</span><span style="display: flex; align-items: center; justify-content: center; gap: 6px"><button class="btn btn-s" onClick="{{ c.dec }}" aria-label="Минус один" style="width: 24px; padding: 0; justify-content: center">−</button><b class="num" style="min-width: 26px; text-align: center; font-weight: 600">{{ c.a }}</b><button class="btn btn-s" onClick="{{ c.inc }}" aria-label="Плюс один" style="width: 24px; padding: 0; justify-content: center">+</button></span><span class="num" style="text-align: right">{{ c.b }}</span><span class="num" style="text-align: right">{{ c.p }}</span></div>
+</sc-for>
+</div>
+<aside class="drawer" style="width: 360px" aria-label="Новый кабель">
+<div class="sec"><span class="lbl">Новый кабель</span>
+<label class="fld">Тип<select class="inp" value="{{ cbType }}" onChange="{{ onCbType }}"><option value="Аудио">Аудио</option><option value="DMX">DMX</option><option value="Питание">Питание</option><option value="Видео">Видео</option></select></label>
+<label class="fld">Длина, м<input class="inp num" value="{{ cbLen }}" onChange="{{ onCbLen }}"></label>
+<label class="fld">Конец A<select class="inp" value="{{ cbA }}" onChange="{{ onCbA }}"><option value="XLR-M">XLR-M</option><option value="XLR-F">XLR-F</option><option value="Jack TRS">Jack TRS</option><option value="powerCON">powerCON</option><option value="Schuko">Schuko</option><option value="DMX 5-pin M">DMX 5-pin M</option><option value="HDMI">HDMI</option></select></label>
+<span class="fld">Конец B — один или несколько</span>
+<sc-for list="{{ cbEnds }}" as="e" hint-placeholder-count="1"><div style="display: flex; gap: 6px; align-items: center"><span class="inp" style="flex: 1; display: flex; align-items: center">{{ e.label }}</span><button class="btn btn-g btn-s" onClick="{{ e.del }}" aria-label="Убрать конец">×</button></div></sc-for>
+<div style="display: flex; gap: 6px; flex-wrap: wrap"><button class="btn btn-s" onClick="{{ addXF }}">+ XLR-F</button><button class="btn btn-s" onClick="{{ addRCA }}">+ RCA</button><button class="btn btn-s" onClick="{{ addPC }}">+ powerCON</button></div>
+<div style="background: #14112A; border: 1px solid #2E2A4A; border-radius: 8px; padding: 10px; font-size: 13px"><span style="font-size: 11px; color: #8C92A0">Название сформируется так</span><br><b class="mono" style="font-weight: 500">{{ cbName }}</b></div>
+<button class="btn btn-p" onClick="{{ addCable }}" style="align-self: flex-start">Добавить на склад</button>
+</div>
+</aside>
+</div>
+</sc-if>
+
+<sc-if value="{{ tInv }}" hint-placeholder-val="{{ false }}">
+<div class="rise" style="flex: 1; min-height: 0; display: flex">
+<div style="width: 320px; flex: none; border-right: 1px solid #1E222B; overflow: auto; display: flex; flex-direction: column">
+<div class="sec"><span class="lbl">Инвентаризация</span><b style="font-size: 16px; font-weight: 600">ИНВ-0007 · склад Земун</b><span class="num" style="font-size: 12px; color: #8C92A0">начата 10 июн 08:00 · снимок остатков на 08:00</span><span class="{{ invPill }}" style="align-self: flex-start">{{ invState }}</span></div>
+<sc-for list="{{ zones }}" as="z" hint-placeholder-count="4">
+<button onClick="{{ z.pick }}" style="{{ z.st }}">
+<span style="display: flex; justify-content: space-between"><b style="font-weight: 600">{{ z.name }}</b><span class="{{ z.pc }}">{{ z.state }}</span></span>
+<span style="font-size: 12px; color: #A3A8B4">{{ z.who }}</span>
+<div class="bar"><i style="width: {{ z.p }}%"></i></div>
+</button>
+</sc-for>
+<div class="sec" style="border-bottom: 0">
+<button class="btn btn-s" onClick="{{ claimZone }}">Взять зону «Видео» себе</button>
+<button class="btn btn-s" onClick="{{ showDiff }}">Расхождения · {{ diffN }}</button>
+<button class="btn btn-g btn-s" onClick="{{ storno }}" style="color: #FFB37E">Удалить инвентаризацию…</button>
+</div>
+<div class="sec" style="border-bottom: 0"><span class="lbl">График инвентаризаций</span>
+<sc-for list="{{ sched }}" as="g" hint-placeholder-count="2"><div style="display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px"><span>{{ g.t }}<br><span style="font-size: 11.5px; color: #8C92A0">{{ g.d }}</span></span><button class="btn btn-g btn-s" onClick="{{ g.del }}" aria-label="Удалить график">×</button></div></sc-for>
+<button class="btn btn-s" onClick="{{ addSched }}" style="align-self: flex-start">+ Регулярная инвентаризация</button>
+</div>
+</div>
+<div style="flex: 1; min-width: 0; overflow: auto; display: flex; flex-direction: column">
+<sc-if value="{{ invEntry }}" hint-placeholder-val="{{ true }}">
+<div class="tb" style="border-bottom: 1px solid #1E222B"><b style="font-weight: 600">{{ zoneTitle }}</b><div style="flex: 1"></div><label style="display: flex; gap: 6px; align-items: center; font-size: 12.5px; color: #C3C7D0"><input type="checkbox" checked="{{ hideExp }}" onChange="{{ toggleExp }}">скрыть ожидаемое от исполнителя</label><button class="btn btn-s" onClick="{{ addFound }}">+ Найдена единица</button><button class="btn btn-p btn-s" onClick="{{ finishZone }}">Завершить зону</button></div>
+<div class="tbl h" style="grid-template-columns: minmax(220px, 1fr) 110px 100px 110px 90px"><span>Позиция</span><span>Учёт</span><span style="text-align: right">Ожидается</span><span style="text-align: right">Найдено</span><span style="text-align: right">Разница</span></div>
+<sc-for list="{{ invRows }}" as="r" hint-placeholder-count="6">
+<div class="tbl" style="grid-template-columns: minmax(220px, 1fr) 110px 100px 110px 90px; background: {{ r.bg }}">
+<span><b style="font-weight: 600">{{ r.name }}</b><sc-if value="{{ r.isNew }}" hint-placeholder-val="{{ false }}"> <span class="pill p-info">найдена</span></sc-if></span><span style="color: #A3A8B4">{{ r.mode }}</span>
+<span class="num" style="text-align: right; color: #8C92A0">{{ r.exp }}</span>
+<span style="display: flex; justify-content: flex-end"><input class="inp num" value="{{ r.cnt }}" onChange="{{ r.set }}" aria-label="Найдено" style="width: 80px; height: 28px; text-align: right"></span>
+<span class="num" style="text-align: right; font-weight: 600; color: {{ r.dc }}">{{ r.diff }}</span>
+</div>
+</sc-for>
+</sc-if>
+<sc-if value="{{ invDiff }}" hint-placeholder-val="{{ false }}">
+<div class="tb" style="border-bottom: 1px solid #1E222B"><b style="font-weight: 600">Расхождения по всем зонам</b><div style="flex: 1"></div><button class="btn btn-g btn-s" onClick="{{ backEntry }}">← к вводу</button><button class="btn btn-p btn-s" onClick="{{ applyDiff }}">Провести выбранные</button></div>
+<sc-for list="{{ diffs }}" as="d" hint-placeholder-count="4">
+<label style="display: flex; gap: 12px; align-items: flex-start; padding: 12px 16px; border-bottom: 1px solid #1A1E27; cursor: pointer; background: {{ d.bg }}">
+<input type="checkbox" checked="{{ d.on }}" onChange="{{ d.toggle }}" style="margin-top: 3px">
+<span style="flex: 1; font-size: 13px"><b style="font-weight: 600">{{ d.t }}</b><br><span style="color: #A3A8B4; font-size: 12px">{{ d.d }}</span></span>
+<span class="num" style="font-weight: 600; color: {{ d.c }}">{{ d.v }}</span>
+</label>
+</sc-for>
+<div style="padding: 12px 16px; font-size: 12px; color: #8C92A0">Невыбранные строки останутся в процессе. Проведение частичное: остальное можно провести позже или отменить.</div>
+</sc-if>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ tDocs }}" hint-placeholder-val="{{ false }}">
+<sc-if value="{{ docList }}" hint-placeholder-val="{{ true }}">
+<div class="rise" style="flex: 1; min-height: 0; display: flex; flex-direction: column">
+<div class="tb"><div class="seg"><sc-for list="{{ docSeg }}" as="w" hint-placeholder-count="5"><button class="{{ w.cls }}" onClick="{{ w.go }}">{{ w.l }}</button></sc-for></div><div style="flex: 1"></div><label style="display: inline-flex; gap: 6px; align-items: center; font-size: 12.5px; color: #C3C7D0; cursor: pointer"><input type="checkbox" checked="{{ showDel }}" onChange="{{ toggleDel }}">показать удалённые<sc-if value="{{ hasDelN }}" hint-placeholder-val="{{ true }}"><span class="pill p-mute num">{{ delN }}</span></sc-if></label></div>
+<div style="flex: 1; overflow: auto">
+<div class="tbl h" style="grid-template-columns: 100px 140px minmax(180px, 1fr) 120px 130px 80px 120px"><span>Номер</span><span>Тип</span><span>Проект / маршрут</span><span>Дата</span><span>Автор</span><span style="text-align: right">Строк</span><span>Статус</span></div>
+<sc-for list="{{ docs }}" as="d" hint-placeholder-count="6">
+<div class="tbl row" onClick="{{ d.pick }}" style="grid-template-columns: 100px 140px minmax(180px, 1fr) 120px 130px 80px 120px; opacity: {{ d.op }}"><span class="mono" style="text-decoration: {{ d.dec }}">{{ d.id }}</span><span>{{ d.type }}</span><span>{{ d.ref }}</span><span class="num" style="color: #A3A8B4">{{ d.date }}</span><span>{{ d.who }}</span><span class="num" style="text-align: right">{{ d.n }}</span><span><span class="{{ d.pc }}">{{ d.st }}</span></span></div>
+</sc-for>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{ hasDoc }}" hint-placeholder-val="{{ false }}">
+<div class="rise" style="flex: 1; min-height: 0; display: flex; flex-direction: column">
+<div style="padding: 14px 20px 12px; border-bottom: 1px solid #1E222B; display: flex; flex-direction: column; gap: 10px; background: linear-gradient(180deg, #13112A, #0B0D12)">
+<div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+<button class="btn btn-g btn-s" onClick="{{ closeDoc }}">← Документы</button>
+<b class="mono" style="font-size: 20px; font-weight: 500; text-decoration: {{ doc.dec }}">{{ doc.id }}</b>
+<span class="pill p-info">{{ doc.type }}</span><span class="{{ doc.pc }}">{{ doc.st }}</span>
+<span style="font-size: 13px; color: #A3A8B4">{{ doc.ref }} · {{ doc.date }} · {{ doc.who }}</span>
+<div style="flex: 1"></div>
+<sc-if value="{{ doc.hasProject }}" hint-placeholder-val="{{ false }}"><button class="btn btn-g btn-s" onClick="{{ openProject }}">Открыть проект</button></sc-if>
+<sc-if value="{{ doc.canNewVer }}" hint-placeholder-val="{{ false }}"><button class="btn btn-s" onClick="{{ doc.newVer }}">Новая версия</button></sc-if>
+<sc-if value="{{ doc.canDel }}" hint-placeholder-val="{{ false }}"><button class="btn btn-s" onClick="{{ doc.askDel }}" style="color: #FFB37E">Удалить</button></sc-if>
+<sc-if value="{{ doc.canRestore }}" hint-placeholder-val="{{ false }}"><button class="btn btn-s" onClick="{{ doc.restore }}">Восстановить</button></sc-if>
+<sc-if value="{{ doc.canPost }}" hint-placeholder-val="{{ false }}"><button class="btn btn-p btn-s" onClick="{{ doc.post }}">{{ doc.postL }}</button></sc-if>
+</div>
+<div style="display: flex; align-items: center; gap: 6px; font-size: 12px">
+<sc-for list="{{ doc.chain }}" as="c" hint-placeholder-count="3"><span style="display: inline-flex; align-items: center; gap: 6px; color: {{ c.c }}"><i style="width: 8px; height: 8px; border-radius: 50%; background: {{ c.dot }}; box-shadow: {{ c.sh }}"></i>{{ c.l }}</span><sc-if value="{{ c.arrow }}" hint-placeholder-val="{{ true }}"><span style="color: #3A3F4C; margin: 0 4px">—</span></sc-if></sc-for>
+<span style="margin-left: 12px; color: #8C92A0">{{ doc.lockNote }}</span>
+</div>
+<sc-if value="{{ doc.asking }}" hint-placeholder-val="{{ false }}"><div style="display: flex; align-items: center; gap: 10px; background: #2A1A10; border: 1px solid #5A3418; border-radius: 10px; padding: 10px 14px; font-size: 13px"><span style="flex: 1">{{ doc.askText }}</span><button class="btn btn-s" onClick="{{ doc.cancelDel }}">Отмена</button><button class="btn btn-s" onClick="{{ doc.del }}" style="background: #F08A4B; color: #0B0D12; border-color: #F08A4B">Удалить документ</button></div></sc-if>
+</div>
+<div style="flex: 1; min-height: 0; display: flex">
+<div style="flex: 1; min-width: 0; overflow: auto">
+<div class="tbl h" style="grid-template-columns: 40px minmax(200px, 1.2fr) minmax(180px, 1fr) 130px 90px 120px 40px"><span>№</span><span>Позиция</span><span>Серийные номера / учёт</span><span style="text-align: center">План</span><span style="text-align: right">Факт</span><span>Строка</span><span></span></div>
+<sc-for list="{{ doc.lines }}" as="l" hint-placeholder-count="6">
+<div class="tbl" style="grid-template-columns: 40px minmax(200px, 1.2fr) minmax(180px, 1fr) 130px 90px 120px 40px; background: {{ l.bg }}">
+<span class="num" style="color: #6E7482">{{ l.i }}</span><b style="font-weight: 600">{{ l.t }}</b><span class="mono" style="font-size: 11.5px; color: #A3A8B4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ l.sn }}</span>
+<span style="display: flex; align-items: center; justify-content: center; gap: 6px"><sc-if value="{{ l.edit }}" hint-placeholder-val="{{ false }}"><button class="btn btn-s" onClick="{{ l.dec }}" aria-label="Минус" style="width: 24px; padding: 0; justify-content: center">−</button></sc-if><b class="num" style="min-width: 28px; text-align: center; font-weight: 600">{{ l.plan }}</b><sc-if value="{{ l.edit }}" hint-placeholder-val="{{ false }}"><button class="btn btn-s" onClick="{{ l.inc }}" aria-label="Плюс" style="width: 24px; padding: 0; justify-content: center">+</button></sc-if></span>
+<span class="num" style="text-align: right; color: {{ l.fc }}">{{ l.fact }}</span>
+<span><span class="{{ l.pc }}">{{ l.st }}</span></span>
+<span style="text-align: right"><sc-if value="{{ l.edit }}" hint-placeholder-val="{{ false }}"><button class="btn btn-g btn-s" onClick="{{ l.rm }}" aria-label="Убрать строку">×</button></sc-if></span>
+</div>
+</sc-for>
+<sc-if value="{{ doc.editable }}" hint-placeholder-val="{{ false }}"><div style="display: flex; gap: 8px; padding: 12px 16px"><input class="inp" value="{{ addQ }}" onChange="{{ onAddQ }}" placeholder="Модель или серийный номер — можно сканером" aria-label="Добавить строку" style="width: 340px"><button class="btn btn-s" onClick="{{ addLine }}">Добавить строку</button></div></sc-if>
+</div>
+<aside style="width: 300px; flex: none; border-left: 1px solid #1E222B; background: #0F1117; overflow: auto; display: flex; flex-direction: column">
+<div class="sec"><span class="lbl">Сводка</span>
+<div style="display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; font-size: 13px"><span style="color: #8C92A0">Строк</span><b class="num" style="font-weight: 600; text-align: right">{{ doc.nLines }}</b><span style="color: #8C92A0">Единиц по плану</span><b class="num" style="font-weight: 600; text-align: right">{{ doc.nPlan }}</b><span style="color: #8C92A0">Собрано / принято</span><b class="num" style="font-weight: 600; text-align: right; color: {{ doc.factC }}">{{ doc.nFact }}</b></div>
+<sc-if value="{{ doc.hasDiff }}" hint-placeholder-val="{{ false }}"><div style="background: #14112A; border: 1px solid #2E2A4A; border-radius: 8px; padding: 10px; font-size: 12.5px; display: flex; flex-direction: column; gap: 4px"><b style="font-weight: 600; color: #D8D0FF">Изменения к проведению</b><sc-for list="{{ doc.diff }}" as="x" hint-placeholder-count="2"><span class="num" style="color: {{ x.c }}">{{ x.t }}</span></sc-for></div></sc-if>
+</div>
+<div class="sec" style="border-bottom: 0"><span class="lbl">История</span>
+<sc-for list="{{ doc.ver }}" as="v" hint-placeholder-count="2"><div style="display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; padding: 6px 0; border-bottom: 1px solid #1A1E27"><b style="font-weight: 600">{{ v.t }}</b><span class="num" style="font-size: 11.5px; color: #8C92A0">{{ v.when }}</span></div></sc-for>
+</div>
+</aside>
+</div>
+</div>
+</sc-if>
+</sc-if>
+
+<sc-if value="{{ issueOpen }}" hint-placeholder-val="{{ false }}">
+<div class="modal-bg"><div class="modal" role="dialog" aria-label="Выдача">
+<div class="sec"><div style="display: flex; justify-content: space-between"><b style="font-size: 16px; font-weight: 600">Выдача на проект</b><button class="btn btn-g btn-s" onClick="{{ closeIssue }}" aria-label="Закрыть">×</button></div>
+<span style="font-size: 13px; color: #A3A8B4">Форум «Север-Энерго» · по брони · документ ВЫД-0412 · выезд 11 июн 06:30</span></div>
+<sc-for list="{{ issueLines }}" as="l" hint-placeholder-count="6">
+<label style="display: flex; gap: 10px; align-items: flex-start; padding: 9px 16px; border-bottom: 1px solid #1A1E27; cursor: pointer">
+<input type="checkbox" checked="{{ l.on }}" onChange="{{ l.toggle }}" style="margin-top: 3px">
+<span style="flex: 1; font-size: 13px"><b style="font-weight: 600">{{ l.t }}</b><br><span class="mono" style="font-size: 11px; color: #8C92A0">{{ l.sn }}</span></span>
+<span class="num" style="font-size: 13px">{{ l.q }}</span>
+</label>
+</sc-for>
+<div class="sec" style="border-bottom: 0; flex-direction: row; justify-content: flex-end"><span style="flex: 1; font-size: 12px; color: #8C92A0; align-self: center">{{ issueSum }}</span><button class="btn btn-g" onClick="{{ closeIssue }}">Отмена</button><button class="btn btn-p" onClick="{{ doIssue }}">Провести выдачу</button></div>
+</div></div>
+</sc-if>
+
+<sc-if value="{{ hasToast }}" hint-placeholder-val="{{ false }}"><div role="status" class="toast" style="position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); background: #0B0D12; color: #fff; border-radius: 10px; padding: 10px 14px; z-index: 60; max-width: 640px; font-size: 13px"><b style="font-weight: 600">{{ toastT }}</b><br><span style="color: #C9CCD2; font-size: 12px">{{ toastS }}</span></div></sc-if>
+</div>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"openProject":{"editor":null},"$preview":{"width":1240,"height":852}}'>
+const p2=n=>String(n).padStart(2,'0');
+const MODELS=[
+ {id:'b72',rent:24,name:'Chauvet COLORado Batten 72X',cat:'Свет',pre:'B72-04',n:18,buy:690,serial:true},
+ {id:'ax1',rent:18,name:'Astera AX1 PixelTube',cat:'Свет',pre:'AX1-',n:24,buy:520,serial:true},
+ {id:'rp',rent:45,name:'Robe Pointe',cat:'Свет',pre:'RP-',n:10,buy:3900,serial:true},
+ {id:'ub12',rent:12,name:'ADJ Ultra Bar 12',cat:'Свет',n:10,buy:310,serial:false},
+ {id:'cl5',rent:450,name:'Yamaha CL5',cat:'Звук',pre:'CL5-',n:2,buy:21000,serial:true},
+ {id:'ulxd',rent:15,name:'Shure ULXD2/B58',cat:'Звук',pre:'ULXD-',n:12,buy:780,serial:true},
+ {id:'y10',rent:380,name:'d&b Y10P — комплект',cat:'Звук',pre:'DBY-',n:2,buy:16800,serial:true,kit:'4 × Y10P, 2 × Y-SUB, усилитель D20, рама подвеса, кабели NL4 × 6'},
+ {id:'qm65',rent:65,name:'Samsung QM65 на стойке',cat:'Видео',pre:'QM65-',n:4,buy:1350,serial:true}
+];
+// status per unit: free, res, proj, rep, inst, lost
+function initUnits(){const U=[];const z={Свет:'Земун › A › Стеллаж 2',Звук:'Земун › B › Стеллаж 1',Видео:'Земун › C › Стеллаж 1'};
+ MODELS.filter(m=>m.serial).forEach(m=>{for(let i=1;i<=m.n;i++){let st='free',pr='—';
+  if(m.id==='b72'){if(i<=6){st='res';pr='Форум «Север-Энерго»';}else if(i>=17)st='rep';}
+  if(m.id==='ax1'&&i<=8){st='res';pr='Форум «Север-Энерго»';}
+  if(m.id==='rp'){if(i<=4){st='res';pr='Форум «Север-Энерго»';}else if(i>=9){st='inst';pr='Дом омладине';}}
+  if(m.id==='cl5'&&i===1){st='res';pr='Форум «Север-Энерго»';}
+  if(m.id==='ulxd'){if(i<=6){st='res';pr='Форум «Север-Энерго»';}else if(i<=9){st='proj';pr='Выставка «Медтех» · просрочен';}else if(i===11){st='lost';pr='Свадьба Ковалёвых';}}
+  if(m.id==='y10'&&i===1){st='res';pr='Форум «Север-Энерго»';}
+  if(m.id==='qm65'&&i<=2){st='res';pr='Форум «Север-Энерго»';}
+  const sn=m.pre+p2(i);
+  U.push({sn,mid:m.id,st,pr,zone:(st==='inst'?pr:(z[m.cat]+' › Полка '+(1+i%4))),earned:Math.round(m.buy*(0.25+((i*37)%60)/100)),bought:['мар 2024','сен 2024','фев 2025'][i%3],
+   hist:[{when:'2 июн 14:10',t:st==='rep'?'В ремонт: не работает 3-й сегмент · РМ-03'+(i%2?'1':'2'):'Возврат на склад · «Свадьба Ковалёвых»',who:'Ольга Ким'},{when:'28 май 18:40',t:'Выдача на проект · ВЫД-0398',who:'Пётр Вальков'},{when:'2024',t:'Принята на учёт',who:'Ольга Ким'}]});}});
+ return U;}
+const STN={free:['В наличии','p-ok','#7FE0C2'],res:['В резерве','p-info','#D8D0FF'],proj:['На проекте','p-warn','#F2D27A'],rep:['В ремонте','p-risk','#FFB37E'],inst:['Установлена','p-mute','#A3A8B4'],lost:['Утеряна','p-risk','#FFB37E']};
+class Component extends DCLogic {
+ state={tab:'over',q:'',wh:'all',cat:'all',open:{b72:true},unit:null,units:null,repairs:[
+  {id:'РМ-031',sn:'B72-0417',model:'Batten 72X',problem:'Не работает 3-й сегмент',who:'«ЛайтФикс» (внешний)',plan:120,fact:null,open:true},
+  {id:'РМ-032',sn:'B72-0418',model:'Batten 72X',problem:'Трещина линзы, перегрев',who:'«ЛайтФикс» (внешний)',plan:95,fact:null,open:true},
+  {id:'РМ-029',sn:'ULXD-12',model:'Shure ULXD2/B58',problem:'Замена капсюля',who:'Пётр Вальков',plan:35,fact:32,open:false}],
+  inst:{'RP-09':true,'RP-10':true},cables:[
+  {name:'XLR-M → XLR-F · 10 м',type:'Аудио',ends:'XLR-M → XLR-F',a:40,b:12,p:24},
+  {name:'powerCON → powerCON · 5 м',type:'Питание',ends:'powerCON → powerCON',a:24,b:8,p:10},
+  {name:'DMX 5-pin · 15 м',type:'DMX',ends:'DMX 5-pin M → DMX 5-pin F',a:30,b:6,p:12},
+  {name:'Мультикор 16/4 · 30 м',type:'Аудио',ends:'16 × XLR-F + 4 × XLR-M → стейджбокс',a:2,b:0,p:1},
+  {name:'Jack TRS → 2 × RCA · 3 м',type:'Аудио',ends:'Jack TRS → RCA, RCA',a:10,b:4,p:0},
+  {name:'E-10m4s · удлинитель',type:'Удлинитель',ends:'Schuko → 4 × Schuko, 10 м',a:8,b:3,p:2},
+  {name:'E-25m3s · удлинитель',type:'Удлинитель',ends:'Schuko → 3 × Schuko, 25 м',a:4,b:0,p:1}],
+  conns:['XLR 3 pin M','XLR 3 pin F','XLR 5 pin','Jack 6.3 TRS','Jack 6.3 TS','Jack 3.5 TRS','RCA','powerCON','powerCON TRUE1','Schuko','CEE 16A','CEE 32A','DMX 5-pin','HDMI','SDI','NL4'],newConn:'',mview:'models',cbType:'Аудио',cbLen:'10',cbA:'XLR-M',cbEnds:['XLR-F','XLR-F'],
+  zone:'B',hideExp:true,cnt:{},found:false,zoneDone:{A:true},claimed:false,diffOn:{d1:true,d2:true,d3:true,d4:false},applied:false,invStorno:false,diffView:false,
+  docF:'all',doc:null,docSt:{},docLines:{},docVer:{},docEdit:null,delAsk:false,showDel:false,addQ:'',issueOpen:false,issueOn:{},issued:false,toast:null};
+ toast(t,s){clearTimeout(this._t);this.setState({toast:{t,s}});this._t=setTimeout(()=>this.setState({toast:null}),5000);}
+ renderVals(){
+  const st=this.state;const set=o=>this.setState(o);const R={};
+  {const pt=this.props.subTab||'';if(pt&&pt!==this._pt){this._pt=pt;const k=pt.split(':')[0];setTimeout(()=>this.setState({tab:k}),0);}}
+  if(this.props.onTab&&st.tab!==this._rt){this._rt=st.tab;const f=this.props.onTab,v=st.tab;setTimeout(()=>f(v),0);}
+  const units=st.units||initUnits();
+  const U=units.map(u=>{let s=u.st;if(st.issued&&s==='res'&&u.pr.indexOf('Форум')===0)s='proj';if(u.st==='inst'&&!st.inst[u.sn])s='free';return Object.assign({},u,{st:s});});
+  const tabs=[['over','Обзор'],['models','Оборудование'],['repair','Ремонт',st.repairs.filter(r=>r.open).length],['inst','Инсталляции'],['cables','Кабели'],['inv','Инвентаризация'],['docs','Документы']];
+  R.tabs=tabs.map(t=>({label:t[1],cls:'tab'+(st.tab===t[0]?' on':''),go:()=>set({tab:t[0]}),hasN:!!t[2],n:t[2]||''}));
+  ['over','models','repair','inst','cables','inv','docs'].forEach(k=>R['t'+{over:'Over',models:'Models',repair:'Repair',inst:'Inst',cables:'Cables',inv:'Inv',docs:'Docs'}[k]]=st.tab===k);
+  const cnt=s=>U.filter(u=>u.st===s).length+(s==='free'?10:0);
+  const tot=U.length+10;
+  R.stats=[['free','В наличии','#7FE0C2'],['res','В резерве','#D8D0FF'],['proj','На проекте','#F2D27A'],['rep','В ремонте','#FFB37E'],['inst','Установлено','#A3A8B4'],['lost','Утеряно','#FF8A8A']].map(([k,l,c])=>({v:cnt(k),l,c,p:Math.round(cnt(k)/tot*100),go:()=>set({tab:'models'})}));
+  R.todayOps=[
+   {when:'11 июн 06:30',t:'Выдача ВЫД-0412 · Форум «Север-Энерго»',d:'64 позиции · Batten ×6, AX1 ×8, CL5, ULXD ×6, QM65 ×2, Y10P',st:st.issued?'проведена':'собрано, ждёт выдачи',pc:'pill '+(st.issued?'p-ok':'p-info'),go:()=>st.issued?set({tab:'docs',doc:'ВЫД-0412'}):set({issueOpen:true})},
+   {when:'с 9 июн 20:00',t:'Возврат ВОЗ-0388 · Выставка «Медтех»',d:'3 × ULXD2/B58 не возвращены',st:'просрочен',pc:'pill p-risk',go:()=>set({tab:'docs',doc:'ВОЗ-0388'})},
+   {when:'13 июн 07:00',t:'Сборка СК-1190 · Концерт «Белые ночи»',d:'41 из 58 собрано; ждёт 3 ULXD',st:'в работе',pc:'pill p-warn',go:()=>set({tab:'models'})},
+   {when:'13 июн 16:00',t:'Приёмка · Форум',d:'Возврат и проверка до 18:00',st:'план',pc:'pill p-mute',go:()=>{}}];
+  R.attention=[{t:'Возврат просрочен: 3 × ULXD2/B58',d:'«Медтех» · Ольга Ким звонит клиенту',c:'#F08A4B',go:()=>set({tab:'docs',doc:'ВОЗ-0388'})},
+   {t:'2 единицы в ремонте до 20 июн',d:'Batten 72X · «ЛайтФикс» · план 215 €',c:'#F08A4B',go:()=>set({tab:'repair'})},
+   {t:'Инвентаризация Земун: 1 из 4 зон завершена',d:'Зона «Видео» не назначена',c:'#9D8CFF',go:()=>set({tab:'inv'})}];
+  R.whs=[['Земун','Угриновачки пут 12, Белград',true,4,38,152,129],['Нови Сад','Темерински пут 50',false,1,6,24,18],['Офис · Дорћол','Цетињска 15, Белград',false,1,1,4,5]].map(w=>({name:w[0],addr:w[1],main:w[2],rooms:w[3],racks:w[4],shelves:w[5],units:w[6],edit:()=>this.toast('Структура · '+w[0],'Помещения → стеллажи → полки. Зона единицы выбирается из этой структуры.')}));
+  R.addWh=()=>this.toast('Новый склад','Название, адрес, основной или нет. Затем — помещения, стеллажи и полки.');
+  R.openIssue=()=>set({issueOpen:true});R.closeIssue=()=>set({issueOpen:false});
+  R.quickReturn=()=>this.toast('Возврат','Выберите документ выдачи или отсканируйте единицы — форма та же, что у выдачи');
+  R.quickMove=()=>this.toast('Перемещение','Земун → Нови Сад: выберите единицы, документ ПЕР-0092 создастся черновиком');
+  // models
+  R.q=st.q;R.onQ=e=>set({q:e.target.value});
+  R.whSeg=[['all','Все склады'],['z','Земун'],['ns','Нови Сад']].map(([k,l])=>({l,cls:st.wh===k?'on':'',go:()=>set({wh:k})}));
+  R.catSeg=[['all','Все'],['Свет','Свет'],['Звук','Звук'],['Видео','Видео']].map(([k,l])=>({l,cls:st.cat===k?'on':'',go:()=>set({cat:k})}));
+  const q=st.q.toLowerCase().trim();
+  R.mrows=MODELS.filter(m=>(st.cat==='all'||m.cat===st.cat)&&(!q||(m.name+' '+m.cat).toLowerCase().includes(q)||U.some(u=>u.mid===m.id&&(u.sn.toLowerCase().includes(q)||u.zone.toLowerCase().includes(q))))).map(m=>{
+   const us=U.filter(u=>u.mid===m.id);const c=s=>m.serial?us.filter(u=>u.st===s).length:(s==='free'?10:0);const open=!!st.open[m.id]||(!!q&&us.some(u=>u.sn.toLowerCase().includes(q)));
+   return {rent:m.rent,name:m.name,cat:m.cat,mode:m.serial?'серийный':'количество',kit:!!m.kit,total:m.n,free:c('free'),res:c('res'),proj:c('proj'),rep:c('rep'),repC:c('rep')?'#FFB37E':'#ECEDF1',inst:c('inst'),
+    cls:'tbl row'+(open?' on':''),caret:open?'▾':'▸',open,toggle:()=>set({open:Object.assign({},st.open,{[m.id]:!open})}),hasKit:!!m.kit,kitText:m.kit||'',isQty:!m.serial,qtyText:'10 шт на складе Земун, зона A › Стеллаж 4. Выдаётся количеством, без серийных номеров.',
+    units:us.filter(u=>!q||u.sn.toLowerCase().includes(q)||m.name.toLowerCase().includes(q)||u.zone.toLowerCase().includes(q)).map(u=>({sn:u.sn,st:STN[u.st][0]+(u.st==='res'||u.st==='proj'?' · '+u.pr.split(' «')[0]:''),sc:STN[u.st][2],tip:u.zone,bd:st.unit===u.sn?'#9D8CFF':'#1E222B',bg:st.unit===u.sn?'#17142E':'#0F1117',pick:e=>{e.stopPropagation();set({unit:u.sn});}}))};});
+  const cu=U.find(u=>u.sn===st.unit);R.hasUnit=!!cu;
+  const setU=(s,label)=>()=>{const nu=units.map(x=>x.sn===cu.sn?Object.assign({},x,{st:s,pr:s==='free'?'—':x.pr,hist:[{when:'10 июн 10:41',t:label,who:'Максим Белов'}].concat(x.hist)}):x);this.setState({units:nu});this.toast('Статус изменён: '+cu.sn,label+' · запись в журнале');};
+  if(cu){const m=MODELS.find(x=>x.id===cu.mid);R.u={sn:cu.sn,model:m.name,st:STN[cu.st][0],pc:'pill '+STN[cu.st][1],serial:'SN'+(7731000+cu.sn.length*137+parseInt(cu.sn.replace(/\D/g,''))),zone:cu.zone,project:cu.pr,buy:m.buy.toLocaleString('ru-RU'),bought:cu.bought,earned:cu.earned.toLocaleString('ru-RU'),pb:Math.round(cu.earned/m.buy*100),pbw:Math.min(100,Math.round(cu.earned/m.buy*100)),
+   hist:cu.hist,toFree:setU('free','Статус → В наличии'),toRepair:setU('rep','Статус → В ремонт, создан ремонт РМ-033'),toLost:setU('lost','Статус → Утеряна, создана проблема'),toMove:()=>this.toast('Перемещение '+cu.sn,'Выберите склад и ячейку: Земун › A › Стеллаж 3 › Полка 1')};}
+  else R.u={sn:'',model:'',st:'',pc:'',serial:'',zone:'',project:'',buy:'',bought:'',earned:'',pb:0,pbw:0,hist:[],toFree:()=>{},toRepair:()=>{},toLost:()=>{},toMove:()=>{}};
+  R.closeUnit=()=>set({unit:null});
+  R.csvImport=()=>this.toast('Импорт CSV','Шаблон: модель, тип, учёт, S/N, склад, зона. Перед большим импортом сделайте резервную копию.');
+  R.mvSeg=[['models','Модели'],['types','Типы']].map(([k,l])=>({l,cls:(st.mview||'models')===k?'on':'',go:()=>set({mview:k})}));R.isTypes=st.mview==='types';R.modelsDisp=R.isTypes?'none':'block';
+  R.types=[['Световые приборы','по серийным единицам · выбирается в каждой модели',4,62],['Звуковое оборудование','по серийным единицам · выбирается в каждой модели',3,16],['Видеооборудование','по серийным единицам',1,4],['Кабели','количество · списываются по факту в «Операциях»',13,180],['Удлинители','количество · по факту в «Операциях»',6,22],['Инвентарь','по серийным единицам или количеством',12,24],['Расходники на складе','количество · выбирается в каждой модели',2,40]].map(t=>({name:t[0],mode:t[1],models:t[2],units:t[3],edit:()=>this.toast('Тип · '+t[0],'Способ учёта по умолчанию, категория для сметы, поля карточки модели')}));
+  R.newType=()=>this.toast('Новый тип','Название и способ учёта: серийные единицы, количество или «по факту в Операциях»');
+  R.newModel=()=>this.toast('Новая модель','Тип, категория, учёт (серийный/количество), характеристики, фото, цена покупки и аренды');
+  // repairs
+  {const op=st.repairs.filter(r=>r.open);R.repKpi=[{l:'В ремонте',v:op.length,c:'#FFB37E',d:'единицы не выдаются на проекты'},{l:'На сервисе у подрядчика',v:op.filter(r=>/внешн/.test(r.who)).length,c:'#F2D27A',d:'«ЛайтФикс» · срок 20 июн'},{l:'Оценка ремонта',v:op.reduce((a,r)=>a+r.plan,0)+' €',c:'#ECEDF1',d:'по открытым ремонтам'}];}
+  R.repairs=st.repairs.map((r,i)=>({id:r.id,sn:r.sn,model:r.model,problem:r.problem,who:r.who,plan:r.plan,fact:r.fact===null?'—':r.fact+' €',st:r.open?'в работе':'закрыт',pc:'pill '+(r.open?'p-risk':'p-ok'),open:r.open,
+   close:()=>{const rs=st.repairs.slice();rs[i]=Object.assign({},r,{open:false,fact:r.plan-5});const nu=units.map(x=>x.sn===r.sn?Object.assign({},x,{st:'free',hist:[{when:'10 июн 10:42',t:'Ремонт '+r.id+' закрыт · единица в наличии',who:'Максим Белов'}].concat(x.hist)}):x);this.setState({repairs:rs,units:nu});this.toast('Ремонт '+r.id+' закрыт',r.sn+' снова в наличии · факт '+(r.plan-5)+' € записан в расходы');}}));
+  // installs
+  const instU=U.filter(u=>u.mid==='rp'&&parseInt(u.sn.slice(3))>=9);
+  R.installs=[{venue:'Клуб «Дом омладине»',addr:'Македонска 22, Белград',units:instU.filter(u=>st.inst[u.sn]).map(u=>({sn:u.sn,model:'Robe Pointe',since:'1 мая 2026',back:()=>{this.setState({inst:Object.assign({},st.inst,{[u.sn]:false})});this.toast(u.sn+' возвращена на склад','Земун › A › Стеллаж 2 · снова в остатке');}}))},
+   {venue:'Ресторан «Ушће»',addr:'Ушће, Нови Београд',units:[]}].map(v=>Object.assign(v,{n:v.units.length,empty:!v.units.length}));
+  // cables
+  R.cables=st.cables.map((c,i)=>Object.assign({},c,{dec:()=>{const cs=st.cables.slice();cs[i]=Object.assign({},c,{a:Math.max(0,c.a-1)});set({cables:cs});},inc:()=>{const cs=st.cables.slice();cs[i]=Object.assign({},c,{a:c.a+1});set({cables:cs});}}));
+  R.conns=st.conns;R.connN=st.conns.length;R.newConn=st.newConn;R.onNewConn=e=>set({newConn:e.target.value});R.addConn=()=>{if(!st.newConn.trim())return;set({conns:st.conns.concat([st.newConn.trim()]),newConn:''});this.toast('Разъём добавлен',st.newConn.trim()+' — доступен при создании кабеля');};
+  R.cbType=st.cbType;R.cbLen=st.cbLen;R.cbA=st.cbA;
+  R.onCbType=e=>set({cbType:e.target.value});R.onCbLen=e=>set({cbLen:e.target.value});R.onCbA=e=>set({cbA:e.target.value});
+  const grp={};st.cbEnds.forEach(e=>grp[e]=(grp[e]||0)+1);const endsTxt=Object.keys(grp).map(k=>(grp[k]>1?grp[k]+' × ':'')+k).join(' + ')||'—';
+  R.cbEnds=st.cbEnds.map((e,i)=>({label:e,del:()=>set({cbEnds:st.cbEnds.filter((_,j)=>j!==i)})}));
+  R.addXF=()=>set({cbEnds:st.cbEnds.concat(['XLR-F'])});R.addRCA=()=>set({cbEnds:st.cbEnds.concat(['RCA'])});R.addPC=()=>set({cbEnds:st.cbEnds.concat(['powerCON'])});
+  R.cbName=st.cbA+' → '+endsTxt+' · '+(st.cbLen||'?')+' м';
+  R.addCable=()=>{this.setState({cables:[{name:R.cbName,type:st.cbType,ends:st.cbA+' → '+endsTxt,a:1,b:0,p:0}].concat(st.cables)});this.toast('Кабель добавлен',R.cbName+' · 1 шт на склад Земун');};
+  // inventory
+  const zones=[{k:'A',name:'Зона A · Свет',who:'Ольга Ким',p:100},{k:'B',name:'Зона B · Звук',who:'Пётр Вальков',p:62},{k:'C',name:'Зона C · Видео',who:st.claimed?'Максим Белов (взял сам)':'не назначена',p:st.claimed?5:0},{k:'K',name:'Кабели',who:'самостоятельный захват · Марко Јовановић',p:30}];
+  R.zones=zones.map(z=>{const done=!!st.zoneDone[z.k];const on=st.zone===z.k&&!st.diffView;return {name:z.name,who:z.who,p:done?100:z.p,state:done?'завершена':z.p?'в работе':'не начата',pc:'pill '+(done?'p-ok':z.p?'p-info':'p-mute'),pick:()=>set({zone:z.k,diffView:false}),
+   st:'display: flex; flex-direction: column; gap: 6px; width: 100%; border: 0; border-bottom: 1px solid #1A1E27; padding: 12px 16px; text-align: left; cursor: pointer; color: #ECEDF1; background: '+(on?'#17142E':'transparent')+'; box-shadow: '+(on?'inset 2px 0 0 #9D8CFF':'none')};});
+  const ZR={A:[['Chauvet COLORado Batten 72X','серийный',10,10],['Astera AX1 PixelTube','серийный',16,16],['ADJ Ultra Bar 12','количество',10,10],['Robe Pointe','серийный',4,4]],
+   B:[['Shure ULXD2/B58','серийный',3,2],['Yamaha CL5','серийный',1,1],['Shure SM58','количество',14,14],['d&b Y10P — комплект','серийный',1,1]],
+   C:[['Samsung QM65 на стойке','серийный',2,''],['Проектор 10K','серийный',1,'']],K:[['XLR-M → XLR-F · 10 м','количество',40,38],['powerCON → powerCON · 5 м','количество',24,24],['DMX 5-pin · 15 м','количество',30,'']]};
+  const rows=(ZR[st.zone]||[]).slice();if(st.zone==='B'&&st.found)rows.push(['Shure SM58 · SM58-0021','серийный',0,1,true]);
+  R.zoneTitle=(zones.find(z=>z.k===st.zone)||{}).name+(st.zoneDone[st.zone]?' · завершена':'');
+  R.hideExp=st.hideExp;R.toggleExp=()=>set({hideExp:!st.hideExp});
+  R.invRows=rows.map((r,i)=>{const key=st.zone+i;const c=st.cnt[key]!==undefined?st.cnt[key]:r[3];const d=c===''?null:Number(c)-r[2];return {name:r[0],mode:r[1],exp:st.hideExp?'скрыто':r[2],cnt:c,isNew:!!r[4],diff:d===null?'—':(d>0?'+':d<0?'−':'')+Math.abs(d),dc:d===null?'#8C92A0':d<0?'#FFB37E':d>0?'#D8D0FF':'#7FE0C2',bg:d&&d!==0?'#14111F':'#0D0F15',set:e=>set({cnt:Object.assign({},st.cnt,{[key]:e.target.value})})};});
+  R.addFound=()=>{set({found:true});this.toast('Найдена единица SM58-0021','Её нет в учёте — после проведения она будет добавлена на склад');};
+  R.finishZone=()=>{set({zoneDone:Object.assign({},st.zoneDone,{[st.zone]:true})});this.toast('Зона завершена',R.zoneTitle+' · расхождения попали в общий список');};
+  R.claimZone=()=>{set({claimed:true,zone:'C',diffView:false});this.toast('Зона «Видео» ваша','Ожидаемое количество скрыто — считайте, что видите');};
+  const diffs=[{k:'d1',t:'Shure ULXD2/B58 · зона B',d:'Ожидалось 3, найдено 2. Возможно, на проекте «Медтех» — проверьте возврат.',v:'−1',c:'#FFB37E'},{k:'d2',t:'XLR-M → XLR-F · 10 м · кабели',d:'Ожидалось 40, найдено 38',v:'−2',c:'#FFB37E'},{k:'d3',t:'Shure SM58 · SM58-0021',d:'Найдена единица, которой нет в учёте',v:'+1',c:'#D8D0FF'},{k:'d4',t:'Samsung QM65 · зона C',d:'Подсчёт не завершён',v:'?',c:'#8C92A0'}];
+  R.diffN=diffs.length;R.invEntry=!st.diffView;R.invDiff=st.diffView;R.showDiff=()=>set({diffView:true});R.backEntry=()=>set({diffView:false});
+  R.diffs=diffs.map(d=>({t:d.t,d:d.d,v:d.v,c:d.c,on:!!st.diffOn[d.k],bg:st.diffOn[d.k]?'#14112A':'transparent',toggle:()=>set({diffOn:Object.assign({},st.diffOn,{[d.k]:!st.diffOn[d.k]})})}));
+  R.applyDiff=()=>{const n=Object.values(st.diffOn).filter(Boolean).length;set({applied:true});this.toast('Проведено строк: '+n,'Остатки скорректированы, история сохранена. Остальное осталось в процессе.');};
+  R.storno=()=>{set({invStorno:true});this.toast('ИНВ-0007 удалена','Остатки вернутся к снимку 08:00. Ремонты и новые единицы — сохранить (выбрано по умолчанию)');};
+  R.invState=st.invStorno?'удалена':st.applied?'проведена частично':'в работе';R.invPill='pill '+(st.invStorno?'p-risk':st.applied?'p-warn':'p-info');
+  // docs
+  const D=[{id:'ВЫД-0412',type:'Выдача',ref:'Форум «Север-Энерго»',date:'11 июн 06:30',who:'Ольга Ким',st:st.issued?'post':'draft',proj:true},
+   {id:'ВОЗ-0388',type:'Возврат',ref:'Выставка «Медтех»',date:'9 июн 20:00',who:'Пётр Вальков',st:'part',proj:true},
+   {id:'ИНВ-0007',type:'Инвентаризация',ref:'Склад Земун · 4 зоны',date:'10 июн 08:00',who:'Ольга Ким',st:st.invStorno?'del':st.applied?'part':'draft'},
+   {id:'ПЕР-0091',type:'Перемещение',ref:'Земун → Нови Сад',date:'8 июн 15:20',who:'Иван Котов',st:'post'},
+   {id:'ВЫД-0405',type:'Выдача',ref:'Выставка «Медтех»',date:'5 июн 09:00',who:'Ольга Ким',st:'post',proj:true},
+   {id:'ВОЗ-0381',type:'Возврат',ref:'Свадьба Ковалёвых',date:'2 июн 22:10',who:'Пётр Вальков',st:'del',proj:true}];
+  const L0={'ВЫД-0412':[['Chauvet COLORado Batten 72X','B72-0401 … B72-0406',6,6],['Astera AX1 PixelTube','AX1-01 … AX1-08',8,8],['Yamaha CL5','CL5-01',1,1],['Shure ULXD2/B58','ULXD-01 … ULXD-06',6,6],['Samsung QM65 на стойке','QM65-01, QM65-02',2,2],['d&b Y10P — комплект','DBY-01 · 8 компонентов',1,1],['XLR-M → XLR-F · 10 м','количество',24,24],['powerCON → powerCON · 5 м','количество',16,16]],
+   'ВОЗ-0388':[['Shure ULXD2/B58','ULXD-07, ULXD-08, ULXD-09',3,0],['XLR-M → XLR-F · 10 м','количество',10,10],['Микрофонные стойки','количество',5,5]],
+   'ИНВ-0007':[['Зона A · Свет','Ольга Ким',40,40],['Зона B · Звук','Пётр Вальков',32,30],['Зона C · Видео','не назначена',6,0],['Кабели','Иван Котов',34,34]],
+   'ПЕР-0091':[['Chauvet COLORado Batten 72X','B72-0411 … B72-0414',4,4],['Astera AX1 PixelTube','AX1-17 … AX1-20',4,4],['DMX 5-pin · 15 м','количество',4,4]],
+   'ВЫД-0405':[['Shure ULXD2/B58','ULXD-07 … ULXD-12',6,6],['XLR-M → XLR-F · 10 м','количество',10,10],['Микрофонные стойки','количество',2,2]],
+   'ВОЗ-0381':[['Shure ULXD2/B58','ULXD-11 — утерян',1,0],['Кабели','количество',8,8]]};
+  const DS={draft:['черновик','p-mute'],ready:['собран','p-info'],post:['проведён','p-ok'],part:['частично','p-warn'],del:['удалён','p-risk']};
+  const ds=d=>st.docSt[d.id]||d.st;
+  const linesOf=id=>st.docLines[id]||L0[id].map(l=>({t:l[0],sn:l[1],plan:l[2],fact:l[3],base:l[2]}));
+  R.showDel=st.showDel;R.toggleDel=()=>set({showDel:!st.showDel});
+  const delN=D.filter(d=>ds(d)==='del').length;R.delN=delN;R.hasDelN=delN>0;
+  R.docSeg=[['all','Все'],['Выдача','Выдачи'],['Возврат','Возвраты'],['Перемещение','Перемещения'],['Инвентаризация','Инвентаризации']].map(([k,l])=>({l,cls:st.docF===k?'on':'',go:()=>set({docF:k})}));
+  R.docs=D.filter(d=>(st.docF==='all'||d.type===st.docF)&&(st.showDel||ds(d)!=='del')).map(d=>{const s0=ds(d);return {id:d.id,type:d.type,ref:d.ref,date:d.date,who:d.who,n:linesOf(d.id).length,st:DS[s0][0],pc:'pill '+DS[s0][1],op:s0==='del'?.55:1,dec:s0==='del'?'line-through':'none',pick:()=>set({doc:d.id,delAsk:false})};});
+  const cd=D.find(d=>d.id===st.doc);R.hasDoc=!!cd;R.docList=!cd;
+  R.addQ=st.addQ;R.onAddQ=e=>set({addQ:e.target.value});
+  if(cd){const s0=ds(cd);const lines=linesOf(cd.id);const ver=st.docVer[cd.id]||[{t:'v1 создан',when:cd.date+' · '+cd.who}].concat(s0==='post'||s0==='part'?[{t:'v1 проведён · остатки изменены',when:cd.date+' · '+cd.who}]:[]).concat(s0==='del'?[{t:'удалён · остатки возвращены как до проведения',when:'позже · Максим Белов'}]:[]);
+   const editingVer=st.docEdit===cd.id;const editable=(s0==='draft'||editingVer)&&s0!=='del';
+   const setLines=ls=>set({docLines:Object.assign({},st.docLines,{[cd.id]:ls})});
+   const isInv=cd.type==='Инвентаризация';
+   R.doc={id:cd.id,type:cd.type,ref:cd.ref,date:cd.date,who:cd.who,st:editingVer?'новая версия · черновик':DS[s0][0],pc:'pill '+(editingVer?'p-info':DS[s0][1]),dec:s0==='del'?'line-through':'none',editable,
+    hasProject:!!cd.proj,
+    canPost:editable&&!isInv,postL:editingVer?'Провести изменения':'Провести',
+    canNewVer:(s0==='post'||s0==='part')&&!editingVer&&(cd.type==='Выдача'||cd.type==='Возврат'),
+    canDel:s0!=='del'&&!editingVer,canRestore:s0==='del',
+    asking:!!st.delAsk&&s0!=='del',askText:s0==='draft'?'Удалить черновик '+cd.id+'? Остатки не менялись, удаление ничего не сдвинет.':'Удалить '+cd.id+'? Документ уже проведён — остатки вернутся к состоянию до проведения. В истории запись сохранится, документ будет виден по фильтру «показать удалённые».',
+    lockNote:s0==='del'?'Документ удалён и не влияет на остатки':editingVer?'Меняете проведённый документ: к проведению пойдёт только разница':editable?'Черновик: строки можно править прямо в таблице':'Проведён — строки заблокированы. Изменить: «Новая версия»',
+    chain:[['draft','Черновик'],['ready','Собран'],['post','Проведён']].map(([k,l],i,arr)=>{const order={draft:0,ready:1,post:2,part:2,del:-1}[s0];const done=order>i,cur=order===i||(i===2&&order===2);return {l,arrow:i<arr.length-1,c:s0==='del'?'#6E7482':cur?'#fff':done?'#7FE0C2':'#6E7482',dot:s0==='del'?'#3A3F4C':cur?'#9D8CFF':done?'#3FBF9B':'#2A2F3A',sh:cur&&s0!=='del'?'0 0 8px #9D8CFF':'none'};}),
+    lines:lines.map((l,i)=>{const short=l.fact<l.plan,chg=editingVer&&l.plan!==l.base;return {i:i+1,t:l.t,sn:l.sn,plan:l.plan,fact:s0==='draft'&&!isInv&&cd.id!=='ВЫД-0412'?'—':l.fact,fc:short?'#FFB37E':'#C3C7D0',edit:editable,
+     st:chg?(l.plan>l.base?'+'+(l.plan-l.base)+' к v1':'−'+(l.base-l.plan)+' к v1'):l.base===0&&editingVer?'новая строка':short?'не хватает '+(l.plan-l.fact):'готово',pc:'pill '+(chg||(l.base===0&&editingVer)?'p-info':short?'p-risk':'p-ok'),bg:chg?'#14112A':'#0D0F15',
+     dec:()=>{const ls=lines.slice();ls[i]=Object.assign({},l,{plan:Math.max(0,l.plan-1),fact:Math.min(l.fact,Math.max(0,l.plan-1))});setLines(ls);},
+     inc:()=>{const ls=lines.slice();ls[i]=Object.assign({},l,{plan:l.plan+1});setLines(ls);},
+     rm:()=>setLines(lines.filter((_,j)=>j!==i))};}),
+    nLines:lines.length,nPlan:lines.reduce((a,l)=>a+l.plan,0),nFact:lines.reduce((a,l)=>a+l.fact,0)+' из '+lines.reduce((a,l)=>a+l.plan,0),factC:lines.some(l=>l.fact<l.plan)?'#FFB37E':'#7FE0C2',
+    hasDiff:editingVer,diff:lines.filter(l=>l.plan!==l.base).map(l=>({t:(l.plan>l.base?'+':'−')+Math.abs(l.plan-l.base)+' · '+l.t,c:l.plan>l.base?'#7FE0C2':'#FFB37E'})).concat(lines.every(l=>l.plan===l.base)?[{t:'пока без изменений',c:'#8C92A0'}]:[]),
+    ver:ver.slice().reverse(),
+    post:()=>{if(editingVer){const n=lines.filter(l=>l.plan!==l.base).length;const v=(ver.filter(x=>/^v\d/.test(x.t)).length?ver.filter(x=>/ проведён/.test(x.t)).length+1:2);set({docEdit:null,docLines:Object.assign({},st.docLines,{[cd.id]:lines.map(l=>Object.assign({},l,{base:l.plan,fact:Math.max(l.fact,l.plan)}))}),docVer:Object.assign({},st.docVer,{[cd.id]:ver.concat([{t:'v'+v+' проведена · изменено строк: '+n,when:'10 июн 10:44 · Максим Белов'}])})});this.toast(cd.id+' · новая версия проведена','Проведена только разница с прошлой версией');return;}
+     if(cd.id==='ВЫД-0412')this.setState({issued:true});set({docSt:Object.assign({},st.docSt,{[cd.id]:'post'}),docVer:Object.assign({},st.docVer,{[cd.id]:ver.concat([{t:'v1 проведён · остатки изменены',when:'10 июн 10:44 · Максим Белов'}])})});this.toast(cd.id+' проведён','Статусы единиц обновлены, запись в истории');},
+    newVer:()=>set({docEdit:cd.id,docLines:Object.assign({},st.docLines,{[cd.id]:lines.map(l=>Object.assign({},l,{base:l.plan}))})}),
+    askDel:()=>set({delAsk:true}),cancelDel:()=>set({delAsk:false}),
+    del:()=>{set({delAsk:false,docSt:Object.assign({},st.docSt,{[cd.id]:'del'}),docVer:Object.assign({},st.docVer,{[cd.id]:ver.concat([{t:'удалён'+(s0==='draft'?'':' · остатки возвращены как до проведения'),when:'10 июн 10:45 · Максим Белов'}])}),doc:null});if(cd.id==='ИНВ-0007')this.setState({invStorno:true});this.toast(cd.id+' удалён','Документ скрыт из списка, найти можно по фильтру «показать удалённые»');},
+    restore:()=>{set({docSt:Object.assign({},st.docSt,{[cd.id]:'draft'}),docVer:Object.assign({},st.docVer,{[cd.id]:ver.concat([{t:'восстановлен как черновик',when:'10 июн 10:46 · Максим Белов'}])})});this.toast(cd.id+' восстановлен','Вернулся черновиком — проведите заново, если нужно');}};
+   R.addLine=()=>{if(!st.addQ.trim()||!editable)return;setLines(lines.concat([{t:st.addQ.trim(),sn:'добавлено вручную',plan:1,fact:0,base:editingVer?0:1}]));set({addQ:''});};}
+  else{R.doc={id:'',type:'',ref:'',date:'',who:'',st:'',pc:'',dec:'',editable:false,hasProject:false,canPost:false,postL:'',canNewVer:false,canDel:false,canRestore:false,asking:false,askText:'',lockNote:'',chain:[],lines:[],nLines:0,nPlan:0,nFact:'',factC:'',hasDiff:false,diff:[],ver:[],post:()=>{},newVer:()=>{},askDel:()=>{},cancelDel:()=>{},del:()=>{},restore:()=>{}};R.addLine=()=>{};}
+  R.closeDoc=()=>set({doc:null,delAsk:false,docEdit:null});R.openProject=()=>{if(this.props.openProject)this.props.openProject();};
+  // issue modal
+  const IL=[['Chauvet COLORado Batten 72X','B72-0401 … B72-0406','6 шт'],['Astera AX1 PixelTube','AX1-01 … AX1-08','8 шт'],['Yamaha CL5','CL5-01','1 шт'],['Shure ULXD2/B58','ULXD-01 … ULXD-06 + запас ULXD-10 (не в счёте)','7 шт'],['Samsung QM65 на стойке','QM65-01, QM65-02','2 шт'],['d&b Y10P — комплект','DBY-01: 4 × Y10P, 2 × SUB, D20, рама, 6 × NL4','1 компл.'],['XLR-M → XLR-F · 10 м','количество','24 шт']];
+  R.issueOpen=st.issueOpen;R.issueLines=IL.map((l,i)=>{const on=st.issueOn[i]!==false;return {t:l[0],sn:l[1],q:l[2],on,toggle:()=>set({issueOn:Object.assign({},st.issueOn,{[i]:!on})})};});
+  const nOn=IL.filter((_,i)=>st.issueOn[i]!==false).length;R.issueSum='Выбрано строк: '+nOn+' из '+IL.length+(nOn<IL.length?' · невыбранное останется в резерве':'');
+  R.doIssue=()=>{this.setState({issued:true,issueOpen:false,docSt:Object.assign({},st.docSt,{'ВЫД-0412':'post'})});this.toast('Выдача ВЫД-0412 проведена',nOn+' строк · единицы переведены в «На проекте», журнал обновлён');};
+  const SC=st.sch||[{t:'Кабели · еженедельно',d:'пн 09:00 · ожидаемое скрыто'},{t:'Весь склад Земун · ежемесячно',d:'1-е число, 08:00'}];
+  R.sched=SC.map((g,i)=>({t:g.t,d:g.d,del:()=>set({sch:SC.filter((_,j)=>j!==i)})}));
+  R.addSched=()=>{set({sch:SC.concat([{t:'Зона B · Звук · каждые 14 дней',d:'08:00 · ожидаемое скрыто'}])});this.toast('График создан','Процесс будет запускаться автоматически; назначение зон — как в ручной инвентаризации');};
+  R.hasToast=!!st.toast;R.toastT=st.toast?st.toast.t:'';R.toastS=st.toast?st.toast.s:'';
+  return R;
+ }
+}
+
+</script>
+</body>
+</html>

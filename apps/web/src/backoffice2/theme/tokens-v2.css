@@ -1,0 +1,36 @@
+/* Design v2 tokens are scoped so the existing application remains unchanged. */
+.bo2 {
+  --bg: #07080b;
+  --bg-nav: #0b0d12;
+  --surface: #0d0f15;
+  --surface-2: #0f1117;
+  --surface-3: #12151c;
+  --line: #1e222b;
+  --line-soft: #1a1e27;
+  --line-strong: #2a2f3a;
+  --text: #ecedf1;
+  --text-2: #c3c7d0;
+  --text-3: #a3a8b4;
+  --text-4: #8c92a0;
+  --text-5: #6e7482;
+  --accent: #9d8cff;
+  --accent-2: #b4a6ff;
+  --accent-3: #d8d0ff;
+  --accent-grad: linear-gradient(180deg, #8e7ef8, #6b5be0);
+  --accent-deep: #5b4bd6;
+  --ok: #3fbf9b;
+  --ok-text: #7fe0c2;
+  --ok-bg: #0f2a23;
+  --risk: #f08a4b;
+  --risk-text: #ffb37e;
+  --risk-bg: #2a1a10;
+  --warn: #f2d27a;
+  --warn-bg: #2a2311;
+  --info-bg: #1f1a3d;
+  --mute-bg: #1a1d25;
+  --select-bg: #17142e;
+  --font-text: 'Inter v2', system-ui, sans-serif;
+  --font-display: 'Unbounded v2', 'Inter v2', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+

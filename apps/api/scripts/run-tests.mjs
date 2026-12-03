@@ -14,8 +14,10 @@ if (!databaseUrl || !expectedDataDir || !path.isAbsolute(expectedDataDir)) {
   throw new Error("Set TEST_DATABASE_URL and absolute SEVER_TEST_PGDATA for the isolated test cluster.");
 }
 const target = new URL(databaseUrl);
-if (!["postgres:", "postgresql:"].includes(target.protocol) || target.hostname !== "127.0.0.1" || target.port !== "55432" || target.pathname !== "/sever_test" || target.search || target.hash) {
-  throw new Error("API tests require 127.0.0.1:55432/sever_test with no URL options.");
+const testPort = process.env.SEVER_TEST_PORT ?? "55432";
+if (!/^\d+$/.test(testPort) || Number(testPort) < 1024 || Number(testPort) > 65535) throw new Error("Invalid SEVER_TEST_PORT.");
+if (!["postgres:", "postgresql:"].includes(target.protocol) || target.hostname !== "127.0.0.1" || target.port !== testPort || target.pathname !== "/sever_test" || target.search || target.hash) {
+  throw new Error("API tests require 127.0.0.1 at SEVER_TEST_PORT, with database sever_test and no URL options.");
 }
 const client = new pg.Client({ connectionString: databaseUrl });
 await client.connect();
@@ -24,9 +26,9 @@ try {
   const normalize = value => path.resolve(value).replaceAll("\\", "/").toLowerCase();
   // Containerized CI sees the container's address and internal port, while
   // the client still connects only through the loopback URL checked above.
-  const nativeEndpointMismatch = process.platform === "win32" && (server.address !== "127.0.0.1" || server.port !== 55432);
+  const nativeEndpointMismatch = process.platform === "win32" && (server.address !== "127.0.0.1" || server.port !== Number(testPort));
   if (normalize(server.data_dir) !== normalize(expectedDataDir) || nativeEndpointMismatch) {
-    throw new Error("Test server identity does not match SEVER_TEST_PGDATA on 127.0.0.1:55432.");
+    throw new Error("Test server identity does not match SEVER_TEST_PGDATA on the requested loopback port.");
   }
 } finally { await client.end(); }
 const testEnv = { ...process.env, DATABASE_URL: databaseUrl, TEST_DATABASE_URL: databaseUrl };
@@ -42,3 +44,4 @@ if (fullRun) {
 } else {
   process.exitCode = run(vitest, vitestArgs);
 }
+

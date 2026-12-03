@@ -1,0 +1,7 @@
+.bo2-kit { min-height: 100vh; padding: 24px; background: var(--bg); color: var(--text); font: 13px/1.4 var(--font-text); color-scheme: dark; }
+.bo2-kit * { box-sizing: border-box; }
+.bo2-kit h1, .bo2-kit h2 { font-family: var(--font-display); font-weight: 500; }
+.bo2-kit h1 { font-size: 22px; }
+.bo2-kit h2 { font-size: 15px; }
+.bo2-kit .bo2-card { padding: 16px; margin: 14px 0; }
+.bo2-kit-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }

@@ -7,6 +7,7 @@ import { useSession } from "./session.ts";
 import { Loading } from "../ui-kit/index.ts";
 import { AuthGate, ChangePasswordScreen } from "./auth/AuthScreens.tsx";
 import { BackofficePage } from "../features/backoffice/BackofficePage.tsx";
+import { KitPage } from "../backoffice2/ui/KitPage.tsx";
 import { AppErrorBoundary } from "./AppErrorBoundary.tsx";
 
 function SessionGate() {
@@ -27,6 +28,7 @@ function SessionGate() {
 }
 
 export function App() {
+  if (import.meta.env.DEV && window.location.pathname === "/backoffice/_kit") return <KitPage />;
   return (
     <Providers>
       <BrowserRouter>
@@ -35,3 +37,5 @@ export function App() {
     </Providers>
   );
 }
+
+

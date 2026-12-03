@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>SEVER — Финансы</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Unbounded:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#ECEDF1;background:#07080B;-webkit-font-smoothing:antialiased;font-size:13px;line-height:1.4;color-scheme:dark}
+a{color:#B4A6FF}a:hover{color:#D8D0FF}
+*{box-sizing:border-box;scrollbar-color:#2A2F3A transparent;scrollbar-width:thin}
+.sv-root{container-type:inline-size;container-name:sv;background:radial-gradient(1200px 600px at 70% -10%,rgba(123,107,239,.10),transparent 60%),#07080B !important}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+button{font:inherit;color:inherit}
+.btn{font-size:13px;height:32px;padding:0 12px;border-radius:7px;border:1px solid #2A2F3A;background:#12151C;color:#ECEDF1;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;transition:border-color .18s,background .18s,box-shadow .18s}
+.btn:hover{background:#181B24;border-color:#3A3F4E}
+.btn-p{background:linear-gradient(180deg,#8E7EF8,#6B5BE0);border-color:#9D8CFF;color:#fff;box-shadow:0 0 0 1px rgba(157,140,255,.25),0 6px 18px -6px rgba(139,124,246,.7)}
+.btn-p:hover{background:linear-gradient(180deg,#9D8EFF,#7565EA);box-shadow:0 0 0 1px rgba(157,140,255,.4),0 8px 24px -6px rgba(139,124,246,.85)}
+.btn-g{border-color:transparent;background:transparent}.btn-g:hover{background:#151821}
+.btn-s{height:26px;font-size:12px;padding:0 8px}
+button:focus-visible,input:focus-visible,select:focus-visible,.fx:focus-visible,a:focus-visible{outline:2px solid #B4A6FF;outline-offset:2px;box-shadow:0 0 0 4px rgba(157,140,255,.2)}
+.seg{display:inline-flex;border:1px solid #2A2F3A;border-radius:7px;overflow:hidden;background:#0E1016;flex:none}
+.seg button{font-size:12.5px;height:30px;padding:0 10px;border:0;border-right:1px solid #1E222B;background:transparent;cursor:pointer;color:#A3A8B4;white-space:nowrap;transition:background .18s,color .18s}
+.seg button:last-child{border-right:0}
+.seg button:hover{background:#151821;color:#ECEDF1}
+.seg button.on{background:linear-gradient(180deg,#2A2350,#1F1A3D);color:#EDE9FF;box-shadow:inset 0 0 0 1px #5B4BD6}
+.nb{display:flex;align-items:center;gap:12px;height:34px;padding:0 12px;border:0;border-radius:9px;background:transparent;color:#A3A8B4;cursor:pointer;text-align:left;width:100%;transition:background .2s,color .2s}
+.nb:hover{background:#13151C;color:#fff}
+.nb.on{background:linear-gradient(90deg,rgba(157,140,255,.20),rgba(157,140,255,.04));color:#fff;box-shadow:inset 0 0 0 1px rgba(157,140,255,.22)}
+.nb.on svg{filter:drop-shadow(0 0 6px rgba(157,140,255,.8))}
+.inp{min-width:0;max-width:100%;box-sizing:border-box;font:inherit;font-size:13px;height:32px;border:1px solid #2A2F3A;border-radius:7px;padding:0 10px;background:#0B0D12;color:#ECEDF1}
+.lbl{font-size:11px;color:#8C92A0;text-transform:uppercase;letter-spacing:.08em;font-weight:600}
+.firm{background:linear-gradient(180deg,#3D4563,#2F3651);border:1px solid #515C82;color:#EEF0FF}
+.tent{background:repeating-linear-gradient(135deg,rgba(157,140,255,.26) 0 4px,rgba(157,140,255,.05) 4px 8px);border:1px dashed #9D8CFF;color:#E4DEFF}
+.newh{background:repeating-linear-gradient(135deg,rgba(157,140,255,.55) 0 4px,rgba(157,140,255,.12) 4px 8px);border:1.5px dashed #D8D0FF;color:#fff;box-shadow:0 0 12px rgba(157,140,255,.55);animation:glowp 2.4s ease-in-out infinite}
+.rep{background:repeating-linear-gradient(45deg,#262A34 0 2px,#15181F 2px 6px);border:1px solid #2F3441;color:#A3A8B4}
+.ovd{background:repeating-linear-gradient(45deg,rgba(240,138,75,.28) 0 3px,rgba(240,138,75,.06) 3px 7px);border:1px solid #F08A4B;color:#FFC9A3}
+.free{background:#0B0D12;border:1.5px solid #3FBF9B;color:#7FE0C2}
+.bk{position:absolute;height:24px;border-radius:5px;font-size:11.5px;padding:0 8px;display:flex;align-items:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;text-align:left;transition:filter .15s,box-shadow .15s}
+.bk:hover{filter:brightness(1.18);box-shadow:0 0 0 1px rgba(157,140,255,.5)}
+.bk.sel{outline:2px solid #B4A6FF;outline-offset:1px;box-shadow:0 0 14px rgba(157,140,255,.6)}
+.sg{position:absolute;top:0;height:22px;display:flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:600;color:#8C92A0;background:#14171F;border-right:1px solid #07080B}
+.sgp{background:#1F1A3D;color:#DCD4FF}
+.sg0{background:#2A1A10;color:#FFB37E}
+.sgl{box-shadow:inset 0 0 0 1.5px #F08A4B,0 0 12px rgba(240,138,75,.45);background:#2A1A10;color:#FFC9A3;z-index:1}
+.mrow{display:flex;border-bottom:1px solid #1A1E27;background:transparent;transition:background .2s}
+.mrow:hover{background:rgba(255,255,255,.015)}
+.mrow.on{background:linear-gradient(90deg,rgba(157,140,255,.08),transparent 40%);box-shadow:inset 2px 0 0 #9D8CFF}
+.mhead{width:250px;flex:none;border:0;border-right:1px solid #1A1E27;background:transparent;text-align:left;padding:10px 12px;cursor:pointer;display:flex;flex-direction:column;gap:2px;color:#ECEDF1}
+.mhead:hover{background:rgba(157,140,255,.05)}
+.erow{display:grid;grid-template-columns:44px minmax(220px,1fr) 88px 124px 50px 52px 78px 64px 56px 86px 100px 92px 58px;align-items:stretch;border-bottom:1px solid #191C24;min-height:30px;background:#0D0F15;transition:background .15s}
+.erow:hover{background:#11131A}
+.erow>div{padding:0 8px;display:flex;align-items:center;font-size:12.5px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border-right:1px solid #161920}
+.erow.hd{background:#12151C;position:sticky;top:0;z-index:2;min-height:30px}
+.erow.hd>div{font-size:11px;color:#8C92A0;font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+.erow.grp{background:linear-gradient(90deg,#16152A,#11131A);min-height:32px}
+.erow.rsel{background:#1B1733}
+.erow.rdirty>div:first-child{box-shadow:inset 3px 0 0 #E2B341}
+.erow.rerr>div:first-child{box-shadow:inset 3px 0 0 #F08A4B}
+.erow.rv4{background:#0F1A14}
+.r{justify-content:flex-end;text-align:right}
+.ce{cursor:cell}
+.ce.csel{outline:2px solid #9D8CFF;outline-offset:-2px;background:#1E1A3A;box-shadow:0 0 12px rgba(157,140,255,.35)}
+.ce.cerr{outline:2px solid #F08A4B;outline-offset:-2px;background:#2A1A10;color:#FFB37E}
+.ce.cdirty{background:#2A2311}
+.cin{width:100%;height:26px;border:0;outline:2px solid #B4A6FF;border-radius:3px;font:inherit;font-size:12.5px;text-align:right;padding:0 4px;background:#0B0D12;color:#fff;font-variant-numeric:tabular-nums}
+.cin.bad{outline-color:#F08A4B}
+.chip{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 6px;border-radius:4px;font-size:11px;font-weight:600;white-space:nowrap}
+.card{background:linear-gradient(180deg,rgba(255,255,255,.028),rgba(255,255,255,.008)),#0D0F15;border:1px solid #1E222B;border-radius:12px;transition:border-color .25s,box-shadow .25s}
+.card:hover{border-color:#2E2A4A;box-shadow:0 0 0 1px rgba(157,140,255,.06),0 12px 36px -18px rgba(157,140,255,.35)}
+.cal{border:0;background:#0D0F15;text-align:left;cursor:pointer;padding:6px 8px;display:flex;flex-direction:column;gap:3px;min-height:92px;border-radius:0;box-shadow:inset 0 0 0 1px #1A1E27;color:#ECEDF1;transition:background .15s}
+.cal:hover{background:#13151D}
+.cal.inp2{background:linear-gradient(180deg,#1E1940,#17142E);box-shadow:inset 0 0 0 1px #4A3FA0}
+.cal.dim{background:#090A0E;color:#4A4F5C}
+.mk{position:absolute;transform:translate(-50%,-50%);border:0;background:transparent;cursor:pointer;padding:0;display:flex;align-items:center;gap:4px;color:#ECEDF1}
+.mv{stroke:#5B6170;stroke-width:2;stroke-dasharray:5 5;fill:none;opacity:.35}
+.mv.on{stroke:#B4A6FF;opacity:1;stroke-width:2.5;animation:dashmove 1.2s linear infinite;filter:drop-shadow(0 0 4px rgba(157,140,255,.8))}
+.mv.ovd{stroke:#F08A4B;opacity:1;background:none;border:0;animation:dashmove 2s linear infinite}
+.plan{border:1px solid #1E222B;background:#0D0F15;border-radius:8px;padding:8px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:4px;min-height:96px;color:#ECEDF1;transition:border-color .2s,box-shadow .2s}
+.plan:hover{border-color:#4A3FA0}
+.plan.on{outline:1.5px solid #9D8CFF;outline-offset:-1px;background:#14112A;box-shadow:0 0 18px -4px rgba(157,140,255,.45)}
+.plan.closed{background:repeating-linear-gradient(135deg,#12141A 0 5px,#0B0D12 5px 10px);color:#6E7482;cursor:default}
+.plan.dimc{opacity:.35}
+.step{flex:1;min-width:0;border:1px solid #1E222B;border-radius:8px;background:#0D0F15;padding:8px 10px;text-align:left;cursor:pointer;color:#ECEDF1;position:relative;overflow:hidden}
+.step.on{outline:1.5px solid #9D8CFF;outline-offset:-1px;box-shadow:0 0 18px -4px rgba(157,140,255,.5)}
+.tr{display:grid;grid-template-columns:minmax(0,1fr) 70px 90px 100px;gap:8px;padding:4px 0;border-bottom:1px solid #EEEEEA;font-size:12.5px}
+.pr{display:grid;grid-template-columns:minmax(0,1fr) 34px 50px 64px;gap:6px;padding:2px 0;border-bottom:1px solid #EEE;font-size:8.6px;line-height:1.35}
+.paper{background:#fff !important;color:#16181D !important}
+.paper *{color:#16181D !important;border-color:#D8D8D2 !important}
+.paper .chip{background:#E3F0DC !important;color:#24521A !important}
+.paper section[style*="border: 2px"]{border-color:#3C7A2A !important}
+/* hero & modules */
+.hero{position:relative;border-radius:16px;overflow:hidden;border:1px solid #1E222B;background:radial-gradient(600px 260px at 72% 100%,rgba(123,107,239,.16),transparent 70%),linear-gradient(180deg,#0E1017,#08090D)}
+.hero::before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(157,140,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(157,140,255,.05) 1px,transparent 1px);background-size:32px 32px;mask-image:linear-gradient(90deg,transparent,#000 40%,#000);-webkit-mask-image:linear-gradient(90deg,transparent,#000 40%,#000);pointer-events:none}
+.corner{position:absolute;width:14px;height:14px;border-color:#5B4BD6;border-style:solid;opacity:.8}
+.qa{padding:1px;background:linear-gradient(140deg,#3A3460,#1E222B 50%,#2A2F3A);clip-path:polygon(16px 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%,0 16px);border:0;cursor:pointer;text-align:left;transition:background .25s,transform .25s;flex:1;min-width:0}
+.qa>span{display:flex;flex-direction:column;gap:4px;height:100%;padding:14px 16px;background:linear-gradient(180deg,#11131A,#0B0D12);clip-path:polygon(16px 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%,0 16px);transition:background .25s}
+.qa:hover{background:linear-gradient(140deg,#9D8CFF,#3A3460 55%,#5B4BD6);transform:translateY(-2px)}
+.qa:hover>span{background:linear-gradient(180deg,#16132B,#0C0D14)}
+.qa.prim{background:linear-gradient(140deg,#B4A6FF,#5B4BD6 50%,#3A3460)}
+.qa.prim>span{background:radial-gradient(220px 120px at 20% 0%,rgba(157,140,255,.28),transparent 70%),linear-gradient(180deg,#1A1636,#0E0D1A)}
+.qa svg{color:#C9C0FF}
+.kpi{border:0;background:transparent;text-align:left;cursor:pointer;padding:4px 18px;display:flex;flex-direction:column;gap:2px;border-left:1px solid #1E222B;color:#ECEDF1}
+.kpi:first-child{border-left:0;padding-left:0}
+.kpi:hover .kv{text-shadow:0 0 18px rgba(157,140,255,.7)}
+.kv{font-size:30px;font-weight:600;letter-spacing:-.01em;line-height:1.1;transition:text-shadow .25s}
+/* motion */
+@keyframes draw{to{stroke-dashoffset:0}}
+.wire{stroke-dasharray:420;stroke-dashoffset:420;animation:draw 1.6s cubic-bezier(.6,.1,.2,1) forwards}
+.hcase{filter:drop-shadow(0 0 3px rgba(180,166,255,.55))}
+@keyframes starIn{0%{opacity:0;transform:scale(.4)}60%{opacity:1}100%{opacity:1;transform:scale(1)}}
+.hstar{transform-box:fill-box;transform-origin:center;animation:starIn 1s 1.9s ease both,twinkle 4s 3s ease-in-out infinite;filter:drop-shadow(0 0 6px #9D8CFF)}
+@keyframes twinkle{0%,100%{filter:drop-shadow(0 0 4px #9D8CFF)}50%{filter:drop-shadow(0 0 12px #B4A6FF)}}
+.logo{animation:twinkle 5s ease-in-out infinite}
+@keyframes floor{from{transform:translateY(0)}to{transform:translateY(8px)}}
+.floor{animation:floor 6s ease-in-out infinite alternate}
+@keyframes scan{0%{transform:translateX(-40%)}100%{transform:translateX(260%)}}
+.scan{position:absolute;top:0;bottom:0;width:30%;background:linear-gradient(90deg,transparent,rgba(157,140,255,.07),rgba(157,140,255,.14),transparent);animation:scan 8s linear infinite;pointer-events:none}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.rise{animation:rise .38s cubic-bezier(.2,.7,.2,1) both}
+.rise > *{animation:rise .45s cubic-bezier(.2,.7,.2,1) both}
+.rise > *:nth-child(2){animation-delay:.05s}.rise > *:nth-child(3){animation-delay:.1s}.rise > *:nth-child(4){animation-delay:.15s}.rise > *:nth-child(5){animation-delay:.2s}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(240,138,75,.5)}70%{box-shadow:0 0 0 7px rgba(240,138,75,0)}100%{box-shadow:0 0 0 0 rgba(240,138,75,0)}}
+.pulse{animation:pulse 2.2s infinite}
+@keyframes shimmer{0%{background-position:100% 0}100%{background-position:-100% 0}}
+.band{animation:shimmer 3.5s linear infinite}
+@keyframes dashmove{to{stroke-dashoffset:-20}}
+@keyframes glowp{0%,100%{box-shadow:0 0 8px rgba(157,140,255,.4)}50%{box-shadow:0 0 18px rgba(157,140,255,.85)}}
+@keyframes toastIn{from{opacity:0;transform:translate(-50%,12px)}to{opacity:1;transform:translate(-50%,0)}}
+.toast{animation:toastIn .3s cubic-bezier(.2,.7,.2,1) both;border:1px solid #2E2A4A;box-shadow:0 12px 40px rgba(0,0,0,.6),0 0 0 1px rgba(157,140,255,.12) !important;backdrop-filter:blur(12px)}
+@keyframes peak{to{stroke-dashoffset:0}}
+.pkline{stroke-dasharray:1400;stroke-dashoffset:1400;animation:peak 2.2s .3s cubic-bezier(.6,.1,.2,1) forwards}
+.pkdrop{stroke-dasharray:4 4;opacity:.45}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+.pkarea{animation:fadein 1.2s 1.4s both}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.35}}
+.live{width:7px;height:7px;border-radius:50%;background:#9D8CFF;box-shadow:0 0 8px #9D8CFF;display:inline-block;animation:blink 2s ease-in-out infinite}
+@keyframes pfA{to{stroke-dashoffset:0}}@keyframes pfB{to{stroke-dashoffset:0}}
+.pfLA{stroke-dasharray:1600;stroke-dashoffset:1600;animation:pfA 1.6s .1s cubic-bezier(.6,.1,.2,1) forwards}
+.pfLB{stroke-dasharray:1600;stroke-dashoffset:1600;animation:pfB 1.6s .1s cubic-bezier(.6,.1,.2,1) forwards}
+@keyframes pfFA{from{opacity:0}to{opacity:1}}@keyframes pfFB{from{opacity:0}to{opacity:1}}
+.pfFA{animation:pfFA 1s .9s both}.pfFB{animation:pfFB 1s .9s both}
+@keyframes pfDA{from{opacity:0;transform:scale(0)}to{opacity:1;transform:scale(1)}}@keyframes pfDB{from{opacity:0;transform:scale(0)}to{opacity:1;transform:scale(1)}}
+.pfDA{animation:pfDA .4s both}.pfDB{animation:pfDB .4s both}
+@keyframes tipIn{from{opacity:0;margin-top:4px}to{opacity:1;margin-top:0}}
+.pftip{animation:tipIn .18s ease both}
+@media (prefers-reduced-motion: reduce){*,*::before{animation:none !important;transition:none !important}.wire,.pkline,.pfLA,.pfLB{stroke-dashoffset:0 !important}}
+@container sv (max-width: 1360px){
+ .c-navlabel{display:none !important}
+ .c-nav{width:64px !important}
+ .c-insp{width:304px !important}
+ .c-hide-sm{display:none !important}
+ .erow{grid-template-columns:44px minmax(200px,1fr) 112px 46px 50px 72px 60px 52px 82px 96px}
+ .mhead{width:210px}
+ .c-today-side{width:340px !important}
+ .hero-art{width:44% !important}
+}
+
+
+.sec-root{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden;background:#07080B}
+.tabs{display:flex;gap:2px;padding:0 16px;border-bottom:1px solid #1E222B;background:#0F1117;flex:none;overflow-x:auto}
+.tab{border:0;background:transparent;padding:11px 12px 9px;cursor:pointer;font-size:13px;color:#8C92A0;border-bottom:2px solid transparent;white-space:nowrap;display:inline-flex;gap:6px;align-items:center}
+.tab:hover{color:#ECEDF1}
+.tab.on{color:#fff;border-bottom-color:#9D8CFF;font-weight:600}
+.tb{display:flex;align-items:center;gap:8px;padding:10px 16px;flex-wrap:wrap;flex:none}
+.tbl{display:grid;align-items:center;border-bottom:1px solid #191C24;min-height:38px;font-size:12.5px}
+.tbl>*{padding:6px 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tbl.h{min-height:30px;font-size:11px;color:#8C92A0;text-transform:uppercase;letter-spacing:.05em;font-weight:600;background:#12151C;position:sticky;top:0;z-index:2}
+.tbl.row{cursor:pointer;background:#0D0F15;transition:background .15s}
+.tbl.row:hover{background:#13151D}
+.tbl.row.on{background:#17142E;box-shadow:inset 2px 0 0 #9D8CFF}
+.drawer{width:400px;flex:none;border-left:1px solid #1E222B;background:#0F1117;overflow:auto;display:flex;flex-direction:column;animation:slideIn .28s cubic-bezier(.2,.7,.2,1) both}
+@keyframes slideIn{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:none}}
+.sec{padding:14px 16px;border-bottom:1px solid #1E222B;display:flex;flex-direction:column;gap:8px}
+.kv{display:grid;grid-template-columns:130px 1fr;gap:6px 12px;font-size:12.5px}
+.kv>span:nth-child(odd){color:#8C92A0}
+.pill{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 7px;border-radius:10px;font-size:11px;font-weight:600;white-space:nowrap}
+.p-ok{background:#0F2A23;color:#7FE0C2}.p-risk{background:#2A1A10;color:#FFB37E}.p-info{background:#1F1A3D;color:#D8D0FF}.p-mute{background:#1A1D25;color:#A3A8B4}.p-warn{background:#2A2311;color:#F2D27A}
+.modal-bg{position:absolute;inset:0;background:rgba(0,0,0,.62);display:flex;align-items:center;justify-content:center;z-index:50;animation:fadein .2s both}
+.modal{width:560px;max-height:86%;overflow:auto;background:#0F1117;border:1px solid #2E2A4A;border-radius:14px;box-shadow:0 24px 60px rgba(0,0,0,.6),0 0 0 1px rgba(157,140,255,.12);display:flex;flex-direction:column;animation:rise .3s cubic-bezier(.2,.7,.2,1) both}
+.fld{min-width:0;display:flex;flex-direction:column;gap:4px;font-size:12px;color:#8C92A0}
+.bar{height:6px;border-radius:3px;background:#1A1D25;overflow:hidden}
+.bar>i{display:block;height:100%;background:linear-gradient(90deg,#6B5BE0,#B4A6FF);border-radius:3px;box-shadow:0 0 8px rgba(157,140,255,.6);animation:grow 1s cubic-bezier(.2,.7,.2,1) both;transform-origin:left}
+@keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.stat{display:flex;flex-direction:column;gap:2px;padding:14px 16px}
+.stat b{font-size:26px;font-weight:600;letter-spacing:-.01em}
+
+
+@keyframes bargrow{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+.bargrow{transform-origin:bottom;animation:bargrow .8s cubic-bezier(.2,.7,.2,1) both}
+
+[style*="flex-direction: column"]>*{flex-shrink:0}
+[style*="flex-direction: column"]>.rise,[style*="flex-direction: column"]>[style*="flex: 1"]{flex-shrink:1}
+h1,h2,.brand{font-family:Unbounded,Inter,system-ui,sans-serif;letter-spacing:.005em;font-weight:500 !important}
+</style>
+</helmet>
+<div class="sec-root rise">
+<div class="tabs"><sc-for list="{{ tabs }}" as="t" hint-placeholder-count="6"><button class="{{ t.cls }}" onClick="{{ t.go }}">{{ t.label }}</button></sc-for>
+<div style="flex: 1"></div>
+<div style="display: flex; gap: 6px; align-items: center"><button class="btn btn-s" onClick="{{ exportCsv }}">Экспорт CSV</button><button class="btn btn-p btn-s" onClick="{{ openNew }}">+ Операция</button></div></div>
+
+<sc-if value="{{ tSum }}" hint-placeholder-val="{{ true }}">
+<div class="rise" style="flex: 1; overflow: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: center; gap: 10px"><div class="seg"><sc-for list="{{ perSeg }}" as="w" hint-placeholder-count="3"><button class="{{ w.cls }}" onClick="{{ w.go }}">{{ w.l }}</button></sc-for></div><span class="num" style="font-size: 12.5px; color: #8C92A0">{{ perLabel }}</span></div>
+<div class="card" style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr))">
+<sc-for list="{{ kpi }}" as="k" hint-placeholder-count="5"><button class="stat" onClick="{{ k.go }}" style="border: 0; border-right: 1px solid #1E222B; background: transparent; text-align: left; cursor: pointer; color: #ECEDF1"><b class="num" style="color: {{ k.c }}">{{ k.v }}</b><span style="font-size: 12.5px; color: #A3A8B4">{{ k.l }}</span></button></sc-for>
+</div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 14px">
+<section class="card" style="padding: 14px 16px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; justify-content: space-between"><b style="font-weight: 600">Доходы и расходы, июнь по неделям</b><span style="font-size: 12px; color: #8C92A0">в EUR по курсу на дату операции</span></div>
+<div style="display: flex; align-items: flex-end; gap: 18px; height: 160px; padding-top: 8px">
+<sc-for list="{{ bars }}" as="b" hint-placeholder-count="4">
+<div style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; justify-content: flex-end">
+<div style="display: flex; gap: 4px; align-items: flex-end; height: 120px">
+<div class="bargrow" title="Доход {{ b.inc }} €" style="width: 22px; height: {{ b.hi }}px; border-radius: 4px 4px 0 0; background: linear-gradient(180deg, #B4A6FF, #5B4BD6); box-shadow: 0 0 12px rgba(157,140,255,.5); animation-delay: {{ b.d }}s"></div>
+<div class="bargrow" title="Расход {{ b.exp }} €" style="width: 22px; height: {{ b.he }}px; border-radius: 4px 4px 0 0; background: #2E3446; animation-delay: {{ b.d }}s"></div>
+</div>
+<span class="num" style="font-size: 11px; color: #8C92A0">{{ b.l }}</span>
+</div>
+</sc-for>
+</div>
+<div style="display: flex; gap: 14px; font-size: 12px; color: #A3A8B4"><span style="display: inline-flex; gap: 6px; align-items: center"><span style="width: 10px; height: 10px; border-radius: 2px; background: #9D8CFF"></span>доход</span><span style="display: inline-flex; gap: 6px; align-items: center"><span style="width: 10px; height: 10px; border-radius: 2px; background: #2E3446"></span>расход</span></div>
+</section>
+<section class="card" style="overflow: hidden">
+<div style="padding: 12px 16px; border-bottom: 1px solid #1E222B"><b style="font-weight: 600">Деньги на счетах</b></div>
+<sc-for list="{{ accShort }}" as="a" hint-placeholder-count="5"><div style="display: flex; justify-content: space-between; padding: 9px 16px; border-bottom: 1px solid #1A1E27; font-size: 13px"><span>{{ a.name }}</span><span class="num"><b style="font-weight: 600">{{ a.bal }}</b> <span style="color: #8C92A0">≈ {{ a.eur }} €</span></span></div></sc-for>
+<div style="display: flex; justify-content: space-between; padding: 10px 16px; font-size: 13px"><b style="font-weight: 600">Итого</b><b class="num" style="font-weight: 600">{{ accTotal }} €</b></div>
+</section>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ tTx }}" hint-placeholder-val="{{ false }}">
+<div class="rise" style="flex: 1; min-height: 0; display: flex; flex-direction: column">
+<div class="tb"><div class="seg"><sc-for list="{{ txSeg }}" as="w" hint-placeholder-count="5"><button class="{{ w.cls }}" onClick="{{ w.go }}">{{ w.l }}</button></sc-for></div><select class="inp" value="{{ txAcc }}" onChange="{{ onTxAcc }}" aria-label="Счёт" style="width: 170px"><sc-for list="{{ accOpts }}" as="o" hint-placeholder-count="4"><option value="{{ o.v }}">{{ o.l }}</option></sc-for></select><input class="inp num" value="01.06.2026" aria-label="С даты" style="width: 104px"><span style="color: #8C92A0">—</span><input class="inp num" value="10.06.2026" aria-label="По дату" style="width: 104px"><label style="display: inline-flex; gap: 6px; align-items: center; font-size: 12.5px; color: #C3C7D0; cursor: pointer"><input type="checkbox" checked="{{ showRev }}" onChange="{{ toggleRev }}">показать удалённые</label><div style="flex: 1"></div><span class="num" style="font-size: 12.5px">Итого: <b style="color: {{ txTotC }}">{{ txTot }} €</b></span></div>
+<div style="flex: 1; overflow: auto">
+<div class="tbl h" style="grid-template-columns: 70px 110px 130px minmax(200px, 1fr) 130px 110px 150px 170px"><span>Дата</span><span>Тип</span><span>Категория</span><span>Связь и комментарий</span><span style="text-align: right">Сумма</span><span style="text-align: right">в EUR</span><span>Счёт</span><span></span></div>
+<sc-for list="{{ tx }}" as="t" hint-placeholder-count="8">
+<div class="tbl" style="grid-template-columns: 70px 110px 130px minmax(200px, 1fr) 130px 110px 150px 170px; background: {{ t.bg }}; opacity: {{ t.op }}">
+<span class="num" style="color: #A3A8B4">{{ t.date }}</span><span><span class="{{ t.pc }}">{{ t.type }}</span></span><span>{{ t.cat }}</span><span style="text-decoration: {{ t.dec }}">{{ t.link }}<br><span style="font-size: 11.5px; color: #8C92A0">{{ t.cmt }}</span></span>
+<span class="num" style="text-align: right; font-weight: 600; color: {{ t.c }}; text-decoration: {{ t.dec }}">{{ t.amt }}</span><span class="num" style="text-align: right; color: #A3A8B4" title="{{ t.rate }}">{{ t.eur }}</span><span style="color: #C3C7D0">{{ t.acc }}</span>
+<span style="display: flex; gap: 4px; justify-content: flex-end"><sc-if value="{{ t.canStorno }}" hint-placeholder-val="{{ true }}"><button class="btn btn-g btn-s" onClick="{{ t.fix }}">Исправить</button><button class="btn btn-g btn-s" onClick="{{ t.storno }}">Удалить</button></sc-if></span>
+</div>
+</sc-for>
+<div style="padding: 12px 16px"><button class="btn btn-s" onClick="{{ txMoreGo }}" style="width: 100%; justify-content: center">{{ txMoreL }}</button></div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ tDebt }}" hint-placeholder-val="{{ false }}">
+<div class="rise" style="flex: 1; overflow: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px">
+<section class="card" style="overflow: hidden">
+<div style="padding: 12px 16px; border-bottom: 1px solid #1E222B; display: flex; justify-content: space-between"><b style="font-weight: 600">Долги клиентов</b><b class="num" style="color: #FFB37E">{{ clientDebt }} €</b></div>
+<div class="tbl h" style="grid-template-columns: minmax(200px, 1fr) 110px 110px 110px 190px 150px"><span>Проект</span><span style="text-align: right">Выставлено</span><span style="text-align: right">Оплачено</span><span style="text-align: right">Долг</span><span>Срок</span><span></span></div>
+<sc-for list="{{ cdebts }}" as="d" hint-placeholder-count="4">
+<div class="tbl" style="grid-template-columns: minmax(200px, 1fr) 110px 110px 110px 190px 150px; background: #0D0F15"><span><b style="font-weight: 600">{{ d.p }}</b><br><span style="font-size: 11.5px; color: #8C92A0">{{ d.c }}</span></span><span class="num" style="text-align: right">{{ d.inv }}</span><span class="num" style="text-align: right; color: #7FE0C2">{{ d.paid }}</span><span class="num" style="text-align: right; font-weight: 600; color: {{ d.dc }}">{{ d.debt }}</span><span class="num" style="color: {{ d.due_c }}">{{ d.due }}</span><span><sc-if value="{{ d.open }}" hint-placeholder-val="{{ true }}"><button class="btn btn-s" onClick="{{ d.pay }}">Записать оплату</button></sc-if></span></div>
+</sc-for>
+</section>
+<section class="card" style="overflow: hidden">
+<div style="padding: 12px 16px; border-bottom: 1px solid #1E222B; display: flex; justify-content: space-between"><b style="font-weight: 600">Наши обязательства: подрядчики и команда</b><b class="num">{{ ourDebt }} €</b></div>
+<sc-for list="{{ odebts }}" as="d" hint-placeholder-count="4">
+<div style="display: flex; gap: 12px; padding: 10px 16px; border-bottom: 1px solid #1A1E27; align-items: center; font-size: 13px"><span style="flex: 1"><b style="font-weight: 600">{{ d.who }}</b><br><span style="font-size: 12px; color: #8C92A0">{{ d.what }}</span></span><span class="{{ d.pc }}">{{ d.kind }}</span><span class="num" style="width: 90px; color: #A3A8B4">{{ d.due }}</span><b class="num" style="width: 90px; text-align: right; font-weight: 600">{{ d.v }}</b><button class="btn btn-s" onClick="{{ d.pay }}">{{ d.btn }}</button></div>
+</sc-for>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{ tAcc }}" hint-placeholder-val="{{ false }}">
+<div class="rise" style="flex: 1; overflow: auto; padding: 16px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-content: start">
+<sc-for list="{{ accs }}" as="a" hint-placeholder-count="5">
+<section class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; justify-content: space-between; align-items: center"><span class="lbl">{{ a.cur }}</span><span class="pill p-mute">{{ a.kind }}</span></div>
+<b style="font-weight: 600; font-size: 15px">{{ a.name }}</b>
+<b class="num" style="font-size: 26px; font-weight: 600; letter-spacing: -.01em">{{ a.bal }}</b>
+<span class="num" style="font-size: 12px; color: #8C92A0">≈ {{ a.eur }} € · курс {{ a.rate }}</span>
+<sc-if value="{{ a.adj }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; gap: 6px; align-items: center"><input class="inp num" value="{{ adjVal }}" onChange="{{ onAdj }}" aria-label="Фактический остаток" style="flex: 1"><button class="btn btn-p btn-s" onClick="{{ a.saveAdj }}">Записать</button></div>
+<span style="font-size: 11.5px; color: #8C92A0">Разница станет операцией «Корректировка» с вашим именем.</span>
+</sc-if>
+<div style="display: flex; gap: 6px; margin-top: 4px"><button class="btn btn-s" onClick="{{ a.startAdj }}">Корректировка остатка</button><button class="btn btn-g btn-s" onClick="{{ a.rename }}">Переименовать</button></div>
+</section>
+</sc-for>
+<button class="card" onClick="{{ newAcc }}" style="padding: 16px; display: flex; align-items: center; justify-content: center; min-height: 180px; color: #A3A8B4; cursor: pointer; border-style: dashed">+ Новый счёт · EUR, RSD, USD, RUB, GBP</button>
+</div>
+</sc-if>
+
+<sc-if value="{{ tPay }}" hint-placeholder-val="{{ false }}">
+<div class="rise" style="flex: 1; overflow: auto">
+<div class="tb"><b style="font-weight: 600">Окупаемость оборудования</b><span style="font-size: 12.5px; color: #8C92A0">выручка аренды против цены покупки, с начала учёта</span></div>
+<div class="tbl h" style="grid-template-columns: minmax(220px, 1fr) 60px 110px 110px minmax(180px, 1fr) 120px"><span>Модель</span><span style="text-align: right">Ед.</span><span style="text-align: right">Вложено</span><span style="text-align: right">Заработано</span><span>Окупаемость</span><span>Прогноз</span></div>
+<sc-for list="{{ payback }}" as="p" hint-placeholder-count="6">
+<div class="tbl" style="grid-template-columns: minmax(220px, 1fr) 60px 110px 110px minmax(180px, 1fr) 120px; background: #0D0F15"><b style="font-weight: 600">{{ p.m }}</b><span class="num" style="text-align: right">{{ p.n }}</span><span class="num" style="text-align: right">{{ p.inv }} €</span><span class="num" style="text-align: right">{{ p.earn }} €</span><span style="display: flex; gap: 8px; align-items: center"><span class="bar" style="flex: 1"><i style="width: {{ p.w }}%"></i></span><span class="num" style="width: 40px; text-align: right; color: {{ p.c }}">{{ p.pct }}%</span></span><span class="num" style="color: #A3A8B4">{{ p.fc }}</span></div>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{ tInv }}" hint-placeholder-val="{{ false }}">
+<div class="rise" style="flex: 1; overflow: auto">
+<div class="tbl h" style="grid-template-columns: 100px minmax(200px, 1fr) 90px 80px 110px 120px 250px"><span>Номер</span><span>Проект и клиент</span><span>Версия</span><span>Язык</span><span style="text-align: right">Сумма</span><span>Статус</span><span></span></div>
+<sc-for list="{{ invoices }}" as="i" hint-placeholder-count="4">
+<div class="tbl" style="grid-template-columns: 100px minmax(200px, 1fr) 90px 80px 110px 120px 250px; background: #0D0F15"><span class="mono">{{ i.id }}</span><span><b style="font-weight: 600">{{ i.p }}</b><br><span style="font-size: 11.5px; color: #8C92A0">{{ i.c }}</span></span><span>{{ i.v }}</span><span>{{ i.lang }}</span><span class="num" style="text-align: right">{{ i.sum }}</span><span><span class="{{ i.pc }}">{{ i.st }}</span></span><span style="display: flex; gap: 4px"><button class="btn btn-s" onClick="{{ openProject }}">Открыть</button><button class="btn btn-g btn-s" onClick="{{ i.pdf }}">PDF</button><button class="btn btn-g btn-s" onClick="{{ i.tg }}">В Telegram</button></span></div>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{ newOpen }}" hint-placeholder-val="{{ false }}">
+<div class="modal-bg"><div class="modal" role="dialog" aria-label="Новая операция">
+<div class="sec"><div style="display: flex; justify-content: space-between"><b style="font-size: 16px; font-weight: 600">Новая операция</b><button class="btn btn-g btn-s" onClick="{{ closeNew }}" aria-label="Закрыть">×</button></div>
+<div class="seg" style="align-self: flex-start"><sc-for list="{{ ntSeg }}" as="w" hint-placeholder-count="3"><button class="{{ w.cls }}" onClick="{{ w.go }}">{{ w.l }}</button></sc-for></div></div>
+<div class="sec" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px">
+<label class="fld">Сумма — можно выражением<input class="inp num" value="{{ nAmt }}" onChange="{{ onAmt }}" placeholder="например 120*3+40"></label>
+<label class="fld">Валюта<select class="inp" value="{{ nCur }}" onChange="{{ onCur }}"><option value="EUR">EUR</option><option value="RSD">RSD</option><option value="USD">USD</option><option value="RUB">RUB</option><option value="GBP">GBP</option></select></label>
+<label class="fld">{{ accLabel }}<select class="inp" value="{{ nAcc }}" onChange="{{ onAcc }}"><option value="Raiffeisen EUR">Raiffeisen EUR</option><option value="Raiffeisen RSD">Raiffeisen RSD</option><option value="Касса EUR">Касса EUR</option><option value="Касса RSD">Касса RSD</option><option value="Wise USD">Wise USD</option></select></label>
+<sc-if value="{{ isTransfer }}" hint-placeholder-val="{{ false }}"><label class="fld">На счёт · получено<input class="inp num" value="{{ nRecv }}" onChange="{{ onRecv }}" placeholder="сумма в валюте получателя"></label></sc-if>
+<sc-if value="{{ notTransfer }}" hint-placeholder-val="{{ true }}"><label class="fld">Категория<select class="inp" value="{{ nCat }}" onChange="{{ onCat }}"><option value="Аренда">Аренда</option><option value="Аванс">Аванс</option><option value="Субаренда">Субаренда</option><option value="Зарплата">Зарплата</option><option value="Топливо">Топливо</option><option value="Ремонт">Ремонт</option><option value="Закупка">Закупка</option></select></label></sc-if>
+<label class="fld">Связь<select class="inp" value="{{ nLink }}" onChange="{{ onLink }}"><option value="Форум «Север-Энерго»">Проект · Форум «Север-Энерго»</option><option value="Концерт «Белые ночи»">Проект · Концерт «Белые ночи»</option><option value="Сергей Лукин">Человек · Сергей Лукин</option><option value="«Синхрон-Сервис»">Подрядчик · «Синхрон-Сервис»</option><option value="B72-0417">Единица · B72-0417</option><option value="—">Без связи</option></select></label>
+<label class="fld">Комментарий<input class="inp" value="{{ nCmt }}" onChange="{{ onCmt }}"></label>
+</div>
+<div class="sec" style="background: #14112A"><span class="num" style="font-size: 13px">{{ nPreview }}</span><span style="font-size: 11.5px; color: #8C92A0">Курс и сумма в EUR фиксируются в момент записи. Повторное нажатие не создаст дубль.</span></div>
+<div class="sec" style="border-bottom: 0; flex-direction: row; justify-content: flex-end"><button class="btn btn-g" onClick="{{ closeNew }}">Отмена</button><button class="btn btn-p" onClick="{{ saveNew }}">Записать</button></div>
+</div></div>
+</sc-if>
+
+<sc-if value="{{ hasToast }}" hint-placeholder-val="{{ false }}"><div role="status" class="toast" style="position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); background: #0B0D12; color: #fff; border-radius: 10px; padding: 10px 14px; z-index: 60; max-width: 640px; font-size: 13px"><b style="font-weight: 600">{{ toastT }}</b><br><span style="color: #C9CCD2; font-size: 12px">{{ toastS }}</span></div></sc-if>
+</div>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"openProject":{"editor":null},"$preview":{"width":1240,"height":852}}'>
+const RATE={EUR:1,RSD:117.2,USD:1.08,RUB:96.5,GBP:0.85};
+const eurOf=(v,c)=>v/RATE[c];
+const fmt=n=>Math.round(n).toLocaleString('ru-RU');
+function calc(s){const t=String(s).replace(/\s/g,'').replace(/,/g,'.');if(!t||!/^[0-9+\-*/().]+$/.test(t))return NaN;let i=0;
+ const num=()=>{if(t[i]==='('){i++;const v=add();i++;return v;}if(t[i]==='-'){i++;return -num();}let j=i;while(i<t.length&&/[0-9.]/.test(t[i]))i++;return j===i?NaN:parseFloat(t.slice(j,i));};
+ const mul=()=>{let v=num();while(t[i]==='*'||t[i]==='/'){const o=t[i++];const w=num();v=o==='*'?v*w:v/w;}return v;};
+ const add=()=>{let v=mul();while(t[i]==='+'||t[i]==='-'){const o=t[i++];const w=mul();v=o==='+'?v+w:v-w;}return v;};
+ const r=add();return i===t.length?r:NaN;}
+class Component extends DCLogic {
+ state={tab:'sum',per:'m',txAcc:'all',showRev:false,txMore:false,txF:'all',newOpen:false,nt:'exp',nAmt:'',nCur:'EUR',nAcc:'Raiffeisen EUR',nRecv:'',nCat:'Топливо',nLink:'Форум «Север-Энерго»',nCmt:'',adj:null,adjVal:'',toast:null,
+  acc:[{name:'Raiffeisen EUR',cur:'EUR',bal:18420,kind:'банк'},{name:'Raiffeisen RSD',cur:'RSD',bal:1245000,kind:'банк'},{name:'Касса EUR',cur:'EUR',bal:1380,kind:'наличные'},{name:'Касса RSD',cur:'RSD',bal:86000,kind:'наличные'},{name:'Wise USD',cur:'USD',bal:2150,kind:'карта'}],
+  tx:[{id:1,date:'10.06',type:'exp',cat:'Топливо',link:'Форум «Север-Энерго»',cmt:'Иван Котов · 2 машины',amt:7400,cur:'RSD',acc:'Касса RSD'},
+   {id:2,date:'09.06',type:'exp',cat:'Ремонт',link:'Единица ULXD-12 · РМ-029',cmt:'капсюль',amt:32,cur:'EUR',acc:'Касса EUR'},
+   {id:3,date:'08.06',type:'inc',cat:'Аренда',link:'Свадьба Ковалёвых',cmt:'остаток',amt:1250,cur:'EUR',acc:'Raiffeisen EUR'},
+   {id:4,date:'06.06',type:'inc',cat:'Аванс',link:'Форум «Север-Энерго»',cmt:'50% по СЧ-118',amt:5264,cur:'EUR',acc:'Raiffeisen EUR'},
+   {id:5,date:'05.06',type:'tr',cat:'Перевод',link:'Raiffeisen EUR → Raiffeisen RSD',cmt:'получено 117 150 RSD',amt:1000,cur:'EUR',acc:'Raiffeisen EUR'},
+   {id:6,date:'04.06',type:'exp',cat:'Зарплата',link:'Сергей Лукин',cmt:'май, 9 смен',amt:810,cur:'EUR',acc:'Raiffeisen EUR'},
+   {id:7,date:'03.06',type:'adj',cat:'Корректировка',link:'Касса EUR',cmt:'факт 1 380 € · Милица Петровић',amt:-20,cur:'EUR',acc:'Касса EUR'},
+   {id:8,date:'02.06',type:'inc',cat:'Аренда',link:'Выставка «Медтех»',cmt:'полная оплата',amt:3900,cur:'EUR',acc:'Raiffeisen EUR'},
+   {id:9,date:'01.06',type:'exp',cat:'Субаренда',link:'«Кадр Про»',cmt:'ошибка суммы',amt:1500,cur:'EUR',acc:'Raiffeisen EUR',storno:true}],
+  paid:{forum:5264,nights:0,tlog:1400,med:3900},ourPaid:{}};
+ toast(t,s){clearTimeout(this._t);this.setState({toast:{t,s}});this._t=setTimeout(()=>this.setState({toast:null}),5000);}
+ renderVals(){
+  const st=this.state;const set=o=>this.setState(o);const R={};
+  {const pt=this.props.subTab||'';if(pt&&pt!==this._pt){this._pt=pt;const k=pt.split(':')[0];setTimeout(()=>this.setState({tab:k}),0);}}
+  if(this.props.onTab&&st.tab!==this._rt){this._rt=st.tab;const f=this.props.onTab,v=st.tab;setTimeout(()=>f(v),0);}
+  R.tabs=[['sum','Сводка'],['tx','Операции'],['debt','Долги'],['acc','Счета и кассы'],['pay','Окупаемость'],['inv','Счета клиентам']].map(t=>({label:t[1],cls:'tab'+(st.tab===t[0]?' on':''),go:()=>set({tab:t[0]})}));
+  R.tSum=st.tab==='sum';R.tTx=st.tab==='tx';R.tDebt=st.tab==='debt';R.tAcc=st.tab==='acc';R.tPay=st.tab==='pay';R.tInv=st.tab==='inv';
+  const TY={inc:['Доход','p-ok','#7FE0C2'],exp:['Расход','p-risk','#FFB37E'],tr:['Перевод','p-info','#D8D0FF'],adj:['Корректировка','p-warn','#F2D27A']};
+  const live=st.tx.filter(t=>!t.storno&&!t.rev);
+  const inc=live.filter(t=>t.type==='inc').reduce((a,t)=>a+eurOf(t.amt,t.cur),0),exp=live.filter(t=>t.type==='exp').reduce((a,t)=>a+eurOf(t.amt,t.cur),0);
+  const CD=[{k:'forum',p:'Форум «Север-Энерго»',c:'Elektro Sever d.o.o.',inv:10527,due:'13 июн'},{k:'nights',p:'Концерт «Белые ночи»',c:'Фонд «Белые ночи»',inv:4200,due:'15 июн'},{k:'tlog',p:'Корпоратив «Т-Логистик»',c:'T-Logistik a.d.',inv:2800,due:'14 июн'},{k:'med',p:'Выставка «Медтех»',c:'Medtech Expo',inv:3900,due:'9 июн'}];
+  const cdebt=CD.reduce((a,d)=>a+Math.max(0,d.inv-st.paid[d.k]),0);
+  const OD=[{k:'sync',who:'«Синхрон-Сервис»',what:'Форум · кабина и ИК-система',kind:'подрядчик',due:'20 июн',v:128},{k:'kadr',who:'«Кадр Про»',what:'Форум · трансляция, 3 смены',kind:'подрядчик',due:'20 июн',v:1050},{k:'lf',who:'«ЛайтФикс»',what:'Ремонт РМ-031, РМ-032 · план',kind:'ремонт',due:'20 июн',v:215},{k:'crew',who:'Команда Форума',what:'14 смен · ставки по ролям',kind:'команда',due:'14 июн',v:1234}];
+  const odebt=OD.reduce((a,d)=>a+(st.ourPaid[d.k]?0:d.v),0);
+  const accE=st.acc.reduce((a,x)=>a+eurOf(x.bal,x.cur),0);
+  const PER={w:['Неделя','8–14 июн 2026',1250,63],m:['Месяц','1–10 июн 2026',inc,exp],q:['Квартал','апр – июн 2026',inc+21420,exp+11860]};const pp=PER[st.per];
+  R.perSeg=Object.keys(PER).map(k=>({l:PER[k][0],cls:st.per===k?'on':'',go:()=>set({per:k})}));R.perLabel=pp[1];
+  R.kpi=[{v:fmt(pp[2])+' €',l:'доходы',c:'#7FE0C2',go:()=>set({tab:'tx',txF:'inc'})},{v:fmt(pp[3])+' €',l:'расходы',c:'#FFB37E',go:()=>set({tab:'tx',txF:'exp'})},{v:fmt(pp[2]-pp[3])+' €',l:'прибыль за период',c:'#D8D0FF',go:()=>set({tab:'tx'})},{v:fmt(cdebt)+' €',l:'долг клиентов',c:'#FFB37E',go:()=>set({tab:'debt'})},{v:fmt(accE)+' €',l:'на счетах и в кассах',c:'#ECEDF1',go:()=>set({tab:'acc'})}];
+  const W=[['1–7 июн',inc-1250,exp-63],['8–14 июн',1250,63],['15–21 июн',0,0],['22–30 июн',0,0]];
+  const mx=Math.max(...W.map(w=>Math.max(w[1],w[2])),1);
+  R.bars=[['25–31 мая',4820,2210]].concat(W.slice(0,2)).map((w,i)=>({l:w[0],inc:fmt(w[1]),exp:fmt(w[2]),hi:Math.max(2,Math.round(w[1]/Math.max(mx,4820)*118)),he:Math.max(2,Math.round(w[2]/Math.max(mx,4820)*118)),d:(i*0.12).toFixed(2)}));
+  R.accShort=st.acc.map(a=>({name:a.name,bal:fmt(a.bal)+' '+a.cur,eur:fmt(eurOf(a.bal,a.cur))}));R.accTotal=fmt(accE);
+  // tx
+  R.txSeg=[['all','Все'],['inc','Доходы'],['exp','Расходы'],['tr','Переводы'],['adj','Корректировки']].map(([k,l])=>({l,cls:st.txF===k?'on':'',go:()=>set({txF:k})}));
+  const shown=st.tx.filter(t=>st.txF==='all'||t.type===st.txF||(t.rev&&st.txF==='all')).filter(t=>st.txAcc==='all'||t.acc===st.txAcc).filter(t=>st.showRev||(!t.storno&&!t.rev));
+  R.txAcc=st.txAcc;R.onTxAcc=e=>set({txAcc:e.target.value});R.accOpts=[{v:'all',l:'Все счета'}].concat(st.acc.map(a=>({v:a.name,l:a.name})));R.showRev=st.showRev;R.toggleRev=()=>set({showRev:!st.showRev});
+  R.txMoreL=st.txMore?'Показаны все операции периода':'Показано '+shown.length+' из 201 · показать ещё 30';R.txMoreGo=()=>{set({txMore:true});this.toast('Загружено ещё 30','Операции подгружаются порциями, фильтры сохраняются');};
+  R.tx=shown.map(t=>{const sg=t.type==='inc'?1:t.type==='exp'?-1:t.type==='adj'?1:0;const v=t.amt*(sg||1);return {date:t.date,type:t.rev?'Удалена':TY[t.type][0],pc:'pill '+(t.rev?'p-mute':TY[t.type][1]),cat:t.cat,link:t.link,cmt:t.cmt+(t.storno?' · удалена':''),
+   amt:(t.type==='tr'?'':v>=0?'+':'−')+fmt(Math.abs(t.amt))+' '+t.cur,c:t.type==='tr'?'#D8D0FF':v>=0?'#7FE0C2':'#FFB37E',eur:fmt(eurOf(Math.abs(t.amt),t.cur))+' €',rate:t.cur==='EUR'?'':'курс на дату: 1 EUR = '+RATE[t.cur]+' '+t.cur,acc:t.acc,
+   bg:t.storno?'#0B0D12':'#0D0F15',op:t.storno?.55:1,dec:t.storno?'line-through':'none',canStorno:!t.storno&&!t.rev,
+   fix:()=>this.toast('Исправление операции от '+t.date,'Форма с теми же полями. Исходная запись получит пометку «исправлена», новая — ссылку на неё.'),
+   storno:()=>{set({tx:st.tx.map(x=>x.id===t.id?Object.assign({},x,{storno:true}):x)});this.toast('Операция удалена','Балансы пересчитаны. Найти её можно по галочке «показать удалённые»');}};});
+  const tt=shown.filter(t=>!t.storno&&!t.rev).reduce((a,t)=>a+(t.type==='inc'?1:t.type==='exp'?-1:t.type==='adj'?1:0)*eurOf(t.amt,t.cur),0);R.txTot=(tt>=0?'+':'−')+fmt(Math.abs(tt));R.txTotC=tt>=0?'#7FE0C2':'#FFB37E';
+  // debts
+  R.clientDebt=fmt(cdebt);R.ourDebt=fmt(odebt);
+  R.cdebts=CD.map(d=>{const debt=Math.max(0,d.inv-st.paid[d.k]);return {p:d.p,c:d.c,inv:fmt(d.inv)+' €',paid:fmt(st.paid[d.k])+' €',debt:fmt(debt)+' €',dc:debt?'#FFB37E':'#7FE0C2',due:d.due+(d.k==='med'?' · оборудование не возвращено':''),due_c:d.k==='med'?'#FFB37E':'#A3A8B4',open:debt>0,
+   pay:()=>{const part=Math.min(debt,Math.round(debt/2));set({paid:Object.assign({},st.paid,{[d.k]:st.paid[d.k]+part}),tx:[{id:Date.now(),date:'10.06',type:'inc',cat:'Аренда',link:d.p,cmt:'частичная оплата',amt:part,cur:'EUR',acc:'Raiffeisen EUR'}].concat(st.tx)});this.toast('Оплата записана: '+fmt(part)+' €',d.p+' · остаток долга '+fmt(debt-part)+' €');}};});
+  R.odebts=OD.map(d=>{const p=!!st.ourPaid[d.k];return {who:d.who,what:d.what,kind:d.kind,pc:'pill '+(d.kind==='команда'?'p-info':'p-mute'),due:d.due,v:fmt(d.v)+' €',btn:p?'Оплачено':'Оплатить',pay:()=>{if(p)return;set({ourPaid:Object.assign({},st.ourPaid,{[d.k]:true}),tx:[{id:Date.now(),date:'10.06',type:'exp',cat:d.kind==='команда'?'Зарплата':'Субаренда',link:d.who,cmt:d.what,amt:d.v,cur:'EUR',acc:'Raiffeisen EUR'}].concat(st.tx)});this.toast('Оплачено: '+d.who,fmt(d.v)+' € · операция создана');}};});
+  // accounts
+  R.adjVal=st.adjVal;R.onAdj=e=>set({adjVal:e.target.value});
+  R.accs=st.acc.map((a,i)=>({name:a.name,cur:a.cur,kind:a.kind,bal:fmt(a.bal)+' '+a.cur,eur:fmt(eurOf(a.bal,a.cur)),rate:a.cur==='EUR'?'1:1':'1 EUR = '+RATE[a.cur]+' '+a.cur,adj:st.adj===i,
+   startAdj:()=>set({adj:st.adj===i?null:i,adjVal:String(a.bal)}),rename:()=>this.toast('Переименование','Название меняется, история операций сохраняется'),
+   saveAdj:()=>{const v=calc(st.adjVal);if(isNaN(v)){this.toast('Не число','Введите фактический остаток');return;}const diff=v-a.bal;const acc=st.acc.slice();acc[i]=Object.assign({},a,{bal:v});set({acc,adj:null,tx:[{id:Date.now(),date:'10.06',type:'adj',cat:'Корректировка',link:a.name,cmt:'факт '+fmt(v)+' '+a.cur+' · Максим Белов',amt:diff,cur:a.cur,acc:a.name}].concat(st.tx)});this.toast('Остаток скорректирован',a.name+': '+(diff>=0?'+':'−')+fmt(Math.abs(diff))+' '+a.cur+' записано операцией');}}));
+  R.newAcc=()=>this.toast('Новый счёт','Название, валюта, тип: банк, касса или карта');
+  // payback
+  R.payback=[['Chauvet COLORado Batten 72X',18,690,0.62],['Astera AX1 PixelTube',24,520,0.81],['Robe Pointe',10,3900,0.38],['Yamaha CL5',2,21000,0.47],['Shure ULXD2/B58',12,780,1.24],['d&b Y10P — комплект',2,16800,0.29],['Samsung QM65 на стойке',4,1350,0.92]].map(p=>{const inv=p[1]*p[2],earn=Math.round(inv*p[3]);return {m:p[0],n:p[1],inv:fmt(inv),earn:fmt(earn),pct:Math.round(p[3]*100),w:Math.min(100,Math.round(p[3]*100)),c:p[3]>=1?'#7FE0C2':'#ECEDF1',fc:p[3]>=1?'окупилось':'~'+Math.max(1,Math.round((1-p[3])*24))+' мес.'};});
+  // invoices
+  R.invoices=[['СЧ-118','Форум «Север-Энерго»','Elektro Sever d.o.o. · аванс 50%','v3','RU','5 264 €','оплачен','p-ok'],['КП v4','Форум «Север-Энерго»','изменение: второй экран','v4','RU','10 610 €','черновик','p-mute'],['СЧ-121','Концерт «Белые ночи»','Фонд «Белые ночи»','v2','SR','4 200 €','выставлен','p-info'],['СЧ-115','Выставка «Медтех»','Medtech Expo','v1','EN','3 900 €','оплачен','p-ok']].map(i=>({id:i[0],p:i[1],c:i[2],v:i[3],lang:i[4],sum:i[5],st:i[6],pc:'pill '+i[7],pdf:()=>this.toast('PDF '+i[0],'Только клиентские строки: без себестоимости и внутренних заметок'),tg:()=>this.toast('Отправлено в Telegram',i[0]+' · PDF ушёл вам в личный чат')}));
+  R.openProject=()=>{if(this.props.openProject)this.props.openProject();};
+  R.exportCsv=()=>this.toast('CSV-журнал операций','Период 1–10 июн · файл готов · можно отправить себе в Telegram');
+  // new tx
+  R.newOpen=st.newOpen;R.openNew=()=>set({newOpen:true});R.closeNew=()=>set({newOpen:false});
+  R.ntSeg=[['inc','Доход'],['exp','Расход'],['tr','Перевод']].map(([k,l])=>({l,cls:st.nt===k?'on':'',go:()=>set({nt:k})}));
+  R.isTransfer=st.nt==='tr';R.notTransfer=!R.isTransfer;R.accLabel=R.isTransfer?'Со счёта':'Счёт';
+  ['nAmt','nCur','nAcc','nRecv','nCat','nLink','nCmt'].forEach(k=>{R[k]=st[k];R['on'+k.slice(1)]=e=>set({[k]:e.target.value});});
+  const v=calc(st.nAmt);
+  R.nPreview=isNaN(v)?(st.nAmt?'Не удалось посчитать «'+st.nAmt+'»':'Введите сумму'):(st.nAmt.match(/[+\-*/]/)?st.nAmt+' = ':'')+fmt(v)+' '+st.nCur+(st.nCur==='EUR'?'':' ≈ '+fmt(eurOf(v,st.nCur))+' € по курсу 1 EUR = '+RATE[st.nCur]+' '+st.nCur);
+  R.saveNew=()=>{if(isNaN(v)||!v){this.toast('Проверьте сумму','Сумма должна быть числом или выражением');return;}const t={id:Date.now(),date:'10.06',type:st.nt,cat:st.nt==='tr'?'Перевод':st.nCat,link:st.nt==='tr'?st.nAcc+' → …':st.nLink,cmt:st.nCmt||(st.nt==='tr'&&st.nRecv?'получено '+st.nRecv:''),amt:v,cur:st.nCur,acc:st.nAcc};
+   set({tx:[t].concat(st.tx),newOpen:false,nAmt:'',nCmt:'',tab:'tx',txF:'all'});this.toast('Операция записана',(TY[st.nt][0])+' · '+fmt(v)+' '+st.nCur);};
+  R.hasToast=!!st.toast;R.toastT=st.toast?st.toast.t:'';R.toastS=st.toast?st.toast.s:'';
+  return R;
+ }
+}
+
+</script>
+</body>
+</html>

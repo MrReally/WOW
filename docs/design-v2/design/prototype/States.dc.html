@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>SEVER — сложные состояния</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Unbounded:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#ECEDF1;background:#07080B;-webkit-font-smoothing:antialiased}
+a{color:#9D8CFF}a:hover{color:#C2B8FF}
+.num{font-variant-numeric:tabular-nums}
+.c{background: #0F1117;border:1px solid #2A2F3A;border-radius:10px;padding:18px;display:flex;flex-direction:column;gap:12px}
+.h{font-size:16px;font-weight:600}
+.w{font-size:12px;color:#9D8CFF;font-weight:600}
+.r{font-size:13px;color:#C3C7D0;line-height:1.5}
+.firm{background:#5A6380;color:#fff}
+.tent{background:repeating-linear-gradient(135deg,#1F1A3D 0 4px,#0F1117 4px 8px);border:1px dashed #8B7CF6;color:#D8D0FF}
+.ovd{background:repeating-linear-gradient(45deg,#3A2414 0 3px,#1E140D 3px 7px);border:1px solid #F08A4B;color:#FFB37E}
+.bar{position:absolute;box-sizing:border-box;height:22px;line-height:22px;border-radius:4px;font-size:11px;display:block;text-overflow:ellipsis;padding:0 6px;white-space:nowrap;overflow:hidden}
+.sg{position:absolute;top:0;height:20px;font-size:11px;font-weight:600;display:flex;align-items:center;justify-content:center;background:#1F1A3D;color:#D8D0FF;border-right:1px solid #fff}
+h1,h2,.brand{font-family:Unbounded,Inter,system-ui,sans-serif;letter-spacing:.005em;font-weight:500 !important}
+</style>
+</helmet>
+<div style="width: 1440px; height: 1560px; box-sizing: border-box; padding: 56px 64px; background: #07080B; display: flex; flex-direction: column; gap: 24px">
+<div style="display: flex; align-items: baseline; gap: 20px"><h1 style="margin: 0; font-size: 30px; font-weight: 600">Сложные состояния</h1><span style="font-size: 15px; color: #A3A8B4">Каждое живёт на своём экране. Состояние различается формой и подписью, а не только цветом. Основная тема — тёмная.</span></div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; flex: 1">
+
+<div class="c">
+<span class="w">Ресурсы · лента</span><span class="h">Перекрытие броней</span>
+<div style="position: relative; height: 54px; border-left: 2px solid #9D8CFF; border-right: 2px solid #9D8CFF; background: rgba(31,79,209,.06)">
+<div class="bar firm" style="left: 0; width: 58%; top: 2px">Форум · 6 шт · до 13 июн 18:00</div>
+<div class="bar firm" style="left: 40%; width: 60%; top: 28px">Белые ночи · 4 шт · с 13 июн 09:00</div>
+</div>
+<div style="position: relative; height: 20px; border-radius: 4px; overflow: hidden">
+<div class="sg" style="left: 0; width: 40%">10</div><div class="sg" style="left: 40%; width: 18%; background: #2A1A10; color: #FFB37E; box-shadow: inset 0 0 0 2px #F08A4B">6</div><div class="sg" style="left: 58%; width: 42%">12</div>
+</div>
+<span class="r">Каждая бронь — своя дорожка с настоящей длительностью. Под ними — полоса «свободно»; минимум в периоде обведён и подписан. Щелчок по 6 открывает расчёт: 16 − 6 − 4.</span>
+</div>
+
+<div class="c">
+<span class="w">Ресурсы · инспектор · «Конкретный комплект»</span><span class="h">Фонд есть, одного комплекта нет</span>
+<div style="display: grid; grid-template-columns: 70px repeat(3, minmax(0, 1fr)); gap: 3px; font-size: 11px">
+<span></span><span style="text-align: center; color: #A3A8B4">12 июн</span><span style="text-align: center; color: #A3A8B4">13 июн</span><span style="text-align: center; color: #A3A8B4">14 июн</span>
+<span style="font-family: 'JetBrains Mono', monospace">RP-01</span><span style="background: #0F1117; border: 1.5px solid #3FBF9B; height: 16px"></span><span style="background: #0F1117; border: 1.5px solid #3FBF9B"></span><span style="background: #0F1117; border: 1.5px solid #3FBF9B"></span>
+<span style="font-family: 'JetBrains Mono', monospace">RP-02</span><span style="background: #0F1117; border: 1.5px solid #3FBF9B; height: 16px"></span><span style="background: #0F1117; border: 1.5px solid #3FBF9B"></span><span style="background: #0F1117; border: 1.5px solid #3FBF9B"></span>
+<span style="font-family: 'JetBrains Mono', monospace">RP-03</span><span style="background: #0F1117; border: 1.5px solid #3FBF9B; height: 16px"></span><span class="firm"></span><span style="background: #0F1117; border: 1.5px solid #3FBF9B"></span>
+<span style="font-family: 'JetBrains Mono', monospace">RP-04</span><span style="background: #0F1117; border: 1.5px solid #3FBF9B; height: 16px"></span><span class="firm"></span><span style="background: #0F1117; border: 1.5px solid #3FBF9B"></span>
+<span style="font-family: 'JetBrains Mono', monospace">RP-05</span><span class="firm" style="height: 16px"></span><span style="background: #0F1117; border: 1.5px solid #3FBF9B"></span><span class="firm"></span>
+<span style="font-family: 'JetBrains Mono', monospace">RP-06</span><span class="firm" style="height: 16px"></span><span style="background: #0F1117; border: 1.5px solid #3FBF9B"></span><span class="firm"></span>
+</div>
+<div style="display: flex; gap: 16px; font-size: 13px"><span>По фонду: <b class="num" style="font-size: 18px">4</b> каждый день</span><span>Один комплект весь срок: <b class="num" style="font-size: 18px; color: #FFB37E">2</b></span></div>
+<span class="r">Основной вид отвечает по фонду. Разница раскрывается только в инспекторе при создании брони: «Для 4 понадобится замена 2 единиц 13 июн 09:00 — склад сделает перестановку». Менеджер выбирает, что обещает клиенту.</span>
+</div>
+
+<div class="c">
+<span class="w">Сегодня · ближайшие события</span><span class="h">Подтверждено, риск, данных нет</span>
+<div style="display: flex; flex-direction: column; gap: 8px; font-size: 13px">
+<span style="display: flex; gap: 8px; align-items: flex-start"><svg width="16" height="16" viewBox="0 0 14 14" aria-hidden="true" style="flex: none"><circle cx="7" cy="7" r="6.5" fill="#3FBF9B"/><path d="M4 7.2l2 2 4-4.4" stroke="#fff" stroke-width="1.6" fill="none"/></svg><span><b style="font-weight: 600">Оборудование</b> — СК-1184 собрана, сканирование 64 из 64 (из складского документа)</span></span>
+<span style="display: flex; gap: 8px; align-items: flex-start"><svg width="16" height="16" viewBox="0 0 14 14" aria-hidden="true" style="flex: none"><path d="M7 1L13.5 12.5H.5Z" fill="#F08A4B"/><path d="M7 5v3.4M7 10.1v.1" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg><span><b style="font-weight: 600">Площадка</b> — окно не подтверждено, дедлайн 16:00 (известный пробел с владельцем)</span></span>
+<span style="display: flex; gap: 8px; align-items: flex-start"><svg width="16" height="16" viewBox="0 0 14 14" aria-hidden="true" style="flex: none"><circle cx="7" cy="7" r="5.6" fill="none" stroke="#7D8391" stroke-width="1.4" stroke-dasharray="2 2"/></svg><span><b style="font-weight: 600">Люди</b> — нет данных: смены на 14 июн не назначены</span></span>
+</div>
+<span class="r">Круг с галочкой — факт из документа или назначения. Треугольник — известная проблема с дедлайном. Пунктирный круг — система не знает и не делает вид, что знает. Пунктир никогда не считается «зелёным» в сводке.</span>
+</div>
+
+<div class="c">
+<span class="w">Ресурсы · лента · Shure ULXD2/B58</span><span class="h">Просроченный возврат</span>
+<div style="position: relative; height: 80px">
+<div class="bar ovd" style="left: 0; width: 100%; top: 0">Не возвращено · 3 шт · «Медтех» · с 9 июн 20:00</div>
+<div class="bar firm" style="left: 0; width: 70%; top: 28px">Форум · 6 шт</div>
+<div class="bar firm" style="left: 50%; width: 50%; top: 54px">Белые ночи · 4 шт</div>
+</div>
+<div style="position: relative; height: 20px; border-radius: 4px; overflow: hidden">
+<div class="sg" style="left: 0; width: 50%">3</div><div class="sg" style="left: 50%; width: 20%; background: #2A1A10; color: #FFB37E; box-shadow: inset 0 0 0 2px #F08A4B">−1</div><div class="sg" style="left: 70%; width: 30%">5</div>
+</div>
+<span class="r">Просроченные единицы вычитаются из фонда, пока склад не отметит возврат. Ответ «−1» — дефицит, а не ноль: Белым ночам не хватит одного микрофона 13 июн 09:00–23:30. Риск попадает в утренний обзор с владельцем Ольгой Ким.</span>
+</div>
+
+<div class="c">
+<span class="w">Ресурсы и проект</span><span class="h">Неподтверждённый запрос</span>
+<div style="position: relative; height: 26px"><div class="bar tent" style="left: 20%; width: 70%; top: 0">предв. · Арт-Квартал · 2 шт · до 11 июн 12:00</div></div>
+<div style="display: flex; gap: 8px; flex-wrap: wrap"><span style="font-size: 11px; font-weight: 600; background: #2A1A10; color: #FFB37E; border-radius: 4px; padding: 3px 8px">кабина: нет решения</span><span style="font-size: 11px; font-weight: 600; background: #0F2A23; color: #7FE0C2; border-radius: 4px; padding: 3px 8px">кабина: решено · субаренда</span></div>
+<div style="font-size: 13px; background: #07080B; border-radius: 6px; padding: 8px 10px">Свободно <b class="num">12</b> твёрдо · <b class="num">10</b>, если подтвердится «Арт-Квартал»</div>
+<span class="r">Предварительная бронь не уменьшает твёрдый ответ, но показывается вторым числом и штриховкой. Ресурсный запрос без решения помечается в смете и плане, пока не выбран путь: своё, субаренда, подрядчик или изменение объёма.</span>
+</div>
+
+<div class="c">
+<span class="w">Смета</span><span class="h">Ввод, ошибка, несохранённое, конфликт</span>
+<div style="display: flex; flex-direction: column; font-size: 12.5px; border: 1px solid #1E222B; border-radius: 6px; overflow: hidden">
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) 60px 80px; background: #0F1117; border-bottom: 1px solid #1E222B; box-shadow: inset 3px 0 0 #E2B341"><span style="padding: 6px 8px">Shure ULXD2/B58</span><span class="num" style="padding: 6px 8px; text-align: right; background: #2A2311">7</span><span class="num" style="padding: 6px 8px; text-align: right">31 500</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) 60px 80px; background: #0F1117; border-bottom: 1px solid #1E222B; box-shadow: inset 3px 0 0 #F08A4B"><span style="padding: 6px 8px">Стойка для экрана</span><span class="num" style="padding: 6px 8px; text-align: right; outline: 2px solid #F08A4B; outline-offset: -2px; background: #2A1A10; color: #FFB37E">два</span><span style="padding: 6px 8px; text-align: right">—</span></div>
+<div style="background: #2A1A10; color: #FFB37E; padding: 4px 8px; font-size: 12px">Кол-во: «два» — не число. Введите 2.</div>
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) 60px 80px; background: #0F1117"><span style="padding: 6px 8px">Монтажники ⧉</span><span class="num" style="padding: 6px 8px; text-align: right; outline: 2px solid #9D8CFF; outline-offset: -2px; background: #221D42">6</span><span class="num" style="padding: 6px 8px; text-align: right">39 000</span></div>
+</div>
+<div style="font-size: 12.5px; border: 1px solid #2A2F3A; border-radius: 6px; padding: 8px 10px"><b style="font-weight: 600">Смету изменили, пока вы редактировали.</b> Анна Ремизова: «Монтажники» 6 → 8. <span style="color: #9D8CFF">Принять и сохранить мои</span></div>
+<span class="r">Жёлтая метка слева и фон ячейки — не сохранено. Оранжевая рамка — ошибка; строка не входит в итог, пока её не исправят. Синяя рамка — фокус клавиатуры. При конфликте правки разных ячеек сливаются, одна и та же ячейка — выбор пользователя.</span>
+</div>
+
+<div class="c">
+<span class="w">Навигация</span><span class="h">Отключённый модуль</span>
+<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px">
+<div style="background: #0B0D12; color: #C9CCD2; border-radius: 6px; padding: 10px; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px"><span style="color: #fff; font-weight: 600; font-size: 11px; letter-spacing: .08em">РЕНТАЛ</span><span>Сегодня</span><span>Доступность</span><span>Заказы</span><span>Документы</span><span>Склад</span></div>
+<div style="background: #0B0D12; color: #C9CCD2; border-radius: 6px; padding: 10px; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px"><span style="color: #fff; font-weight: 600; font-size: 11px; letter-spacing: .08em">ПРОДАКШН</span><span>Сегодня</span><span>Ресурсы</span><span>Проекты</span><span>Документы</span><span>Склад</span></div>
+</div>
+<span class="r">Пунктов столько же, они на тех же местах — меняются названия и содержимое. Без модуля продакшна в заказе нет вкладки «План: дни и зоны», а в обзоре — решений продакшна. Ни одного замка: о модуле рассказывает только раздел настроек компании.</span>
+</div>
+
+<div class="c">
+<span class="w">Ресурсы · карта</span><span class="h">Недоступная подложка и точка без координат</span>
+<div style="font-size: 13px; background: #151821; border: 1px solid #2A2F3A; border-radius: 6px; padding: 10px; display: flex; gap: 8px"><svg width="16" height="16" viewBox="0 0 14 14" aria-hidden="true" style="flex: none"><circle cx="7" cy="7" r="5.6" fill="none" stroke="#7D8391" stroke-width="1.4" stroke-dasharray="2 2"/></svg><span><b style="font-weight: 600">Подложка не загрузилась.</b> Точки, количества и время в списке актуальны.</span></div>
+<div style="font-size: 12.5px; display: flex; flex-direction: column; border: 1px solid #1E222B; border-radius: 6px; overflow: hidden">
+<span style="padding: 8px 10px; border-bottom: 1px solid #1E222B"><b style="font-weight: 600">Склад SEVER</b> · Batten: свободно 12</span>
+<span style="padding: 8px 10px; border-bottom: 1px solid #1E222B"><b style="font-weight: 600">Летняя сцена «Ада»</b> · Batten: 4 · Белые ночи</span>
+<span style="padding: 8px 10px; color: #FFB37E"><b style="font-weight: 600; color: #ECEDF1">вилла «Авала»</b> · нет координат — точка не показана. <span style="color: #9D8CFF">Указать на карте</span></span>
+</div>
+<span class="r">Список — полноценная замена карте. Несколько проектов по одному адресу — одна точка со счётчиком. Без GPS линия означает плановый маршрут, а не положение машины.</span>
+</div>
+
+<div class="c" style="background: #FFFFFF; border-color: #DCDCD5; color: #16181D">
+<span class="w" style="color: #1F4FD1">Дополнительная тема · печать и дневной свет на площадке</span><span class="h">Светлая тема на сложном экране</span>
+<div style="position: relative; height: 54px; border-left: 2px solid #1F4FD1; border-right: 2px solid #1F4FD1; background: rgba(31,79,209,.06)">
+<div class="bar" style="left: 0; width: 58%; top: 2px; background: #3B4252; color: #fff">Форум · 6 шт · до 13 июн 18:00</div>
+<div class="bar" style="left: 40%; width: 60%; top: 28px; background: #3B4252; color: #fff">Белые ночи · 4 шт</div>
+</div>
+<div style="position: relative; height: 20px; border-radius: 4px; overflow: hidden">
+<div class="sg" style="left: 0; width: 40%; background: #D9E3FA; color: #123088">10</div><div class="sg" style="left: 40%; width: 18%; background: #FCE9DB; color: #7A2E05; box-shadow: inset 0 0 0 2px #B4480C">6</div><div class="sg" style="left: 58%; width: 42%; background: #D9E3FA; color: #123088">12</div>
+</div>
+<span class="r" style="color: #3A3F48">Основная тема — тёмная: свечение и каркасная графика работают только на ней. Светлая меняет лишь токены поверхностей и текста: брони становятся тёмными, риск сохраняет форму рамки. Анимации свечения в светлой теме отключены.</span>
+</div>
+</div>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1560}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

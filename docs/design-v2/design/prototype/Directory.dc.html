@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>SEVER — Справочники</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Unbounded:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#ECEDF1;background:#07080B;-webkit-font-smoothing:antialiased;font-size:13px;line-height:1.4;color-scheme:dark}
+a{color:#B4A6FF}a:hover{color:#D8D0FF}
+*{box-sizing:border-box;scrollbar-color:#2A2F3A transparent;scrollbar-width:thin}
+.sv-root{container-type:inline-size;container-name:sv;background:radial-gradient(1200px 600px at 70% -10%,rgba(123,107,239,.10),transparent 60%),#07080B !important}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+button{font:inherit;color:inherit}
+.btn{font-size:13px;height:32px;padding:0 12px;border-radius:7px;border:1px solid #2A2F3A;background:#12151C;color:#ECEDF1;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;transition:border-color .18s,background .18s,box-shadow .18s}
+.btn:hover{background:#181B24;border-color:#3A3F4E}
+.btn-p{background:linear-gradient(180deg,#8E7EF8,#6B5BE0);border-color:#9D8CFF;color:#fff;box-shadow:0 0 0 1px rgba(157,140,255,.25),0 6px 18px -6px rgba(139,124,246,.7)}
+.btn-p:hover{background:linear-gradient(180deg,#9D8EFF,#7565EA);box-shadow:0 0 0 1px rgba(157,140,255,.4),0 8px 24px -6px rgba(139,124,246,.85)}
+.btn-g{border-color:transparent;background:transparent}.btn-g:hover{background:#151821}
+.btn-s{height:26px;font-size:12px;padding:0 8px}
+button:focus-visible,input:focus-visible,select:focus-visible,.fx:focus-visible,a:focus-visible{outline:2px solid #B4A6FF;outline-offset:2px;box-shadow:0 0 0 4px rgba(157,140,255,.2)}
+.seg{display:inline-flex;border:1px solid #2A2F3A;border-radius:7px;overflow:hidden;background:#0E1016;flex:none}
+.seg button{font-size:12.5px;height:30px;padding:0 10px;border:0;border-right:1px solid #1E222B;background:transparent;cursor:pointer;color:#A3A8B4;white-space:nowrap;transition:background .18s,color .18s}
+.seg button:last-child{border-right:0}
+.seg button:hover{background:#151821;color:#ECEDF1}
+.seg button.on{background:linear-gradient(180deg,#2A2350,#1F1A3D);color:#EDE9FF;box-shadow:inset 0 0 0 1px #5B4BD6}
+.nb{display:flex;align-items:center;gap:12px;height:34px;padding:0 12px;border:0;border-radius:9px;background:transparent;color:#A3A8B4;cursor:pointer;text-align:left;width:100%;transition:background .2s,color .2s}
+.nb:hover{background:#13151C;color:#fff}
+.nb.on{background:linear-gradient(90deg,rgba(157,140,255,.20),rgba(157,140,255,.04));color:#fff;box-shadow:inset 0 0 0 1px rgba(157,140,255,.22)}
+.nb.on svg{filter:drop-shadow(0 0 6px rgba(157,140,255,.8))}
+.inp{min-width:0;max-width:100%;box-sizing:border-box;font:inherit;font-size:13px;height:32px;border:1px solid #2A2F3A;border-radius:7px;padding:0 10px;background:#0B0D12;color:#ECEDF1}
+.lbl{font-size:11px;color:#8C92A0;text-transform:uppercase;letter-spacing:.08em;font-weight:600}
+.firm{background:linear-gradient(180deg,#3D4563,#2F3651);border:1px solid #515C82;color:#EEF0FF}
+.tent{background:repeating-linear-gradient(135deg,rgba(157,140,255,.26) 0 4px,rgba(157,140,255,.05) 4px 8px);border:1px dashed #9D8CFF;color:#E4DEFF}
+.newh{background:repeating-linear-gradient(135deg,rgba(157,140,255,.55) 0 4px,rgba(157,140,255,.12) 4px 8px);border:1.5px dashed #D8D0FF;color:#fff;box-shadow:0 0 12px rgba(157,140,255,.55);animation:glowp 2.4s ease-in-out infinite}
+.rep{background:repeating-linear-gradient(45deg,#262A34 0 2px,#15181F 2px 6px);border:1px solid #2F3441;color:#A3A8B4}
+.ovd{background:repeating-linear-gradient(45deg,rgba(240,138,75,.28) 0 3px,rgba(240,138,75,.06) 3px 7px);border:1px solid #F08A4B;color:#FFC9A3}
+.free{background:#0B0D12;border:1.5px solid #3FBF9B;color:#7FE0C2}
+.bk{position:absolute;height:24px;border-radius:5px;font-size:11.5px;padding:0 8px;display:flex;align-items:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;text-align:left;transition:filter .15s,box-shadow .15s}
+.bk:hover{filter:brightness(1.18);box-shadow:0 0 0 1px rgba(157,140,255,.5)}
+.bk.sel{outline:2px solid #B4A6FF;outline-offset:1px;box-shadow:0 0 14px rgba(157,140,255,.6)}
+.sg{position:absolute;top:0;height:22px;display:flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:600;color:#8C92A0;background:#14171F;border-right:1px solid #07080B}
+.sgp{background:#1F1A3D;color:#DCD4FF}
+.sg0{background:#2A1A10;color:#FFB37E}
+.sgl{box-shadow:inset 0 0 0 1.5px #F08A4B,0 0 12px rgba(240,138,75,.45);background:#2A1A10;color:#FFC9A3;z-index:1}
+.mrow{display:flex;border-bottom:1px solid #1A1E27;background:transparent;transition:background .2s}
+.mrow:hover{background:rgba(255,255,255,.015)}
+.mrow.on{background:linear-gradient(90deg,rgba(157,140,255,.08),transparent 40%);box-shadow:inset 2px 0 0 #9D8CFF}
+.mhead{width:250px;flex:none;border:0;border-right:1px solid #1A1E27;background:transparent;text-align:left;padding:10px 12px;cursor:pointer;display:flex;flex-direction:column;gap:2px;color:#ECEDF1}
+.mhead:hover{background:rgba(157,140,255,.05)}
+.erow{display:grid;grid-template-columns:44px minmax(220px,1fr) 88px 124px 50px 52px 78px 64px 56px 86px 100px 92px 58px;align-items:stretch;border-bottom:1px solid #191C24;min-height:30px;background:#0D0F15;transition:background .15s}
+.erow:hover{background:#11131A}
+.erow>div{padding:0 8px;display:flex;align-items:center;font-size:12.5px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border-right:1px solid #161920}
+.erow.hd{background:#12151C;position:sticky;top:0;z-index:2;min-height:30px}
+.erow.hd>div{font-size:11px;color:#8C92A0;font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+.erow.grp{background:linear-gradient(90deg,#16152A,#11131A);min-height:32px}
+.erow.rsel{background:#1B1733}
+.erow.rdirty>div:first-child{box-shadow:inset 3px 0 0 #E2B341}
+.erow.rerr>div:first-child{box-shadow:inset 3px 0 0 #F08A4B}
+.erow.rv4{background:#0F1A14}
+.r{justify-content:flex-end;text-align:right}
+.ce{cursor:cell}
+.ce.csel{outline:2px solid #9D8CFF;outline-offset:-2px;background:#1E1A3A;box-shadow:0 0 12px rgba(157,140,255,.35)}
+.ce.cerr{outline:2px solid #F08A4B;outline-offset:-2px;background:#2A1A10;color:#FFB37E}
+.ce.cdirty{background:#2A2311}
+.cin{width:100%;height:26px;border:0;outline:2px solid #B4A6FF;border-radius:3px;font:inherit;font-size:12.5px;text-align:right;padding:0 4px;background:#0B0D12;color:#fff;font-variant-numeric:tabular-nums}
+.cin.bad{outline-color:#F08A4B}
+.chip{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 6px;border-radius:4px;font-size:11px;font-weight:600;white-space:nowrap}
+.card{background:linear-gradient(180deg,rgba(255,255,255,.028),rgba(255,255,255,.008)),#0D0F15;border:1px solid #1E222B;border-radius:12px;transition:border-color .25s,box-shadow .25s}
+.card:hover{border-color:#2E2A4A;box-shadow:0 0 0 1px rgba(157,140,255,.06),0 12px 36px -18px rgba(157,140,255,.35)}
+.cal{border:0;background:#0D0F15;text-align:left;cursor:pointer;padding:6px 8px;display:flex;flex-direction:column;gap:3px;min-height:92px;border-radius:0;box-shadow:inset 0 0 0 1px #1A1E27;color:#ECEDF1;transition:background .15s}
+.cal:hover{background:#13151D}
+.cal.inp2{background:linear-gradient(180deg,#1E1940,#17142E);box-shadow:inset 0 0 0 1px #4A3FA0}
+.cal.dim{background:#090A0E;color:#4A4F5C}
+.mk{position:absolute;transform:translate(-50%,-50%);border:0;background:transparent;cursor:pointer;padding:0;display:flex;align-items:center;gap:4px;color:#ECEDF1}
+.mv{stroke:#5B6170;stroke-width:2;stroke-dasharray:5 5;fill:none;opacity:.35}
+.mv.on{stroke:#B4A6FF;opacity:1;stroke-width:2.5;animation:dashmove 1.2s linear infinite;filter:drop-shadow(0 0 4px rgba(157,140,255,.8))}
+.mv.ovd{stroke:#F08A4B;opacity:1;background:none;border:0;animation:dashmove 2s linear infinite}
+.plan{border:1px solid #1E222B;background:#0D0F15;border-radius:8px;padding:8px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:4px;min-height:96px;color:#ECEDF1;transition:border-color .2s,box-shadow .2s}
+.plan:hover{border-color:#4A3FA0}
+.plan.on{outline:1.5px solid #9D8CFF;outline-offset:-1px;background:#14112A;box-shadow:0 0 18px -4px rgba(157,140,255,.45)}
+.plan.closed{background:repeating-linear-gradient(135deg,#12141A 0 5px,#0B0D12 5px 10px);color:#6E7482;cursor:default}
+.plan.dimc{opacity:.35}
+.step{flex:1;min-width:0;border:1px solid #1E222B;border-radius:8px;background:#0D0F15;padding:8px 10px;text-align:left;cursor:pointer;color:#ECEDF1;position:relative;overflow:hidden}
+.step.on{outline:1.5px solid #9D8CFF;outline-offset:-1px;box-shadow:0 0 18px -4px rgba(157,140,255,.5)}
+.tr{display:grid;grid-template-columns:minmax(0,1fr) 70px 90px 100px;gap:8px;padding:4px 0;border-bottom:1px solid #EEEEEA;font-size:12.5px}
+.pr{display:grid;grid-template-columns:minmax(0,1fr) 34px 50px 64px;gap:6px;padding:2px 0;border-bottom:1px solid #EEE;font-size:8.6px;line-height:1.35}
+.paper{background:#fff !important;color:#16181D !important}
+.paper *{color:#16181D !important;border-color:#D8D8D2 !important}
+.paper .chip{background:#E3F0DC !important;color:#24521A !important}
+.paper section[style*="border: 2px"]{border-color:#3C7A2A !important}
+/* hero & modules */
+.hero{position:relative;border-radius:16px;overflow:hidden;border:1px solid #1E222B;background:radial-gradient(600px 260px at 72% 100%,rgba(123,107,239,.16),transparent 70%),linear-gradient(180deg,#0E1017,#08090D)}
+.hero::before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(157,140,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(157,140,255,.05) 1px,transparent 1px);background-size:32px 32px;mask-image:linear-gradient(90deg,transparent,#000 40%,#000);-webkit-mask-image:linear-gradient(90deg,transparent,#000 40%,#000);pointer-events:none}
+.corner{position:absolute;width:14px;height:14px;border-color:#5B4BD6;border-style:solid;opacity:.8}
+.qa{padding:1px;background:linear-gradient(140deg,#3A3460,#1E222B 50%,#2A2F3A);clip-path:polygon(16px 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%,0 16px);border:0;cursor:pointer;text-align:left;transition:background .25s,transform .25s;flex:1;min-width:0}
+.qa>span{display:flex;flex-direction:column;gap:4px;height:100%;padding:14px 16px;background:linear-gradient(180deg,#11131A,#0B0D12);clip-path:polygon(16px 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%,0 16px);transition:background .25s}
+.qa:hover{background:linear-gradient(140deg,#9D8CFF,#3A3460 55%,#5B4BD6);transform:translateY(-2px)}
+.qa:hover>span{background:linear-gradient(180deg,#16132B,#0C0D14)}
+.qa.prim{background:linear-gradient(140deg,#B4A6FF,#5B4BD6 50%,#3A3460)}
+.qa.prim>span{background:radial-gradient(220px 120px at 20% 0%,rgba(157,140,255,.28),transparent 70%),linear-gradient(180deg,#1A1636,#0E0D1A)}
+.qa svg{color:#C9C0FF}
+.kpi{border:0;background:transparent;text-align:left;cursor:pointer;padding:4px 18px;display:flex;flex-direction:column;gap:2px;border-left:1px solid #1E222B;color:#ECEDF1}
+.kpi:first-child{border-left:0;padding-left:0}
+.kpi:hover .kv{text-shadow:0 0 18px rgba(157,140,255,.7)}
+.kv{font-size:30px;font-weight:600;letter-spacing:-.01em;line-height:1.1;transition:text-shadow .25s}
+/* motion */
+@keyframes draw{to{stroke-dashoffset:0}}
+.wire{stroke-dasharray:420;stroke-dashoffset:420;animation:draw 1.6s cubic-bezier(.6,.1,.2,1) forwards}
+.hcase{filter:drop-shadow(0 0 3px rgba(180,166,255,.55))}
+@keyframes starIn{0%{opacity:0;transform:scale(.4)}60%{opacity:1}100%{opacity:1;transform:scale(1)}}
+.hstar{transform-box:fill-box;transform-origin:center;animation:starIn 1s 1.9s ease both,twinkle 4s 3s ease-in-out infinite;filter:drop-shadow(0 0 6px #9D8CFF)}
+@keyframes twinkle{0%,100%{filter:drop-shadow(0 0 4px #9D8CFF)}50%{filter:drop-shadow(0 0 12px #B4A6FF)}}
+.logo{animation:twinkle 5s ease-in-out infinite}
+@keyframes floor{from{transform:translateY(0)}to{transform:translateY(8px)}}
+.floor{animation:floor 6s ease-in-out infinite alternate}
+@keyframes scan{0%{transform:translateX(-40%)}100%{transform:translateX(260%)}}
+.scan{position:absolute;top:0;bottom:0;width:30%;background:linear-gradient(90deg,transparent,rgba(157,140,255,.07),rgba(157,140,255,.14),transparent);animation:scan 8s linear infinite;pointer-events:none}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.rise{animation:rise .38s cubic-bezier(.2,.7,.2,1) both}
+.rise > *{animation:rise .45s cubic-bezier(.2,.7,.2,1) both}
+.rise > *:nth-child(2){animation-delay:.05s}.rise > *:nth-child(3){animation-delay:.1s}.rise > *:nth-child(4){animation-delay:.15s}.rise > *:nth-child(5){animation-delay:.2s}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(240,138,75,.5)}70%{box-shadow:0 0 0 7px rgba(240,138,75,0)}100%{box-shadow:0 0 0 0 rgba(240,138,75,0)}}
+.pulse{animation:pulse 2.2s infinite}
+@keyframes shimmer{0%{background-position:100% 0}100%{background-position:-100% 0}}
+.band{animation:shimmer 3.5s linear infinite}
+@keyframes dashmove{to{stroke-dashoffset:-20}}
+@keyframes glowp{0%,100%{box-shadow:0 0 8px rgba(157,140,255,.4)}50%{box-shadow:0 0 18px rgba(157,140,255,.85)}}
+@keyframes toastIn{from{opacity:0;transform:translate(-50%,12px)}to{opacity:1;transform:translate(-50%,0)}}
+.toast{animation:toastIn .3s cubic-bezier(.2,.7,.2,1) both;border:1px solid #2E2A4A;box-shadow:0 12px 40px rgba(0,0,0,.6),0 0 0 1px rgba(157,140,255,.12) !important;backdrop-filter:blur(12px)}
+@keyframes peak{to{stroke-dashoffset:0}}
+.pkline{stroke-dasharray:1400;stroke-dashoffset:1400;animation:peak 2.2s .3s cubic-bezier(.6,.1,.2,1) forwards}
+.pkdrop{stroke-dasharray:4 4;opacity:.45}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+.pkarea{animation:fadein 1.2s 1.4s both}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.35}}
+.live{width:7px;height:7px;border-radius:50%;background:#9D8CFF;box-shadow:0 0 8px #9D8CFF;display:inline-block;animation:blink 2s ease-in-out infinite}
+@keyframes pfA{to{stroke-dashoffset:0}}@keyframes pfB{to{stroke-dashoffset:0}}
+.pfLA{stroke-dasharray:1600;stroke-dashoffset:1600;animation:pfA 1.6s .1s cubic-bezier(.6,.1,.2,1) forwards}
+.pfLB{stroke-dasharray:1600;stroke-dashoffset:1600;animation:pfB 1.6s .1s cubic-bezier(.6,.1,.2,1) forwards}
+@keyframes pfFA{from{opacity:0}to{opacity:1}}@keyframes pfFB{from{opacity:0}to{opacity:1}}
+.pfFA{animation:pfFA 1s .9s both}.pfFB{animation:pfFB 1s .9s both}
+@keyframes pfDA{from{opacity:0;transform:scale(0)}to{opacity:1;transform:scale(1)}}@keyframes pfDB{from{opacity:0;transform:scale(0)}to{opacity:1;transform:scale(1)}}
+.pfDA{animation:pfDA .4s both}.pfDB{animation:pfDB .4s both}
+@keyframes tipIn{from{opacity:0;margin-top:4px}to{opacity:1;margin-top:0}}
+.pftip{animation:tipIn .18s ease both}
+@media (prefers-reduced-motion: reduce){*,*::before{animation:none !important;transition:none !important}.wire,.pkline,.pfLA,.pfLB{stroke-dashoffset:0 !important}}
+@container sv (max-width: 1360px){
+ .c-navlabel{display:none !important}
+ .c-nav{width:64px !important}
+ .c-insp{width:304px !important}
+ .c-hide-sm{display:none !important}
+ .erow{grid-template-columns:44px minmax(200px,1fr) 112px 46px 50px 72px 60px 52px 82px 96px}
+ .mhead{width:210px}
+ .c-today-side{width:340px !important}
+ .hero-art{width:44% !important}
+}
+
+
+.sec-root{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden;background:#07080B}
+.tabs{display:flex;gap:2px;padding:0 16px;border-bottom:1px solid #1E222B;background:#0F1117;flex:none;overflow-x:auto}
+.tab{border:0;background:transparent;padding:11px 12px 9px;cursor:pointer;font-size:13px;color:#8C92A0;border-bottom:2px solid transparent;white-space:nowrap;display:inline-flex;gap:6px;align-items:center}
+.tab:hover{color:#ECEDF1}
+.tab.on{color:#fff;border-bottom-color:#9D8CFF;font-weight:600}
+.tb{display:flex;align-items:center;gap:8px;padding:10px 16px;flex-wrap:wrap;flex:none}
+.tbl{display:grid;align-items:center;border-bottom:1px solid #191C24;min-height:38px;font-size:12.5px}
+.tbl>*{padding:6px 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tbl.h{min-height:30px;font-size:11px;color:#8C92A0;text-transform:uppercase;letter-spacing:.05em;font-weight:600;background:#12151C;position:sticky;top:0;z-index:2}
+.tbl.row{cursor:pointer;background:#0D0F15;transition:background .15s}
+.tbl.row:hover{background:#13151D}
+.tbl.row.on{background:#17142E;box-shadow:inset 2px 0 0 #9D8CFF}
+.drawer{width:400px;flex:none;border-left:1px solid #1E222B;background:#0F1117;overflow:auto;display:flex;flex-direction:column;animation:slideIn .28s cubic-bezier(.2,.7,.2,1) both}
+@keyframes slideIn{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:none}}
+.sec{padding:14px 16px;border-bottom:1px solid #1E222B;display:flex;flex-direction:column;gap:8px}
+.kv{display:grid;grid-template-columns:130px 1fr;gap:6px 12px;font-size:12.5px}
+.kv>span:nth-child(odd){color:#8C92A0}
+.tbl>.pill{justify-self:start;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.pill{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 7px;border-radius:10px;font-size:11px;font-weight:600;white-space:nowrap}
+.p-ok{background:#0F2A23;color:#7FE0C2}.p-risk{background:#2A1A10;color:#FFB37E}.p-info{background:#1F1A3D;color:#D8D0FF}.p-mute{background:#1A1D25;color:#A3A8B4}.p-warn{background:#2A2311;color:#F2D27A}
+.modal-bg{position:absolute;inset:0;background:rgba(0,0,0,.62);display:flex;align-items:center;justify-content:center;z-index:50;animation:fadein .2s both}
+.modal{width:560px;max-height:86%;overflow:auto;background:#0F1117;border:1px solid #2E2A4A;border-radius:14px;box-shadow:0 24px 60px rgba(0,0,0,.6),0 0 0 1px rgba(157,140,255,.12);display:flex;flex-direction:column;animation:rise .3s cubic-bezier(.2,.7,.2,1) both}
+.fld{min-width:0;display:flex;flex-direction:column;gap:4px;font-size:12px;color:#8C92A0}
+.bar{height:6px;border-radius:3px;background:#1A1D25;overflow:hidden}
+.bar>i{display:block;height:100%;background:linear-gradient(90deg,#6B5BE0,#B4A6FF);border-radius:3px;box-shadow:0 0 8px rgba(157,140,255,.6);animation:grow 1s cubic-bezier(.2,.7,.2,1) both;transform-origin:left}
+@keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.stat{display:flex;flex-direction:column;gap:2px;padding:14px 16px}
+.stat b{font-size:26px;font-weight:600;letter-spacing:-.01em}
+
+
+[style*="flex-direction: column"]>*{flex-shrink:0}
+[style*="flex-direction: column"]>.rise,[style*="flex-direction: column"]>[style*="flex: 1"]{flex-shrink:1}
+h1,h2,.brand{font-family:Unbounded,Inter,system-ui,sans-serif;letter-spacing:.005em;font-weight:500 !important}
+</style>
+</helmet>
+<div class="sec-root rise">
+<div class="tabs"><sc-for list="{{ tabs }}" as="t" hint-placeholder-count="3"><button class="{{ t.cls }}" onClick="{{ t.go }}">{{ t.label }}<sc-if value="{{ t.hasN }}" hint-placeholder-val="{{ false }}"><span class="pill p-mute num">{{ t.n }}</span></sc-if></button></sc-for>
+<div style="flex: 1"></div>
+<div style="display: flex; gap: 6px; align-items: center"><sc-for list="{{ topActs }}" as="a" hint-placeholder-count="1"><button class="{{ a.cls }}" onClick="{{ a.go }}">{{ a.l }}</button></sc-for></div></div>
+
+<sc-if value="{{ isList }}" hint-placeholder-val="{{ true }}">
+<div class="rise" style="flex: 1; min-height: 0; display: flex">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+<div class="tb"><input class="inp" value="{{ q }}" onChange="{{ onQ }}" placeholder="{{ ph }}" aria-label="Поиск" style="width: 300px"><span style="font-size: 12.5px; color: #8C92A0">{{ countText }}</span></div>
+<div style="flex: 1; overflow: auto">
+<div class="tbl h" style="grid-template-columns: {{ grid }}"><sc-for list="{{ cols }}" as="c" hint-placeholder-count="5"><span style="text-align: {{ c.al }}">{{ c.l }}</span></sc-for></div>
+<sc-for list="{{ rows }}" as="r" hint-placeholder-count="8">
+<div class="{{ r.cls }}" onClick="{{ r.pick }}" style="grid-template-columns: {{ grid }}">
+<sc-for list="{{ r.cells }}" as="c" hint-placeholder-count="5"><span class="{{ c.cls }}" style="text-align: {{ c.al }}; color: {{ c.c }}; font-weight: {{ c.fw }}">{{ c.v }}</span></sc-for>
+</div>
+</sc-for>
+<sc-if value="{{ empty }}" hint-placeholder-val="{{ false }}"><div style="padding: 30px; text-align: center; color: #8C92A0">Ничего не найдено</div></sc-if>
+</div>
+</div>
+<sc-if value="{{ hasCard }}" hint-placeholder-val="{{ false }}">
+<aside class="drawer" aria-label="Карточка">
+<div class="sec" style="background: linear-gradient(180deg, #14112A, #0F1117)">
+<div style="display: flex; justify-content: space-between; align-items: center"><span class="lbl">{{ card.kind }}</span><button class="btn btn-g btn-s" onClick="{{ closeCard }}" aria-label="Закрыть">×</button></div>
+<b style="font-size: 18px; font-weight: 600">{{ card.title }}</b><span style="font-size: 13px; color: #A3A8B4">{{ card.sub }}</span>
+<sc-if value="{{ card.hasPill }}" hint-placeholder-val="{{ false }}"><span class="{{ card.pc }}" style="align-self: flex-start">{{ card.pill }}</span></sc-if>
+</div>
+<sc-if value="{{ card.hasGrid }}" hint-placeholder-val="{{ false }}"><div class="sec"><span class="lbl">Остаток · наглядно</span><div style="display: grid; grid-template-columns: repeat(10, max-content); gap: 3px">
+<sc-for list="{{ card.gz.cells }}" as="c" hint-placeholder-count="30"><i style="width: {{ c.sz }}px; height: {{ c.sz }}px; border-radius: 3px; background: {{ c.bg }}; box-shadow: inset 0 0 0 1px {{ c.bd }}"></i></sc-for></div>
+<div style="display: flex; gap: 12px; font-size: 11.5px; color: #A3A8B4; flex-wrap: wrap"><span style="display: inline-flex; gap: 5px; align-items: center"><i style="width: 9px; height: 9px; border-radius: 2px; background: {{ card.gz.ca }}"></i>Земун</span><span style="display: inline-flex; gap: 5px; align-items: center"><i style="width: 9px; height: 9px; border-radius: 2px; background: {{ card.gz.cb }}"></i>Нови Сад</span><span style="color: {{ card.gz.lowC }}">{{ card.gz.minNote }}</span></div>
+<span class="num" style="font-size: 11.5px; color: #8C92A0">{{ card.gz.note }}</span></div></sc-if>
+<sc-if value="{{ card.hasTanks }}" hint-placeholder-val="{{ false }}"><div class="sec"><span class="lbl">Уровень по канистрам · визуальная оценка</span><div style="display: flex; gap: 12px; align-items: flex-end"><sc-for list="{{ card.tanks }}" as="t" hint-placeholder-count="4"><div style="display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: #A3A8B4"><div style="width: 34px; height: 70px; border-radius: 8px 8px 6px 6px; border: 1px solid #2A2F3A; background: #0B0D12; position: relative; overflow: hidden"><div style="position: absolute; left: 0; right: 0; bottom: 0; height: {{ t.h }}px; background: linear-gradient(180deg, {{ t.c }}, #3B2F9E)"></div></div><b class="num" style="color: #ECEDF1; font-weight: 600">{{ t.p }}%</b><span>{{ t.v }}</span></div></sc-for></div></div></sc-if>
+<div class="sec"><div class="kv"><sc-for list="{{ card.kv }}" as="k" hint-placeholder-count="5"><span>{{ k.k }}</span><span style="color: {{ k.c }}">{{ k.v }}</span></sc-for></div></div>
+<sc-for list="{{ card.lists }}" as="l" hint-placeholder-count="2">
+<div class="sec"><span class="lbl">{{ l.title }}</span>
+<sc-for list="{{ l.items }}" as="i" hint-placeholder-count="3"><div style="display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px; padding: 3px 0; border-bottom: 1px solid #1A1E27"><span>{{ i.t }}<br><span style="font-size: 11.5px; color: #8C92A0">{{ i.d }}</span></span><span class="num" style="white-space: nowrap; color: {{ i.c }}">{{ i.v }}</span></div></sc-for>
+</div>
+</sc-for>
+<div class="sec" style="border-bottom: 0; flex-direction: row; flex-wrap: wrap"><sc-for list="{{ card.acts }}" as="a" hint-placeholder-count="3"><button class="{{ a.cls }}" onClick="{{ a.go }}">{{ a.l }}</button></sc-for></div>
+</aside>
+</sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{ isSettings }}" hint-placeholder-val="{{ false }}">
+<div class="rise" style="flex: 1; min-height: 0; display: flex">
+<nav style="width: 240px; flex: none; border-right: 1px solid #1E222B; padding: 10px 8px; display: flex; flex-direction: column; gap: 2px; overflow: auto">
+<sc-for list="{{ sets }}" as="s" hint-placeholder-count="8"><sc-if value="{{ s.hasHead }}" hint-placeholder-val="{{ false }}"><span class="lbl" style="padding: 12px 10px 4px; font-size: 10px">{{ s.head }}</span></sc-if><sc-if value="{{ s.isItem }}" hint-placeholder-val="{{ true }}"><button class="{{ s.cls }}" onClick="{{ s.go }}">{{ s.l }}</button></sc-if></sc-for>
+</nav>
+<div style="flex: 1; overflow: auto; padding: 20px 24px; display: flex; flex-direction: column; gap: 14px; max-width: 820px">
+<h2 style="margin: 0; font-size: 18px; font-weight: 600">{{ setTitle }}</h2>
+<span style="font-size: 13px; color: #A3A8B4">{{ setSub }}</span>
+<sc-for list="{{ setRows }}" as="r" hint-placeholder-count="5">
+<div class="card" style="display: flex; align-items: center; gap: 14px; padding: 12px 16px">
+<span style="flex: 1; min-width: 0; font-size: 13px; display: flex; flex-direction: column; gap: 2px"><b style="font-weight: 600">{{ r.t }}</b><span style="font-size: 12px; color: #8C92A0">{{ r.d }}</span><sc-if value="{{ r.hasChips }}" hint-placeholder-val="{{ false }}"><span style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px"><sc-for list="{{ r.chips }}" as="c" hint-placeholder-count="3"><span class="pill p-mute" style="height: 22px">{{ c.l }} <span aria-hidden="true" style="opacity: .6">×</span></span></sc-for></span></sc-if></span>
+<sc-if value="{{ r.isInp }}" hint-placeholder-val="{{ false }}"><span style="display: flex; gap: 6px; align-items: center; flex: none"><input class="inp" value="{{ r.iv }}" aria-label="{{ r.t }}" style="width: 240px"><button class="btn btn-s" onClick="{{ r.igo }}">{{ r.ib }}</button></span></sc-if>
+<sc-if value="{{ r.isToggle }}" hint-placeholder-val="{{ false }}"><button onClick="{{ r.toggle }}" role="switch" aria-checked="{{ r.on }}" aria-label="{{ r.t }}" style="width: 40px; height: 22px; border-radius: 11px; border: 0; cursor: pointer; position: relative; background: {{ r.bg }}; transition: background .2s"><span style="position: absolute; top: 3px; left: {{ r.x }}px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left .2s"></span></button></sc-if>
+<sc-if value="{{ r.isVal }}" hint-placeholder-val="{{ true }}"><span class="num" style="font-size: 13px; color: #C3C7D0; text-align: right">{{ r.v }}</span></sc-if>
+<sc-if value="{{ r.isBtn }}" hint-placeholder-val="{{ false }}"><button class="{{ r.bcls }}" onClick="{{ r.go }}">{{ r.bl }}</button></sc-if>
+</div>
+</sc-for>
+<sc-if value="{{ isRoles }}" hint-placeholder-val="{{ false }}">
+<div class="card" style="overflow: auto">
+<div class="tbl h" style="grid-template-columns: 220px repeat(5, 92px)"><span>Право</span><sc-for list="{{ roleCols }}" as="c" hint-placeholder-count="5"><span style="text-align: center">{{ c }}</span></sc-for></div>
+<sc-for list="{{ perms }}" as="p" hint-placeholder-count="8"><div class="tbl" style="grid-template-columns: 220px repeat(5, 92px); background: #0D0F15"><span>{{ p.t }}</span><sc-for list="{{ p.v }}" as="v" hint-placeholder-count="5"><span style="text-align: center"><button onClick="{{ v.toggle }}" aria-label="{{ v.aria }}" style="width: 18px; height: 18px; border-radius: 4px; cursor: {{ v.cur }}; border: 1px solid {{ v.bd }}; background: {{ v.bg }}; color: #0B0D12; font-size: 12px; line-height: 16px; padding: 0">{{ v.mark }}</button></span></sc-for></div></sc-for>
+</div>
+<span style="font-size: 12px; color: #8C92A0">Роль «Владелец» защищена: её права нельзя снять. Права проверяются и на сервере — скрытый раздел не даёт доступа по ссылке.</span>
+</sc-if>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ hasToast }}" hint-placeholder-val="{{ false }}"><div role="status" class="toast" style="position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); background: #0B0D12; color: #fff; border-radius: 10px; padding: 10px 14px; z-index: 60; max-width: 640px; font-size: 13px"><b style="font-weight: 600">{{ toastT }}</b><br><span style="color: #C9CCD2; font-size: 12px">{{ toastS }}</span></div></sc-if>
+</div>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"section":{"editor":"enum","options":["supplies","venues","contractors","crew","settings"],"default":"supplies"},"$preview":{"width":1240,"height":852}}'>
+const OK='#7FE0C2',RK='#FFB37E',MU='#A3A8B4',IN='#D8D0FF',TX='#ECEDF1';
+const D={
+ supplies:{hideOnCard:[2,3],tabs:[['stock','Остатки'],['buy','К закупке'],['moves','История'],['cfg','Пороги и ёмкости']],ph:'SKU, название, категория',acts:[['+ Расходник','btn btn-p btn-s'],['Принять закупку','btn btn-s'],['Расход / корректировка','btn btn-s']],
+  cols:[['SKU','left','64px'],['Позиция','left','minmax(150px,1fr)'],['Категория','left','100px'],['Учёт','left','90px'],['Земун','right','120px'],['Нови Сад','right','90px'],['Мин / макс','right','112px'],['Статус','left','100px']],
+  rows:[
+   {id:'S-014',gz:[6,2,10,30,'рул.'],t:'Гаффер-тейп чёрный 50 мм',cat:'Монтаж',mode:'количество',a:'6 рул.',b:'2 рул.',mm:'10 / 30',st:['к закупке','p-risk'],need:'22 рул.',tab:['stock','buy','moves','cfg'],kv:[['Тип учёта','количество, рулон'],['Последняя поставка','2 июн · 24 рул. · 6,20 €/рул. · «Tehno Market»'],['Рекомендация','купить 22 рулона до 11 июн']],buys:[['2 июн · «Tehno Market»','24 рул. · 6,20 €/рул.','148,80 €'],['12 май · «Tehno Market»','12 рул. · 5,90 €/рул.','70,80 €']],moves:[['Расход · Форум','10 июн · Пётр Вальков','−4 рул.'],['Закупка','2 июн · 24 × 6,20 €','+24 рул.']]},
+   {id:'S-021',t:'Жидкость для хейзера MDG',cat:'Спецэффекты',mode:'жидкость',a:'2 кан. · 14,5 л',b:'1 кан. · 5 л',mm:'10 л / 40 л',st:['в норме','p-ok'],tab:['stock','moves','cfg'],tanks:[['Канистра 1',90,'4,5 л'],['Канистра 2',100,'5 л'],['Канистра 3',73,'3,65 л'],['Канистра 4',27,'1,35 л']],kv:[['Тип учёта','жидкость, литры; канистры по 5 л'],['Диапазон','мин 10 л · макс 40 л'],['Как считаем','визуальная оценка уровня канистры в %, пересчёт в литры']],buys:[['28 май · «Tehno Market»','4 кан. × 5 л · 1,96 €/л','39,20 €']],moves:[['Корректировка · визуальная оценка 73%','9 июн 18:20 · Ольга Ким','+1,1 л'],['Расход · Белые ночи','8 июн · сборка СК-1190','−2 л'],['Закупка','28 май · 4 кан. · 9 200 RSD','+20 л']]},
+   {id:'S-033',gz:[48,12,80,200,'шт'],t:'Батарейки AA Duracell Pro',cat:'Питание',mode:'количество',a:'48 шт',b:'12 шт',mm:'80 / 200',st:['к закупке','p-risk'],need:'140 шт',tab:['stock','buy','moves','cfg'],kv:[['Тип учёта','количество, шт'],['Расход за месяц','~120 шт (радиомикрофоны)']],moves:[['Расход · Белые ночи','сборка СК-1190','−24 шт']]},
+   {id:'S-040',gz:[1200,400,500,3000,'шт'],t:'Кабельные стяжки 300 мм',cat:'Монтаж',mode:'количество',a:'1 200 шт',b:'400 шт',mm:'500 / 3 000',st:['в норме','p-ok'],tab:['stock','cfg'],kv:[['Тип учёта','количество, упаковка 100 шт']],moves:[]},
+   {id:'S-052',gz:[184,0,100,500,'м'],t:'Кабель акустический 2×2,5',cat:'Кабель',mode:'длина',a:'184 м',b:'0 м',mm:'100 м / 500 м',st:['в норме','p-ok'],tab:['stock','moves','cfg'],kv:[['Тип учёта','длина, метры; катушки по 100 м'],['Списание','обрезки < 2 м списываются автоматически']],moves:[['Расход · монтаж клуба','4 июн','−36 м']]}]},
+ venues:{hideOnCard:[3],tabs:[['list','Места'],['fleet','Автопарк'],['arch','Архив']],ph:'Название, адрес, контакт',acts:[['+ Место','btn btn-p btn-s']],
+  cols:[['Название','left','minmax(200px,1fr)'],['Адрес','left','minmax(200px,1fr)'],['Тип','left','150px'],['Сцена','left','110px'],['Проектов','right','90px']],
+  rows:[
+   {t:'Belexpocentar',addr:'бул. војводе Мишића 14',type:'площадка',stage:'14 × 8 м',n:'6',tab:['list'],kv:[['Контакт','Ирина Јовић · +381 63 123 4567'],['Часы работы','07:00–23:00, разгрузка через въезд №3'],['Координаты','44.7866° N, 20.4489° E · проверено Google'],['Заметка','Грузовой лифт до 3 т, ширина двери 2,4 м']],list:[['Форум «Север-Энерго»','11–13 июн','в работе'],['Презентация «Арт-Квартал»','14 июн','предв.']]},
+   {t:'Летняя сцена «Ада»',addr:'Ада Циганлија, Београд',type:'площадка',stage:'16 × 10 м',n:'3',tab:['list'],kv:[['Контакт','Небојша · +381 64 555 0101'],['Часы','09:00–01:00'],['Заметка','Питание 3 × 63 А, генератор не нужен']],list:[['Концерт «Белые ночи»','13–15 июн','подготовка']]},
+   {t:'Сава Центар',addr:'Милентија Поповића 9',type:'площадка',stage:'22 × 12 м',n:'4',tab:['list'],kv:[['Контакт','Офис технической службы'],['Координаты','проверено']],list:[['Выпускной университета','19–20 июн','план'],['Выставка «Медтех»','5–9 июн','возврат']]},
+   {t:'вилла «Авала»',addr:'Авала, адрес уточняется',type:'площадка',stage:'—',n:'1',tab:['list'],kv:[['Координаты','нет — маршрут нельзя посчитать'],['Контакт','не указан']],list:[['Корпоратив «Т-Логистик»','14–15 июн','нет данных']]},
+   {t:'Склад SEVER · Земун',addr:'Угриновачки пут 12',type:'склад',stage:'—',n:'—',tab:['list'],kv:[['Признаки','склад ✓ · площадка —'],['Хранение','4 помещения, 38 стеллажей, ячейки']],list:[]},
+   {t:'Клуб «Дом омладине»',addr:'Македонска 22',type:'площадка + инсталляция',stage:'8 × 5 м',n:'2',tab:['list'],kv:[['Инсталляция','2 × Robe Pointe с 1 мая']],list:[]},
+   {t:'Mercedes Sprinter · BG 1234-AB',addr:'дизель · 10,5 л/100 км',type:'категория B',stage:'0,12 €/км',n:'—',tab:['fleet'],kv:[['Амортизация','0,12 €/км'],['Расход','10,5 л / 100 км · дизель'],['Права','B'],['Статус','активна']],list:[['Расчёт доставки','Земун → Belexpocentar, 18 км × 2','14,60 €']]},
+   {t:'Iveco Daily 5 т · BG 5678-CD',addr:'дизель · 14 л/100 км',type:'категория C',stage:'0,19 €/км',n:'—',tab:['fleet'],kv:[['Амортизация','0,19 €/км'],['Цена топлива','официальная цена Сербии · 1,63 €/л · обновлено 9 июн']],list:[]}]},
+ contractors:{hideOnCard:[2],tabs:[['list','Подрядчики'],['arch','Архив']],ph:'Название, контакт, позиция каталога',acts:[['+ Подрядчик','btn btn-p btn-s']],
+  cols:[['Подрядчик','left','minmax(200px,1fr)'],['Профиль','left','minmax(160px,1fr)'],['Каталог','right','90px'],['Открытые возвраты','right','170px'],['Долг','right','100px']],
+  rows:[
+   {t:'«Синхрон-Сервис»',prof:'синхронный перевод, ИК-системы',cat:'14',ret:'1 заказ',debt:'128 €',tab:['list'],kv:[['Контакт','Јелена Марковић · +381 11 333 2211'],['Склад','Вождовац · комментарий: въезд со двора'],['Секретный комментарий','скрыт — нет права contractors.secret.view']],list:[['Кабина синхронного перевода','макс. 3 · сухая 140 € · с доставкой 160 €','—'],['ИК-приёмники Bosch','макс. 300 · 1,2 € / шт','—'],['ПЗ-0044 · Форум','11–13 июн · не возвращено','128 €']]},
+   {t:'«Кадр Про»',prof:'видеопродакшн, трансляции',cat:'9',ret:'—',debt:'1 050 €',tab:['list'],kv:[['Люди','режиссёр трансляции, 2 оператора'],['Машины','Ford Transit · BG 2211-XY']],list:[['Трансляция: видеосервер и режиссёр','смена · 350 €','—']]},
+   {t:'«ЛайтФикс»',prof:'ремонт света',cat:'—',ret:'2 единицы в ремонте',debt:'215 €',tab:['list'],kv:[['Ремонты','РМ-031, РМ-032 · срок 20 июн']],list:[]},
+   {t:'«Stage Rent Novi Sad»',prof:'сцена, фермы, подвес',cat:'22',ret:'—',debt:'0 €',tab:['list'],kv:[['Склад','Нови Сад, Темерински пут 50']],list:[['Ферма F34 2 м','макс. 40 · 9 € / день','—']]}]},
+ crew:{hideOnCard:[2],tabs:[['list','Люди'],['apps','Анкеты'],['del','Удалённые']],ph:'Имя, роль, Telegram',acts:[['+ Сотрудник','btn btn-p btn-s']],
+  cols:[['Имя','left','minmax(200px,1fr)'],['Роль','left','170px'],['Ставка','right','110px'],['Telegram','left','120px'],['Ближайшее','left','minmax(160px,1fr)']],
+  rows:[
+   {t:'Анна Ремизова',role:'продюсер',rate:'по проекту',tg:'привязан',next:'Форум · 11 июн 07:00',tab:['list'],kv:[['Языки','RU, EN, SR'],['Контакты','скрыты — нужно право people.personal.view']],list:[['Форум «Север-Энерго»','продюсер · 11–13 июн','—'],['Выпускной университета','продюсер · 19 июн','—']]},
+   {t:'Сергей Лукин',role:'техник',rate:'90 € / смена',tg:'привязан',next:'Форум · 11 июн 06:30',tab:['list'],kv:[['Языки','RU, EN'],['Документ','паспорт · загружен'],['Источник','рекомендация']],list:[['Форум «Север-Энерго»','техник переговорных · принял приглашение','—'],['Оборудование на руках','рация Motorola #4','—']]},
+   {t:'Марко Јовановић',role:'техник света',rate:'85 € / смена',tg:'привязан',next:'Белые ночи · 13 июн',tab:['list'],kv:[['Языки','SR, EN']],list:[]},
+   {t:'Ольга Ким',role:'координатор склада',rate:'оклад',tg:'привязан',next:'Выдача · 11 июн 06:30',tab:['list'],kv:[],list:[]},
+   {t:'Илья Гордеев',role:'технический директор',rate:'оклад',tg:'не привязан',next:'Форум · проверка 16:00',tab:['list'],kv:[['Telegram','не привязан — пинги не дойдут']],list:[]},
+   {t:'Ненад Илић',role:'заявка: монтажник',rate:'—',tg:'анкета SR',next:'подана 9 июн',tab:['apps'],kv:[['Анкета','SR · опыт 3 года · фото есть'],['Источник','Telegram-бот']],list:[]},
+   {t:'Дарья Соколова',role:'заявка: звукорежиссёр',rate:'—',tg:'анкета RU',next:'подана 8 июн',tab:['apps'],kv:[['Анкета','RU, EN · опыт 6 лет']],list:[]},
+   {t:'Илья Петров',role:'монтажник',rate:'—',tg:'удалён',next:'удалён 2 июн',tab:['del'],kv:[['Почта','ilya.p@mail.rs'],['Telegram','ещё привязан — бот продолжит узнавать аккаунт'],['История','смены и выплаты сохранены']],list:[]}]}
+};
+const SETS=[['Личное',null],['Тема, язык, формат','me'],['Уведомления','notif'],['Календарь','cal'],['Компания',null],['Смета и КП','est'],['Реквизиты и счета','req'],['Курсы валют','fx'],['Категории транзакций','cats'],['Автопарк','fleet'],['Кабели и разъёмы','cab'],['Проекты',null],['Шаблоны и дресс-код','proj'],['Сводки в Telegram','digest'],['Инвентаризация','inv'],['Доступ',null],['Роли и права','roles'],['Telegram','tg'],['Данные',null],['Экспорт','exp'],['Резервные копии','data'],['Журнал действий','audit']];
+class Component extends DCLogic {
+ state={tab:null,q:'',sel:null,set:'me',tog:{dark:true,ping:true,prob:true,digest:false,hideExp:true,invPartial:false,pdfTg:true},perm:{},toast:null};
+ toast(t,s){clearTimeout(this._t);this.setState({toast:{t,s}});this._t=setTimeout(()=>this.setState({toast:null}),5000);}
+ renderVals(){
+  const st=this.state;const set=o=>this.setState(o);const R={};
+  {const pt=this.props.subTab||'';if(pt&&pt!==st.ptA&&pt!==this._pt){this._pt=pt;const k=pt.split(':')[0];setTimeout(()=>this.setState({tab:k,sel:null,ptA:pt}),6);}}
+  const sec=this.props.section||'supplies';
+  if(this._sec!==sec){this._sec=sec;this._rt=null;if(st.sel||st.tab){setTimeout(()=>this.setState({sel:null,tab:null,q:''}),0);}}
+  R.hasToast=!!st.toast;R.toastT=st.toast?st.toast.t:'';R.toastS=st.toast?st.toast.s:'';
+  R.isSettings=sec==='settings';R.isList=!R.isSettings;
+  if(R.isSettings){
+   R.tabs=[{label:'Настройки',cls:'tab on',go:()=>{},hasN:false,n:''}];R.topActs=[];
+   R.sets=SETS.map(s=>({isItem:!!s[1],hasHead:!s[1],head:s[1]?'':s[0],l:s[1]?s[0]:'',cls:s[1]?'nb'+(st.set===s[1]?' on':''):'',go:()=>{if(s[1])set({set:s[1]});}})).map(s=>Object.assign(s,{cls:s.l?s.cls:'nb',}));
+   R.sets=R.sets.filter(s=>true);
+   const O=(o)=>Object.assign({isToggle:false,isVal:false,isBtn:false,isInp:false,hasChips:false,chips:[],on:false,bg:'',x:0,toggle:()=>{},v:'',bl:'',bcls:'',go:()=>{},iv:'',ib:'',igo:()=>{}},o);
+   const T=(k,t,d)=>O({t,d,isToggle:true,on:!!st.tog[k],bg:st.tog[k]?'#6B5BE0':'#2A2F3A',x:st.tog[k]?21:3,toggle:()=>set({tog:Object.assign({},st.tog,{[k]:!st.tog[k]})})});
+   const V=(t,d,v)=>O({t,d,v,isVal:true});
+   const B=(t,d,bl,msg,danger)=>O({t,d,isBtn:true,bl,bcls:danger?'btn btn-s btn-danger':'btn btn-s',go:()=>this.toast(bl,msg)});
+   const I=(t,d,iv,ib,msg)=>O({t,d,isInp:true,iv,ib,igo:()=>this.toast(ib+' · '+t,msg)});
+   const C=(t,d,chips,add,msg)=>O({t,d,hasChips:true,chips:chips.map(c=>({l:c})),isInp:!!add,iv:'',ib:add||'',igo:()=>this.toast(add+' · '+t,msg||'Изменение сохранено')});
+   const P={me:['Тема, язык, формат','Личные настройки, видны только вам',[T('dark','Тёмная тема','Светлая доступна для печати и дневного света'),V('Язык интерфейса','RU, EN или SR','Русский'),V('Формат даты','для всех экранов','ДД.ММ.ГГГГ — 31.01.2026'),V('Формат времени','','24 часа — 16:30')]],
+    notif:['Уведомления','Что приходит в колокольчик и в Telegram',[T('ping','Пинги по событиям проекта','напоминания участникам тайминга'),T('prob','Новые проблемы проектов','конфликты броней, просрочки, поломки'),T('digest','Ежедневная сводка в 08:00','решения, выдачи и возвраты на день')]],
+    cal:['Календарь','Подписка в Google Calendar или любом другом по ссылке',[B('Личный календарь (ICS)','мои смены и события','Скопировать ссылку','Ссылка скопирована — в ней токен доступа, не пересылайте'),B('Все проекты и тайминги','технический календарь со всеми событиями; аренда — отдельной категорией','Скопировать ссылку','Ссылка скопирована')]],
+    est:['Смета и КП','Подставляется в смету, коммерческое предложение и PDF',[I('Исполнитель','название в шапке документа','SEVER','Сохранить','Сохранено'),I('Телефон','','+381 62 8508 797','Сохранить','Сохранено'),I('Email','','office@sever.rs','Сохранить','Сохранено'),I('Telegram','','@sever_contact','Сохранить','Сохранено'),I('Сайт','','https://sever.rs','Сохранить','Сохранено'),B('Логотип для КП','PNG или JPEG, квадрат 1200 × 1200, до 2 МБ; в A4 — область 101 × 101','Выбрать файл','Логотип загружен · старый можно вернуть')]],
+    req:['Реквизиты и счета','Подставляются в клиентский счёт',[V('Компания','SEVER Production d.o.o.','ПИБ 112233445'),V('Банк','Raiffeisen banka a.d.','RS35 2650 …')]],
+    fx:['Курсы валют','Курс к EUR. Фиксируется в каждой операции в момент записи',[V('EUR','базовая','1'),I('RSD','1 EUR = 117,2 RSD','0,008532','OK','Курс обновлён'),I('USD','1 EUR = 1,08 USD','0,9259','OK','Курс обновлён'),I('Новая валюта','RUB, GBP…','','+ Курс','Валюта добавлена')]],
+    cats:['Категории транзакций','Архивные категории остаются в истории и недоступны для новых операций',[C('Списание','расходы','Закупка,Зарплата,Субаренда,Топливо,Ремонт,Прочий расход'.split(','),'+ Категория','Категория добавлена'),C('Начисление','поступления','Выручка с проекта,Предоплата,Погашение долга,Прочее поступление'.split(','),'+ Категория','Категория добавлена'),V('В архиве','','Аренда склада 2025')]],
+    fleet:['Автопарк','Машины для расчёта доставки',[I('Mercedes Sprinter · BG 1234-AB','права B · дизель · 10,5 л/100 км · амортизация, €/км','0,12','Сохранить','Амортизация сохранена'),I('Iveco Daily 5 т · BG 5678-CD','права C · дизель · 14 л/100 км · амортизация, €/км','0,19','Сохранить','Амортизация сохранена'),B('Цена топлива','официальная цена Сербии','Обновить','Цена получена: дизель 1,63 €/л'),B('Новая машина','номер, модель, права, топливо, расход','+ Автомобиль','Откроется форма')]],
+    cab:['Кабели и разъёмы','Каталог разъёмов и как формируется имя кабеля',[C('Разъёмы','используются при создании кабеля','XLR 3 pin male,XLR 3 pin female,XLR 5 pin male,Jack 6.3 TRS,Jack 6.3 TS,Jack 3.5 TRS,RCA,powerCON,Schuko,CEE 16A,CEE 32A,HDMI'.split(','),'+ Разъём','Разъём добавлен в каталог'),I('Формат имени кабеля','переменные: [sideA] [arrow] [sideB] [length] [type] [name]','[sideA] [arrow] [sideB] [length]','Сохранить','Пример: XLR 3 pin male → XLR 3 pin female 10m'),I('Формат имени удлинителя','переменные: [length] [outlets] [type] [name]','E-[length]m[outlets]s','Сохранить','Пример: E-10m4s')]],
+    proj:['Шаблоны и дресс-код','Как называются новые проекты и что выбирают в ролях',[I('Название проекта','переменные: [name] [dates] [start.date] [start.time] [end.date] [location] [client] · пример: Конференция • 03.10.2026','[name] • [start.date]','Сохранить','Шаблон сохранён'),C('Дресс-код','варианты для ролей команды','total black,опрятно,нет дресс-кода'.split(','),'Добавить','Вариант добавлен')]],
+    digest:['Сводки в Telegram','Получатели — люди с отдельным правом',[C('Проблемы проектов','за сколько до начала проекта прислать сводку','7 дн.,3 дн.,1 дн.,12 ч'.split(','),'Добавить','Интервал добавлен'),C('Черновики — связаться с клиентом','максимальный срок черновика задаёт и окно неподтверждённых','30 дн.,7 дн.,3 дн.'.split(','),'Добавить','Интервал добавлен'),C('Подтверждённые — связаться с клиентом','напоминание перед началом','1 дн.'.split(','),'Добавить','Интервал добавлен')]],
+    inv:['Инвентаризация','Правила проведения',[T('invPartial','Разрешить завершать с незакрытыми зонами','документ отметится как частичный, дополнить можно позже'),T('hideExp','Скрывать ожидаемое количество от исполнителя','считают то, что видят')]],
+    roles:['Роли и права','Кто что видит и может делать',[I('Новая роль','Логист, Бухгалтер…','','+ Роль','Роль создана без прав — отметьте их в матрице')]],
+    tg:['Telegram','Бот, Inbox и доставка документов',[V('Бот','@sever_ops_bot','подключён'),I('Inbox оператора','команды в боте: /inbox и /exit','@sever_contact','OK','Inbox привязан'),T('pdfTg','Отправлять PDF счетов в личный чат','после формирования')]],
+    exp:['Экспорт','CSV для Excel и Google Sheets',[B('Полный экспорт проектов','оборудование, роли, подрядчики, ручные строки сметы и все операции, включая аннулированные','Скачать CSV','Файл готов'),B('Полный экспорт в Telegram','','Отправить','Файл отправлен в личный чат'),B('Выписка по транзакциям · 1–10 июн','только движения денег: поступление, расход, баланс, счёт, проект, автор','Скачать выписку','Выписка готова'),B('Выписка в Telegram','','Отправить','Выписка отправлена')]],
+    data:['Резервные копии','Полная копия базы: модули, настройки, история, пользователи, документы',[B('Резервная копия базы','последняя 10 июн 03:00','Скачать','Копия сформирована · 84 МБ'),B('Отправить копию в Telegram','','Отправить','Файл отправлен в личный чат'),I('Восстановление из архива','текущая база заменится; перед заменой сервер сделает страховую копию. Введите ВОССТАНОВИТЬ','','Восстановить','Выключено на production — включите ALLOW_DATA_RESTORE только на время операции')]],
+    audit:['Журнал действий','Неизменяемый журнал действий',[V('10 июн 10:41','Максим Белов · Склад','Статус B72-0417'),V('10 июн 09:15','Ольга Ким · Склад','Провела сборку СК-1184'),V('9 июн 18:02','Анна Ремизова · Проект','Изменила тайминг Форума')]]}[st.set];
+   R.setTitle=P[0];R.setSub=P[1];R.setRows=P[2];R.isRoles=st.set==='roles';
+   R.roleCols=['Владелец','Продюсер','Менеджер','Склад','Техник'];
+   const PERM=[['Проекты: просмотр',[1,1,1,1,1]],['Проекты: смета и себестоимость',[1,1,1,0,0]],['Заметка проекта',[1,1,0,0,0]],['Склад: выдача и возврат',[1,0,0,1,0]],['Финансы: операции',[1,0,0,0,0]],['Финансы: корректировка счёта',[1,0,0,0,0]],['Подрядчики: секретные комментарии',[1,1,0,0,0]],['Люди: персональные данные',[1,1,0,0,0]],['Telegram Inbox',[1,0,1,0,0]],['Резервные копии',[1,0,0,0,0]]];
+   R.perms=PERM.map((p,i)=>({t:p[0],v:p[1].map((v0,j)=>{const key=i+':'+j;const on=st.perm[key]!==undefined?st.perm[key]:!!v0;const lock=j===0;return {mark:on?'✓':'',bg:on?(lock?'#5A6380':'#9D8CFF'):'transparent',bd:on?'transparent':'#2A2F3A',cur:lock?'not-allowed':'pointer',aria:p[0]+' — '+R.roleCols[j],toggle:()=>{if(lock){this.toast('Роль владельца защищена','Её права нельзя снять');return;}set({perm:Object.assign({},st.perm,{[key]:!on})});}};})}));
+   R.q='';R.onQ=()=>{};R.ph='';R.countText='';R.grid='1fr';R.cols=[];R.rows=[];R.empty=false;R.hasCard=false;R.card={hasGrid:false,gz:{cells:[],cols:10,note:'',minNote:'',lowC:'',ca:'',cb:''},hasTanks:false,tanks:[],kind:'',title:'',sub:'',hasPill:false,pill:'',pc:'',kv:[],lists:[],acts:[]};R.closeCard=()=>{};
+   return R;}
+  const d=D[sec];const tab=st.tab||d.tabs[0][0];
+  if(this.props.onTab&&tab!==this._rt){this._rt=tab;const f=this.props.onTab,v=tab;setTimeout(()=>f(v),0);}
+
+  R.tabs=d.tabs.map(t=>({label:t[1],cls:'tab'+(tab===t[0]?' on':''),go:()=>set({tab:t[0],sel:null}),hasN:true,n:d.rows.filter(r=>r.tab.includes(t[0])).length}));
+  R.topActs=d.acts.map(a=>({l:a[0],cls:a[1],go:()=>this.toast(a[0],'Откроется форма в правой панели')}));
+  R.q=st.q;R.onQ=e=>set({q:e.target.value});R.ph=d.ph;
+  const q=st.q.toLowerCase();
+  const rows=d.rows.filter(r=>r.tab.includes(tab)).filter(r=>!q||JSON.stringify(r).toLowerCase().includes(q));
+  const nw=n=>n%10===1&&n%100!==11?'запись':[2,3,4].includes(n%10)&&![12,13,14].includes(n%100)?'записи':'записей';R.countText=rows.length+' '+nw(rows.length)+(sec==='contractors'?' · к оплате 1 393 € · к возврату 1 заказ':'');R.empty=!rows.length;
+  const HIDE=(st.sel&&d.hideOnCard)||[];const vis=d.cols.map((c,i)=>i).filter(i=>!HIDE.includes(i));R.grid=vis.map(i=>d.cols[i][2]).join(' ');R.cols=vis.map(i=>({l:d.cols[i][0],al:d.cols[i][1]}));
+  const cellsOf={supplies:r=>[[r.id,'mono'],[r.t,'',TX,600],[r.cat],[r.mode],[r.a,'num'],[r.b,'num'],[r.mm,'num'],[r.st[0],'pill '+r.st[1]]],
+   venues:r=>[[r.t,'',TX,600],[r.addr],[r.type],[r.stage,'num'],[r.n,'num']],
+   contractors:r=>[[r.t,'',TX,600],[r.prof],[r.cat,'num'],[r.ret,'',r.ret==='—'?MU:RK],[r.debt,'num',r.debt==='0 €'?MU:RK,600]],
+   crew:r=>[[r.t,'',TX,600],[r.role],[r.rate,'num'],[r.tg,'',r.tg==='привязан'?OK:r.tg.indexOf('анкета')===0?IN:r.tg==='удалён'?MU:RK],[r.next,'',MU]]}[sec];
+  R.rows=rows.map(r=>{const cs=cellsOf(r);return {cls:'tbl row'+(st.sel===r.t?' on':''),pick:()=>set({sel:r.t}),cells:cs.map((c,i)=>({i,v:c[0],cls:c[1]||'',c:c[2]||(i===0?TX:'#C3C7D0'),fw:c[3]||400,al:d.cols[i][1]})).filter(c=>vis.includes(c.i))};});
+  const cr=d.rows.find(r=>r.t===st.sel);R.hasCard=!!cr;R.closeCard=()=>set({sel:null});
+  const KIND={supplies:'Расходник',venues:tab==='fleet'?'Машина':'Место',contractors:'Подрядчик',crew:tab==='apps'?'Заявка экипажа':'Человек'};
+  if(cr){const lists=[];
+   if(sec==='supplies'&&cr.buys)lists.push({title:'Закупки · фактические цены',items:cr.buys.map(m=>({t:m[0],d:m[1],v:m[2],c:'#ECEDF1'}))});
+   if(sec==='supplies')lists.push({title:'Движения',items:cr.moves.length?cr.moves.map(m=>({t:m[0],d:m[1],v:m[2],c:m[2][0]==='−'?RK:OK})):[{t:'Движений пока нет',d:'',v:'',c:MU}]});
+   if(sec==='venues'&&cr.list.length)lists.push({title:tab==='fleet'?'Расчёты':'Проекты на площадке',items:cr.list.map(m=>({t:m[0],d:m[1],v:m[2],c:MU}))});
+   if(sec==='contractors')lists.push({title:'Каталог и заказы',items:cr.list.map(m=>({t:m[0],d:m[1],v:m[2],c:m[2]==='—'?MU:RK}))});
+   if(sec==='crew'&&cr.list.length)lists.push({title:'Проекты и оборудование',items:cr.list.map(m=>({t:m[0],d:m[1],v:m[2],c:MU}))});
+   const acts={supplies:tab==='cfg'?[['Сохранить пороги','btn btn-p btn-s']]:[['Принять закупку','btn btn-p btn-s'],['Расход / корректировка','btn btn-s']],venues:tab==='fleet'?[['Изменить','btn btn-s'],['Деактивировать','btn btn-g btn-s']]:[['Изменить','btn btn-s'],['Проверить адрес','btn btn-s'],['В архив','btn btn-g btn-s']],contractors:[['Новый заказ','btn btn-p btn-s'],['Каталог','btn btn-s'],['В архив','btn btn-g btn-s']],crew:tab==='apps'?[['Принять','btn btn-p btn-s'],['Отклонить','btn btn-s']]:tab==='del'?[['Восстановить','btn btn-p btn-s'],['Отвязать Telegram','btn btn-s'],['Удалить навсегда','btn btn-g btn-s']]:[['Изменить','btn btn-s'],['Сбросить пароль','btn btn-s'],['Отвязать Telegram','btn btn-g btn-s']]}[sec];
+   const TK=(cr.tanks||[]).map(t=>({l:t[0],p:t[1],v:t[2],h:Math.round(t[1]*0.7),c:t[1]<30?'#F08A4B':'#7B6BEF'}));
+   let GZ=null;if(cr.gz){const [ga,gb,gmin,gmax,gu]=cr.gz;const steps=[1,2,5,10,20,25,50,100,200,250,500,1000];const step=steps.find(x=>gmax/x<=60)||1000;const n=Math.ceil(gmax/step);const fa=Math.round(ga/step),fb=Math.round(gb/step),fm=Math.ceil(gmin/step);const low=ga+gb<gmin;const cs=n<=20?16:n<=40?13:10;
+    GZ={cells:Array.from({length:n},(_,i)=>{const inA=i<fa,inB=!inA&&i<fa+fb;return {bg:inA?(low?'#F08A4B':'#8E7EF8'):inB?(low?'#FFB37E':'#C9C0FF'):'transparent',bd:inA||inB?'transparent':(i<fm?'#C2703A':'#2A2F3A'),sz:cs};}),cols:10,
+     note:'1 клетка = '+step+' '+gu+' · есть '+(ga+gb).toLocaleString('ru-RU')+' из макс. '+gmax.toLocaleString('ru-RU'),minNote:'рамка до минимума: '+gmin.toLocaleString('ru-RU')+' '+gu,lowC:low?'#FFB37E':'#8C92A0',ca:low?'#F08A4B':'#8E7EF8',cb:low?'#FFB37E':'#C9C0FF'};}
+   R.card={hasGrid:!!GZ,gz:GZ||{cells:[],cols:10,note:'',minNote:'',lowC:'',ca:'',cb:''},hasTanks:TK.length>0,tanks:TK,kind:KIND[sec],title:cr.t,sub:[cr.cat,cr.addr,cr.prof,cr.role].filter(Boolean).join(' · '),hasPill:sec==='supplies',pill:cr.st?cr.st[0]:'',pc:cr.st?'pill '+cr.st[1]:'',kv:cr.kv.map(k=>({k:k[0],v:k[1],c:/скрыт|нет —|не привязан|нет права/.test(k[1])?RK:'#ECEDF1'})),lists,
+    acts:acts.map(a=>({l:a[0],cls:a[1],go:()=>this.toast(a[0]+' · '+cr.t,'Действие выполнится с проверкой прав и попадёт в журнал')}))};}
+  else R.card={hasGrid:false,gz:{cells:[],cols:10,note:'',minNote:'',lowC:'',ca:'',cb:''},hasTanks:false,tanks:[],kind:'',title:'',sub:'',hasPill:false,pill:'',pc:'',kv:[],lists:[],acts:[]};
+  R.sets=[];R.setTitle='';R.setSub='';R.setRows=[];R.isRoles=false;R.roleCols=[];R.perms=[];
+  return R;
+ }
+}
+
+</script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+@font-face {
+  font-family: 'Inter v2';
+  src: url('/fonts/Inter-Variable.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Unbounded v2';
+  src: url('/fonts/Unbounded-Variable.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 200 900;
+  font-display: swap;
+}

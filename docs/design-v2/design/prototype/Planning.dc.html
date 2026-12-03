@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>SEVER — Проекты</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Unbounded:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#ECEDF1;background:#07080B;-webkit-font-smoothing:antialiased;font-size:13px;line-height:1.4;color-scheme:dark}
+a{color:#B4A6FF}a:hover{color:#D8D0FF}
+*{box-sizing:border-box;scrollbar-color:#2A2F3A transparent;scrollbar-width:thin}
+.sv-root{container-type:inline-size;container-name:sv;background:radial-gradient(1200px 600px at 70% -10%,rgba(123,107,239,.10),transparent 60%),#07080B !important}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+button{font:inherit;color:inherit}
+.btn{font-size:13px;height:32px;padding:0 12px;border-radius:7px;border:1px solid #2A2F3A;background:#12151C;color:#ECEDF1;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;transition:border-color .18s,background .18s,box-shadow .18s}
+.btn:hover{background:#181B24;border-color:#3A3F4E}
+.btn-p{background:linear-gradient(180deg,#8E7EF8,#6B5BE0);border-color:#9D8CFF;color:#fff;box-shadow:0 0 0 1px rgba(157,140,255,.25),0 6px 18px -6px rgba(139,124,246,.7)}
+.btn-p:hover{background:linear-gradient(180deg,#9D8EFF,#7565EA);box-shadow:0 0 0 1px rgba(157,140,255,.4),0 8px 24px -6px rgba(139,124,246,.85)}
+.btn-g{border-color:transparent;background:transparent}.btn-g:hover{background:#151821}
+.btn-s{height:26px;font-size:12px;padding:0 8px}
+button:focus-visible,input:focus-visible,select:focus-visible,.fx:focus-visible,a:focus-visible{outline:2px solid #B4A6FF;outline-offset:2px;box-shadow:0 0 0 4px rgba(157,140,255,.2)}
+.seg{display:inline-flex;border:1px solid #2A2F3A;border-radius:7px;overflow:hidden;background:#0E1016;flex:none}
+.seg button{font-size:12.5px;height:30px;padding:0 10px;border:0;border-right:1px solid #1E222B;background:transparent;cursor:pointer;color:#A3A8B4;white-space:nowrap;transition:background .18s,color .18s}
+.seg button:last-child{border-right:0}
+.seg button:hover{background:#151821;color:#ECEDF1}
+.seg button.on{background:linear-gradient(180deg,#2A2350,#1F1A3D);color:#EDE9FF;box-shadow:inset 0 0 0 1px #5B4BD6}
+.nb{display:flex;align-items:center;gap:12px;height:34px;padding:0 12px;border:0;border-radius:9px;background:transparent;color:#A3A8B4;cursor:pointer;text-align:left;width:100%;transition:background .2s,color .2s}
+.nb:hover{background:#13151C;color:#fff}
+.nb.on{background:linear-gradient(90deg,rgba(157,140,255,.20),rgba(157,140,255,.04));color:#fff;box-shadow:inset 0 0 0 1px rgba(157,140,255,.22)}
+.nb.on svg{filter:drop-shadow(0 0 6px rgba(157,140,255,.8))}
+.inp{min-width:0;max-width:100%;box-sizing:border-box;font:inherit;font-size:13px;height:32px;border:1px solid #2A2F3A;border-radius:7px;padding:0 10px;background:#0B0D12;color:#ECEDF1}
+.lbl{font-size:11px;color:#8C92A0;text-transform:uppercase;letter-spacing:.08em;font-weight:600}
+.firm{background:linear-gradient(180deg,#3D4563,#2F3651);border:1px solid #515C82;color:#EEF0FF}
+.tent{background:repeating-linear-gradient(135deg,rgba(157,140,255,.26) 0 4px,rgba(157,140,255,.05) 4px 8px);border:1px dashed #9D8CFF;color:#E4DEFF}
+.newh{background:repeating-linear-gradient(135deg,rgba(157,140,255,.55) 0 4px,rgba(157,140,255,.12) 4px 8px);border:1.5px dashed #D8D0FF;color:#fff;box-shadow:0 0 12px rgba(157,140,255,.55);animation:glowp 2.4s ease-in-out infinite}
+.rep{background:repeating-linear-gradient(45deg,#262A34 0 2px,#15181F 2px 6px);border:1px solid #2F3441;color:#A3A8B4}
+.ovd{background:repeating-linear-gradient(45deg,rgba(240,138,75,.28) 0 3px,rgba(240,138,75,.06) 3px 7px);border:1px solid #F08A4B;color:#FFC9A3}
+.free{background:#0B0D12;border:1.5px solid #3FBF9B;color:#7FE0C2}
+.bk{position:absolute;height:24px;border-radius:5px;font-size:11.5px;padding:0 8px;display:flex;align-items:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;text-align:left;transition:filter .15s,box-shadow .15s}
+.bk:hover{filter:brightness(1.18);box-shadow:0 0 0 1px rgba(157,140,255,.5)}
+.bk.sel{outline:2px solid #B4A6FF;outline-offset:1px;box-shadow:0 0 14px rgba(157,140,255,.6)}
+.sg{position:absolute;top:0;height:22px;display:flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:600;color:#8C92A0;background:#14171F;border-right:1px solid #07080B}
+.sgp{background:#1F1A3D;color:#DCD4FF}
+.sg0{background:#2A1A10;color:#FFB37E}
+.sgl{box-shadow:inset 0 0 0 1.5px #F08A4B,0 0 12px rgba(240,138,75,.45);background:#2A1A10;color:#FFC9A3;z-index:1}
+.mrow{display:flex;border-bottom:1px solid #1A1E27;background:transparent;transition:background .2s}
+.mrow:hover{background:rgba(255,255,255,.015)}
+.mrow.on{background:linear-gradient(90deg,rgba(157,140,255,.08),transparent 40%);box-shadow:inset 2px 0 0 #9D8CFF}
+.mhead{width:250px;flex:none;border:0;border-right:1px solid #1A1E27;background:transparent;text-align:left;padding:10px 12px;cursor:pointer;display:flex;flex-direction:column;gap:2px;color:#ECEDF1}
+.mhead:hover{background:rgba(157,140,255,.05)}
+.erow{display:grid;grid-template-columns:44px minmax(220px,1fr) 88px 124px 50px 52px 78px 64px 56px 86px 100px 92px 58px;align-items:stretch;border-bottom:1px solid #191C24;min-height:30px;background:#0D0F15;transition:background .15s}
+.erow:hover{background:#11131A}
+.erow>div{padding:0 8px;display:flex;align-items:center;font-size:12.5px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border-right:1px solid #161920}
+.erow.hd{background:#12151C;position:sticky;top:0;z-index:2;min-height:30px}
+.erow.hd>div{font-size:11px;color:#8C92A0;font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+.erow.grp{background:linear-gradient(90deg,#16152A,#11131A);min-height:32px}
+.erow.rsel{background:#1B1733}
+.erow.rdirty>div:first-child{box-shadow:inset 3px 0 0 #E2B341}
+.erow.rerr>div:first-child{box-shadow:inset 3px 0 0 #F08A4B}
+.erow.rv4{background:#0F1A14}
+.r{justify-content:flex-end;text-align:right}
+.ce{cursor:cell}
+.ce.csel{outline:2px solid #9D8CFF;outline-offset:-2px;background:#1E1A3A;box-shadow:0 0 12px rgba(157,140,255,.35)}
+.ce.cerr{outline:2px solid #F08A4B;outline-offset:-2px;background:#2A1A10;color:#FFB37E}
+.ce.cdirty{background:#2A2311}
+.cin{width:100%;height:26px;border:0;outline:2px solid #B4A6FF;border-radius:3px;font:inherit;font-size:12.5px;text-align:right;padding:0 4px;background:#0B0D12;color:#fff;font-variant-numeric:tabular-nums}
+.cin.bad{outline-color:#F08A4B}
+.chip{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 6px;border-radius:4px;font-size:11px;font-weight:600;white-space:nowrap}
+.card{background:linear-gradient(180deg,rgba(255,255,255,.028),rgba(255,255,255,.008)),#0D0F15;border:1px solid #1E222B;border-radius:12px;transition:border-color .25s,box-shadow .25s}
+.card:hover{border-color:#2E2A4A;box-shadow:0 0 0 1px rgba(157,140,255,.06),0 12px 36px -18px rgba(157,140,255,.35)}
+.cal{border:0;background:#0D0F15;text-align:left;cursor:pointer;padding:6px 8px;display:flex;flex-direction:column;gap:3px;min-height:92px;border-radius:0;box-shadow:inset 0 0 0 1px #1A1E27;color:#ECEDF1;transition:background .15s}
+.cal:hover{background:#13151D}
+.cal.inp2{background:linear-gradient(180deg,#1E1940,#17142E);box-shadow:inset 0 0 0 1px #4A3FA0}
+.cal.dim{background:#090A0E;color:#4A4F5C}
+.mk{position:absolute;transform:translate(-50%,-50%);border:0;background:transparent;cursor:pointer;padding:0;display:flex;align-items:center;gap:4px;color:#ECEDF1}
+.mv{stroke:#5B6170;stroke-width:2;stroke-dasharray:5 5;fill:none;opacity:.35}
+.mv.on{stroke:#B4A6FF;opacity:1;stroke-width:2.5;animation:dashmove 1.2s linear infinite;filter:drop-shadow(0 0 4px rgba(157,140,255,.8))}
+.mv.ovd{stroke:#F08A4B;opacity:1;background:none;border:0;animation:dashmove 2s linear infinite}
+.plan{border:1px solid #1E222B;background:#0D0F15;border-radius:8px;padding:8px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:4px;min-height:96px;color:#ECEDF1;transition:border-color .2s,box-shadow .2s}
+.plan:hover{border-color:#4A3FA0}
+.plan.on{outline:1.5px solid #9D8CFF;outline-offset:-1px;background:#14112A;box-shadow:0 0 18px -4px rgba(157,140,255,.45)}
+.plan.closed{background:repeating-linear-gradient(135deg,#12141A 0 5px,#0B0D12 5px 10px);color:#6E7482;cursor:default}
+.plan.dimc{opacity:.35}
+.step{flex:1;min-width:0;border:1px solid #1E222B;border-radius:8px;background:#0D0F15;padding:8px 10px;text-align:left;cursor:pointer;color:#ECEDF1;position:relative;overflow:hidden}
+.step.on{outline:1.5px solid #9D8CFF;outline-offset:-1px;box-shadow:0 0 18px -4px rgba(157,140,255,.5)}
+.tr{display:grid;grid-template-columns:minmax(0,1fr) 70px 90px 100px;gap:8px;padding:4px 0;border-bottom:1px solid #EEEEEA;font-size:12.5px}
+.pr{display:grid;grid-template-columns:minmax(0,1fr) 34px 50px 64px;gap:6px;padding:2px 0;border-bottom:1px solid #EEE;font-size:8.6px;line-height:1.35}
+.paper{background:#fff !important;color:#16181D !important}
+.paper *{color:#16181D !important;border-color:#D8D8D2 !important}
+.paper .chip{background:#E3F0DC !important;color:#24521A !important}
+.paper section[style*="border: 2px"]{border-color:#3C7A2A !important}
+/* hero & modules */
+.hero{position:relative;border-radius:16px;overflow:hidden;border:1px solid #1E222B;background:radial-gradient(600px 260px at 72% 100%,rgba(123,107,239,.16),transparent 70%),linear-gradient(180deg,#0E1017,#08090D)}
+.hero::before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(157,140,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(157,140,255,.05) 1px,transparent 1px);background-size:32px 32px;mask-image:linear-gradient(90deg,transparent,#000 40%,#000);-webkit-mask-image:linear-gradient(90deg,transparent,#000 40%,#000);pointer-events:none}
+.corner{position:absolute;width:14px;height:14px;border-color:#5B4BD6;border-style:solid;opacity:.8}
+.qa{padding:1px;background:linear-gradient(140deg,#3A3460,#1E222B 50%,#2A2F3A);clip-path:polygon(16px 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%,0 16px);border:0;cursor:pointer;text-align:left;transition:background .25s,transform .25s;flex:1;min-width:0}
+.qa>span{display:flex;flex-direction:column;gap:4px;height:100%;padding:14px 16px;background:linear-gradient(180deg,#11131A,#0B0D12);clip-path:polygon(16px 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%,0 16px);transition:background .25s}
+.qa:hover{background:linear-gradient(140deg,#9D8CFF,#3A3460 55%,#5B4BD6);transform:translateY(-2px)}
+.qa:hover>span{background:linear-gradient(180deg,#16132B,#0C0D14)}
+.qa.prim{background:linear-gradient(140deg,#B4A6FF,#5B4BD6 50%,#3A3460)}
+.qa.prim>span{background:radial-gradient(220px 120px at 20% 0%,rgba(157,140,255,.28),transparent 70%),linear-gradient(180deg,#1A1636,#0E0D1A)}
+.qa svg{color:#C9C0FF}
+.kpi{border:0;background:transparent;text-align:left;cursor:pointer;padding:4px 18px;display:flex;flex-direction:column;gap:2px;border-left:1px solid #1E222B;color:#ECEDF1}
+.kpi:first-child{border-left:0;padding-left:0}
+.kpi:hover .kv{text-shadow:0 0 18px rgba(157,140,255,.7)}
+.kv{font-size:30px;font-weight:600;letter-spacing:-.01em;line-height:1.1;transition:text-shadow .25s}
+/* motion */
+@keyframes draw{to{stroke-dashoffset:0}}
+.wire{stroke-dasharray:420;stroke-dashoffset:420;animation:draw 1.6s cubic-bezier(.6,.1,.2,1) forwards}
+.hcase{filter:drop-shadow(0 0 3px rgba(180,166,255,.55))}
+@keyframes starIn{0%{opacity:0;transform:scale(.4)}60%{opacity:1}100%{opacity:1;transform:scale(1)}}
+.hstar{transform-box:fill-box;transform-origin:center;animation:starIn 1s 1.9s ease both,twinkle 4s 3s ease-in-out infinite;filter:drop-shadow(0 0 6px #9D8CFF)}
+@keyframes twinkle{0%,100%{filter:drop-shadow(0 0 4px #9D8CFF)}50%{filter:drop-shadow(0 0 12px #B4A6FF)}}
+.logo{animation:twinkle 5s ease-in-out infinite}
+@keyframes floor{from{transform:translateY(0)}to{transform:translateY(8px)}}
+.floor{animation:floor 6s ease-in-out infinite alternate}
+@keyframes scan{0%{transform:translateX(-40%)}100%{transform:translateX(260%)}}
+.scan{position:absolute;top:0;bottom:0;width:30%;background:linear-gradient(90deg,transparent,rgba(157,140,255,.07),rgba(157,140,255,.14),transparent);animation:scan 8s linear infinite;pointer-events:none}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.rise{animation:rise .38s cubic-bezier(.2,.7,.2,1) both}
+.rise > *{animation:rise .45s cubic-bezier(.2,.7,.2,1) both}
+.rise > *:nth-child(2){animation-delay:.05s}.rise > *:nth-child(3){animation-delay:.1s}.rise > *:nth-child(4){animation-delay:.15s}.rise > *:nth-child(5){animation-delay:.2s}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(240,138,75,.5)}70%{box-shadow:0 0 0 7px rgba(240,138,75,0)}100%{box-shadow:0 0 0 0 rgba(240,138,75,0)}}
+.pulse{animation:pulse 2.2s infinite}
+@keyframes shimmer{0%{background-position:100% 0}100%{background-position:-100% 0}}
+.band{animation:shimmer 3.5s linear infinite}
+@keyframes dashmove{to{stroke-dashoffset:-20}}
+@keyframes glowp{0%,100%{box-shadow:0 0 8px rgba(157,140,255,.4)}50%{box-shadow:0 0 18px rgba(157,140,255,.85)}}
+@keyframes toastIn{from{opacity:0;transform:translate(-50%,12px)}to{opacity:1;transform:translate(-50%,0)}}
+.toast{animation:toastIn .3s cubic-bezier(.2,.7,.2,1) both;border:1px solid #2E2A4A;box-shadow:0 12px 40px rgba(0,0,0,.6),0 0 0 1px rgba(157,140,255,.12) !important;backdrop-filter:blur(12px)}
+@keyframes peak{to{stroke-dashoffset:0}}
+.pkline{stroke-dasharray:1400;stroke-dashoffset:1400;animation:peak 2.2s .3s cubic-bezier(.6,.1,.2,1) forwards}
+.pkdrop{stroke-dasharray:4 4;opacity:.45}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+.pkarea{animation:fadein 1.2s 1.4s both}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.35}}
+.live{width:7px;height:7px;border-radius:50%;background:#9D8CFF;box-shadow:0 0 8px #9D8CFF;display:inline-block;animation:blink 2s ease-in-out infinite}
+@keyframes pfA{to{stroke-dashoffset:0}}@keyframes pfB{to{stroke-dashoffset:0}}
+.pfLA{stroke-dasharray:1600;stroke-dashoffset:1600;animation:pfA 1.6s .1s cubic-bezier(.6,.1,.2,1) forwards}
+.pfLB{stroke-dasharray:1600;stroke-dashoffset:1600;animation:pfB 1.6s .1s cubic-bezier(.6,.1,.2,1) forwards}
+@keyframes pfFA{from{opacity:0}to{opacity:1}}@keyframes pfFB{from{opacity:0}to{opacity:1}}
+.pfFA{animation:pfFA 1s .9s both}.pfFB{animation:pfFB 1s .9s both}
+@keyframes pfDA{from{opacity:0;transform:scale(0)}to{opacity:1;transform:scale(1)}}@keyframes pfDB{from{opacity:0;transform:scale(0)}to{opacity:1;transform:scale(1)}}
+.pfDA{animation:pfDA .4s both}.pfDB{animation:pfDB .4s both}
+@keyframes tipIn{from{opacity:0;margin-top:4px}to{opacity:1;margin-top:0}}
+.pftip{animation:tipIn .18s ease both}
+@media (prefers-reduced-motion: reduce){*,*::before{animation:none !important;transition:none !important}.wire,.pkline,.pfLA,.pfLB{stroke-dashoffset:0 !important}}
+@container sv (max-width: 1360px){
+ .c-navlabel{display:none !important}
+ .c-nav{width:64px !important}
+ .c-insp{width:304px !important}
+ .c-hide-sm{display:none !important}
+ .erow{grid-template-columns:44px minmax(200px,1fr) 112px 46px 50px 72px 60px 52px 82px 96px}
+ .mhead{width:210px}
+ .c-today-side{width:340px !important}
+ .hero-art{width:44% !important}
+}
+
+
+.sec-root{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden;background:#07080B}
+.tabs{display:flex;gap:2px;padding:0 16px;border-bottom:1px solid #1E222B;background:#0F1117;flex:none;overflow-x:auto}
+.tab{border:0;background:transparent;padding:11px 12px 9px;cursor:pointer;font-size:13px;color:#8C92A0;border-bottom:2px solid transparent;white-space:nowrap;display:inline-flex;gap:6px;align-items:center}
+.tab:hover{color:#ECEDF1}
+.tab.on{color:#fff;border-bottom-color:#9D8CFF;font-weight:600}
+.tb{display:flex;align-items:center;gap:8px;padding:10px 16px;flex-wrap:wrap;flex:none}
+.tbl{display:grid;align-items:center;border-bottom:1px solid #191C24;min-height:38px;font-size:12.5px}
+.tbl>*{padding:6px 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tbl.h{min-height:30px;font-size:11px;color:#8C92A0;text-transform:uppercase;letter-spacing:.05em;font-weight:600;background:#12151C;position:sticky;top:0;z-index:2}
+.tbl.row{cursor:pointer;background:#0D0F15;transition:background .15s}
+.tbl.row:hover{background:#13151D}
+.tbl.row.on{background:#17142E;box-shadow:inset 2px 0 0 #9D8CFF}
+.drawer{width:400px;flex:none;border-left:1px solid #1E222B;background:#0F1117;overflow:auto;display:flex;flex-direction:column;animation:slideIn .28s cubic-bezier(.2,.7,.2,1) both}
+@keyframes slideIn{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:none}}
+.sec{padding:14px 16px;border-bottom:1px solid #1E222B;display:flex;flex-direction:column;gap:8px}
+.kv{display:grid;grid-template-columns:130px 1fr;gap:6px 12px;font-size:12.5px}
+.kv>span:nth-child(odd){color:#8C92A0}
+.pill{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 7px;border-radius:10px;font-size:11px;font-weight:600;white-space:nowrap}
+.p-ok{background:#0F2A23;color:#7FE0C2}.p-risk{background:#2A1A10;color:#FFB37E}.p-info{background:#1F1A3D;color:#D8D0FF}.p-mute{background:#1A1D25;color:#A3A8B4}.p-warn{background:#2A2311;color:#F2D27A}
+.modal-bg{position:absolute;inset:0;background:rgba(0,0,0,.62);display:flex;align-items:center;justify-content:center;z-index:50;animation:fadein .2s both}
+.modal{width:560px;max-height:86%;overflow:auto;background:#0F1117;border:1px solid #2E2A4A;border-radius:14px;box-shadow:0 24px 60px rgba(0,0,0,.6),0 0 0 1px rgba(157,140,255,.12);display:flex;flex-direction:column;animation:rise .3s cubic-bezier(.2,.7,.2,1) both}
+.fld{min-width:0;display:flex;flex-direction:column;gap:4px;font-size:12px;color:#8C92A0}
+.bar{height:6px;border-radius:3px;background:#1A1D25;overflow:hidden}
+.bar>i{display:block;height:100%;background:linear-gradient(90deg,#6B5BE0,#B4A6FF);border-radius:3px;box-shadow:0 0 8px rgba(157,140,255,.6);animation:grow 1s cubic-bezier(.2,.7,.2,1) both;transform-origin:left}
+@keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.stat{display:flex;flex-direction:column;gap:2px;padding:14px 16px}
+.stat b{font-size:26px;font-weight:600;letter-spacing:-.01em}
+
+
+[style*="flex-direction: column"]>*{flex-shrink:0}
+[style*="flex-direction: column"]>.rise,[style*="flex-direction: column"]>[style*="flex: 1"]{flex-shrink:1}
+h1,h2,.brand{font-family:Unbounded,Inter,system-ui,sans-serif;letter-spacing:.005em;font-weight:500 !important}
+</style>
+</helmet>
+<div class="sec-root rise">
+<div class="tb" style="border-bottom: 1px solid #1E222B; background: #0F1117">
+<div class="seg"><sc-for list="{{ viewSeg }}" as="w" hint-placeholder-count="3"><button class="{{ w.cls }}" onClick="{{ w.go }}">{{ w.l }}</button></sc-for></div>
+<div class="seg" style="display: {{ stSegShow }}"><sc-for list="{{ stSeg }}" as="w" hint-placeholder-count="5"><button class="{{ w.cls }}" onClick="{{ w.go }}">{{ w.l }}</button></sc-for></div>
+<input class="inp" value="{{ q }}" onChange="{{ onQ }}" placeholder="Название, клиент, площадка, дата" aria-label="Поиск проектов" style="width: 280px">
+<div style="flex: 1"></div>
+<button class="btn btn-s" onClick="{{ quick }}">Быстрый проект</button>
+<button class="btn btn-p btn-s" onClick="{{ openWiz }}">+ Новый проект</button>
+</div>
+
+<sc-if value="{{ vList }}" hint-placeholder-val="{{ true }}">
+<div class="rise" style="flex: 1; overflow: auto">
+<div class="tbl h" style="grid-template-columns: minmax(240px, 1.4fr) 120px minmax(140px, 1fr) 140px 132px 170px 100px 120px"><span>Проект</span><span>Даты</span><span>Площадка</span><span>Ответственный</span><span>Статус</span><span>Этап</span><span style="text-align: right">Смета</span><span></span></div>
+<sc-for list="{{ rows }}" as="p" hint-placeholder-count="6">
+<div class="tbl row" onClick="{{ p.open }}" style="grid-template-columns: minmax(240px, 1.4fr) 120px minmax(140px, 1fr) 140px 132px 170px 100px 120px">
+<span><b style="font-weight: 600">{{ p.name }}</b><sc-if value="{{ p.series }}" hint-placeholder-val="{{ false }}"> <span class="pill p-info" title="Серия">серия {{ p.sn }}</span></sc-if><br><span style="font-size: 11.5px; color: #8C92A0">{{ p.client }}</span></span>
+<span class="num">{{ p.dates }}</span><span>{{ p.venue }}</span><span>{{ p.mgr }}</span><span><span class="{{ p.pc }}">{{ p.st }}</span></span><span style="display: flex; flex-direction: column; gap: 4px; min-width: 0"><span style="font-size: 12px; color: {{ p.stageC }}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ p.stageT }}</span><span style="display: flex; gap: 2px; align-items: center"><sc-for list="{{ p.stg }}" as="g" hint-placeholder-count="7"><i title="{{ g.t }}" style="flex: 1; max-width: 20px; height: 4px; border-radius: 2px; background: {{ g.c }}; box-shadow: {{ g.sh }}"></i></sc-for></span></span><span class="num" style="text-align: right">{{ p.sum }}</span>
+<span style="display: flex; gap: 4px"><button class="btn btn-g btn-s" onClick="{{ p.dup }}">Дублировать</button></span>
+</div>
+</sc-for>
+<sc-if value="{{ empty }}" hint-placeholder-val="{{ false }}"><div style="padding: 30px; text-align: center; color: #8C92A0">Нет проектов с такими условиями</div></sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{ vProb }}" hint-placeholder-val="{{ false }}">
+<div class="rise" style="flex: 1; overflow: auto">
+<div class="tb"><div class="seg"><sc-for list="{{ probSeg }}" as="w" hint-placeholder-count="6"><button class="{{ w.cls }}" onClick="{{ w.go }}">{{ w.l }}</button></sc-for></div></div>
+<div class="tbl h" style="grid-template-columns: 120px minmax(200px, 1fr) minmax(260px, 1.6fr) 170px 110px"><span>Тип</span><span>Проект</span><span>Что случилось</span><span>Срок</span><span></span></div>
+<sc-for list="{{ probs }}" as="x" hint-placeholder-count="6">
+<div class="tbl row" onClick="{{ x.go }}" style="grid-template-columns: 120px minmax(200px, 1fr) minmax(260px, 1.6fr) 170px 110px"><span><span class="{{ x.pc }}">{{ x.t }}</span></span><b style="font-weight: 600">{{ x.proj }}</b><span style="color: #C3C7D0">{{ x.d }}</span><span class="num" style="color: #A3A8B4">{{ x.when }}</span><span style="text-align: right"><sc-if value="{{ x.canClose }}" hint-placeholder-val="{{ false }}"><button class="btn btn-s" onClick="{{ x.close }}">Закрыть</button></sc-if></span></div>
+</sc-for>
+<sc-if value="{{ probEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding: 30px; text-align: center; color: #8C92A0">Проблем нет</div></sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{ vSched }}" hint-placeholder-val="{{ false }}">
+<div class="rise" style="flex: 1; overflow: auto; padding: 14px 16px">
+<div style="display: grid; grid-template-columns: 240px repeat(14, minmax(0, 1fr)); font-size: 11px; color: #8C92A0; border-bottom: 1px solid #1E222B; padding-bottom: 6px">
+<span></span><sc-for list="{{ days }}" as="d" hint-placeholder-count="14"><span class="num" style="text-align: center; color: {{ d.c }}; font-weight: {{ d.fw }}">{{ d.l }}</span></sc-for>
+</div>
+<sc-for list="{{ sched }}" as="p" hint-placeholder-count="6">
+<div style="display: grid; grid-template-columns: 240px repeat(14, minmax(0, 1fr)); align-items: center; min-height: 40px; border-bottom: 1px solid #191C24">
+<button onClick="{{ p.open }}" style="border: 0; background: transparent; text-align: left; cursor: pointer; color: #ECEDF1; font-size: 12.5px; padding: 0"><b style="font-weight: 600">{{ p.name }}</b><br><span style="font-size: 11px; color: #8C92A0">{{ p.venue }}</span></button>
+<div style="grid-column: {{ p.gc }}; height: 24px; border-radius: 6px; background: {{ p.bg }}; border: {{ p.bd }}; display: block; line-height: 22px; box-sizing: border-box; padding: 0 8px; font-size: 11.5px; color: #EEF0FF; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; box-shadow: {{ p.sh }}" title="{{ p.label }}">{{ p.label }}</div>
+</div>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{ vCal }}" hint-placeholder-val="{{ false }}">
+<div class="rise" style="flex: 1; overflow: auto; padding: 14px 16px">
+<div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); font-size: 11px; color: #8C92A0; text-transform: uppercase; letter-spacing: .05em; padding-bottom: 6px"><span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Вс</span></div>
+<div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border: 1px solid #1E222B; border-radius: 10px; overflow: hidden">
+<sc-for list="{{ cal }}" as="c" hint-placeholder-count="35">
+<div style="min-height: 96px; padding: 6px; box-shadow: inset 0 0 0 1px #1A1E27; background: {{ c.bg }}; display: flex; flex-direction: column; gap: 3px">
+<span class="num" style="font-size: 12px; color: {{ c.dc }}; font-weight: {{ c.fw }}">{{ c.d }}</span>
+<sc-for list="{{ c.ev }}" as="e" hint-placeholder-count="2"><button onClick="{{ e.open }}" style="border: 0; border-radius: 4px; padding: 2px 6px; font-size: 11px; text-align: left; cursor: pointer; background: {{ e.bg }}; color: {{ e.c }}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ e.t }}</button></sc-for>
+<sc-if value="{{ c.more }}" hint-placeholder-val="{{ false }}"><span style="font-size: 11px; color: #8C92A0">ещё {{ c.mn }}</span></sc-if>
+</div>
+</sc-for>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ wiz }}" hint-placeholder-val="{{ false }}">
+<div class="modal-bg"><div class="modal" role="dialog" aria-label="Новый проект" style="width: 760px; flex-direction: row">
+<nav style="width: 200px; flex: none; border-right: 1px solid #1E222B; padding: 14px 8px; display: flex; flex-direction: column; gap: 2px; background: #0B0D12">
+<span class="lbl" style="padding: 4px 10px 10px">Новый проект</span>
+<sc-for list="{{ steps }}" as="s" hint-placeholder-count="8"><button onClick="{{ s.go }}" style="{{ s.st }}"><span class="num" style="width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 10.5px; background: {{ s.cb }}; color: {{ s.cc }}">{{ s.n }}</span>{{ s.l }}</button></sc-for>
+</nav>
+<div style="flex: 1; display: flex; flex-direction: column; min-height: 460px">
+<div class="sec" style="flex-direction: row; justify-content: space-between; align-items: center"><b style="font-size: 16px; font-weight: 600">{{ stepTitle }}</b><button class="btn btn-g btn-s" onClick="{{ closeWiz }}" aria-label="Закрыть">×</button></div>
+<div style="flex: 1; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; overflow: auto">
+<sc-for list="{{ fields }}" as="f" hint-placeholder-count="4">
+<label class="fld">{{ f.l }}<sc-if value="{{ f.isIn }}" hint-placeholder-val="{{ true }}"><input class="inp" value="{{ f.v }}" onChange="{{ f.set }}"></sc-if><sc-if value="{{ f.isInfo }}" hint-placeholder-val="{{ false }}"><span style="font-size: 13px; color: {{ f.c }}; padding: 6px 0">{{ f.v }}</span></sc-if></label>
+</sc-for>
+<sc-if value="{{ wizNote }}" hint-placeholder-val="{{ false }}"><div style="background: #14112A; border: 1px solid #2E2A4A; border-radius: 8px; padding: 10px 12px; font-size: 12.5px">{{ wizNoteT }}</div></sc-if>
+</div>
+<div class="sec" style="border-bottom: 0; border-top: 1px solid #1E222B; flex-direction: row; justify-content: space-between; align-items: center">
+<span style="font-size: 12px; color: #8C92A0">Шаги хранятся локально до финального подтверждения</span>
+<span style="display: flex; gap: 8px"><button class="btn" onClick="{{ prevStep }}">Назад</button><button class="btn btn-p" onClick="{{ nextStep }}">{{ nextL }}</button></span>
+</div>
+</div>
+</div></div>
+</sc-if>
+
+<sc-if value="{{ hasToast }}" hint-placeholder-val="{{ false }}"><div role="status" class="toast" style="position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); background: #0B0D12; color: #fff; border-radius: 10px; padding: 10px 14px; z-index: 60; max-width: 640px; font-size: 13px"><b style="font-weight: 600">{{ toastT }}</b><br><span style="color: #C9CCD2; font-size: 12px">{{ toastS }}</span></div></sc-if>
+</div>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"openProject":{"editor":null},"$preview":{"width":1240,"height":852}}'>
+const P0=[
+ {k:'forum',name:'Форум «Север-Энерго»',client:'Elektro Sever d.o.o.',d0:11,d1:13,venue:'Belexpocentar',mgr:'Анна Ремизова',st:'work',sum:'10 527 €'},
+ {k:'nights',name:'Концерт «Белые ночи»',client:'Фонд «Белые ночи»',d0:13,d1:15,venue:'Летняя сцена «Ада»',mgr:'Максим Белов',st:'work',sum:'4 200 €'},
+ {k:'tlog',name:'Корпоратив «Т-Логистик»',client:'T-Logistik a.d.',d0:14,d1:15,venue:'вилла «Авала»',mgr:'Максим Белов',st:'plan',sum:'2 800 €'},
+ {k:'art',name:'Презентация «Арт-Квартал»',client:'ГК «Арт-Квартал»',d0:14,d1:14,venue:'Belexpocentar',mgr:'Максим Белов',st:'draft',sum:'1 650 €'},
+ {k:'jazz1',name:'Джаз по четвергам · клуб',client:'Дом омладине',d0:11,d1:11,venue:'Дом омладине',mgr:'Марко Јовановић',st:'plan',sum:'380 €',series:'3/8'},
+ {k:'jazz2',name:'Джаз по четвергам · клуб',client:'Дом омладине',d0:18,d1:18,venue:'Дом омладине',mgr:'Марко Јовановић',st:'plan',sum:'380 €',series:'4/8'},
+ {k:'grad',name:'Выпускной университета',client:'Универзитет у Београду',d0:19,d1:20,venue:'Сава Центар',mgr:'Анна Ремизова',st:'plan',sum:'7 900 €'},
+ {k:'med',name:'Выставка «Медтех»',client:'Medtech Expo',d0:5,d1:9,venue:'Сава Центар',mgr:'Максим Белов',st:'pay',sum:'3 900 €'},
+ {k:'kov',name:'Свадьба Ковалёвых',client:'частный клиент',d0:1,d1:1,venue:'Хотел «Москва»',mgr:'Максим Белов',st:'done',sum:'1 250 €'},
+ {k:'cancel',name:'Фестиваль «Крыши»',client:'Krovovi Fest',d0:21,d1:22,venue:'Бетон хала',mgr:'Анна Ремизова',st:'cancel',sum:'—'}];
+const PROB=[
+ {id:1,ty:'conf',k:'forum',proj:'Форум «Север-Энерго» · 11–13 июн',d:'Третья кабина перевода: забронировано 3 из 2, не хватает 1',when:'до 12 июн 18:00'},
+ {id:2,ty:'late',k:'med',proj:'Выставка «Медтех» · 5–9 июн',d:'Не возвращено 3 × Shure ULXD2/B58 · с 9 июн 20:00',when:'просрочено 14 ч'},
+ {id:3,ty:'conf',k:'nights',proj:'Концерт «Белые ночи» · 13–15 июн',d:'Shure ULXD2/B58: одновременно забронировано 10 из 9, не хватает 1',when:'13 июн 07:00'},
+ {id:4,ty:'rep',k:'x',proj:'Без проекта',d:'B72-0417 · Batten 72X · не работает 3-й сегмент · «ЛайтФикс»',when:'с 2 июн'},
+ {id:5,ty:'rep',k:'x',proj:'Без проекта',d:'B72-0418 · Batten 72X · трещина линзы',when:'с 2 июн'},
+ {id:6,ty:'lost',k:'kov',proj:'Свадьба Ковалёвых · 1 июн',d:'ULXD-11 · Shure ULXD2/B58 · не найден при возврате',when:'2 июн 22:10'},
+ {id:7,ty:'data',k:'tlog',proj:'Корпоратив «Т-Логистик» · 14–15 июн',d:'Нет координат площадки и людей на смену',when:'14 июн'},
+ {id:8,ty:'conf',k:'art',proj:'Презентация «Арт-Квартал» · 14 июн',d:'Предварительная бронь: 2 × Batten 72X пересекаются с ремонтом',when:'ответ до 11 июн 12:00'}];
+const STG=['Сбор','Забор','Доставка','Монтаж','Событие','Демонтаж','Возврат'];
+const ST={draft:['черновик','p-mute'],plan:['подтверждён','p-info'],work:['в работе','p-warn'],pay:['ожидает оплаты','p-risk'],done:['завершён','p-ok'],cancel:['отменён','p-mute']};
+const STEPS=['Клиент','Площадка','Даты и время','Брони','Роли и ставки','Подрядчики','Финансы','Проверка'];
+class Component extends DCLogic {
+ state={view:'list',pf:'all',closed:{},sf:'active',q:'',extra:[],wiz:false,step:0,w:{client:'Belgrade Tech Week',venue:'Сава Центар',dates:'24 июн 09:00 → 25 июн 22:00',book:'LED-экран P2.6 · 12 м², Batten 72X × 8, ULXD × 6',roles:'техник света × 2 · 90 €/смена; звукорежиссёр × 1 · 120 €/смена',contr:'«Кадр Про» · трансляция 1 смена',fin:'предоплата 50%, скидка 5%'},toast:null};
+ toast(t,s){clearTimeout(this._t);this.setState({toast:{t,s}});this._t=setTimeout(()=>this.setState({toast:null}),5000);}
+ renderVals(){
+  const st=this.state;const set=o=>this.setState(o);const R={};
+  {const pt=this.props.subTab||'';if(pt&&pt!==this._pt){this._pt=pt;const k=pt.split(':')[0];setTimeout(()=>this.setState(k==='wiz'?{view:'list',wiz:true,step:0}:k==='draft'?{view:'list',sf:'draft'}:{view:k}),0);}}
+  if(this.props.onTab&&st.view!==this._rt){this._rt=st.view;const f=this.props.onTab,v=st.view;setTimeout(()=>f(v),0);}
+  const open=p=>()=>{if(p.k==='forum'&&this.props.openProject)this.props.openProject();else this.toast('Подробно проработан Форум «Север-Энерго»','Остальные карточки устроены так же');};
+  R.viewSeg=[['list','Список'],['sched','Расписание'],['cal','Календарь'],['prob','Проблемы · '+PROB.filter(x=>!st.closed[x.id]).length]].map(([k,l])=>({l,cls:st.view===k?'on':'',go:()=>set({view:k})}));
+  R.stSeg=[['active','Рабочие'],['draft','Черновики'],['pay','К оплате'],['arch','Архив']].map(([k,l])=>({l,cls:st.sf===k?'on':'',go:()=>set({sf:k})}));
+  R.vList=st.view==='list';R.vProb=st.view==='prob';R.stSegShow=st.view==='prob'?'none':'flex';
+  const TYC={conf:['Конфликт','p-warn'],rep:['Ремонт','p-risk'],lost:['Утеря','p-risk'],late:['Просрочка','p-risk'],data:['Нет данных','p-mute']};
+  R.probSeg=[['all','Все'],['conf','Конфликты'],['rep','Ремонт'],['lost','Утеря'],['late','Просрочка'],['data','Нет данных']].map(([k,l])=>({l:l+' · '+PROB.filter(x=>!st.closed[x.id]&&(k==='all'||x.ty===k)).length,cls:st.pf===k?'on':'',go:()=>set({pf:k})}));
+  R.probs=PROB.filter(x=>!st.closed[x.id]&&(st.pf==='all'||x.ty===st.pf)).map(x=>({t:TYC[x.ty][0],pc:'pill '+TYC[x.ty][1],proj:x.proj,d:x.d,when:x.when,canClose:x.ty==='lost',close:()=>{set({closed:Object.assign({},st.closed,{[x.id]:true})});this.toast('Утеря закрыта',x.d+' · единица списана, сумма ушла в долг клиенту');},go:()=>{if(x.k==='forum'&&this.props.openProject)this.props.openProject();else this.toast(x.proj,'Откроется проект на нужной вкладке: брони, ремонт или возврат');}}));R.probEmpty=!R.probs.length;R.vSched=st.view==='sched';R.vCal=st.view==='cal';
+  R.q=st.q;R.onQ=e=>set({q:e.target.value});
+  const all=P0.concat(st.extra);const q=st.q.toLowerCase();
+  const flt=p=>(st.sf==='active'?['plan','work','pay'].includes(p.st):st.sf==='draft'?p.st==='draft':st.sf==='pay'?p.st==='pay':['done','cancel'].includes(p.st))&&(!q||(p.name+p.client+p.venue+p.d0+' июн').toLowerCase().includes(q));
+  const list=all.filter(flt);R.empty=!list.length;
+  const SGI={forum:1,nights:1,tlog:0,med:6,kov:7,grad:0,art:0};
+  R.rows=list.map(p=>{const si=SGI[p.k]!==undefined?SGI[p.k]:(p.st==='done'?7:0);return {stageT:p.st==='draft'?'не начат':si>=7?'все этапы закрыты':(si+1)+'/7 · '+STG[si],stageC:p.st==='draft'?'#6E7482':si>=7?'#7FE0C2':'#D8D0FF',stg:STG.map((n,i)=>({t:(i+1)+'. '+n+(i<si?' — готово':i===si?' — сейчас':''),c:i<si?'#7FE0C2':i===si&&p.st!=='draft'?'#9D8CFF':'#262A35',sh:i===si&&p.st!=='draft'?'0 0 6px #9D8CFF':'none'})),name:p.name,client:p.client,dates:p.d0===p.d1?p.d0+' июн':p.d0+'–'+p.d1+' июн',venue:p.venue,mgr:p.mgr,st:ST[p.st][0],pc:'pill '+ST[p.st][1],sum:p.sum,series:!!p.series,sn:p.series||'',open:open(p),
+   dup:e=>{e.stopPropagation();set({extra:st.extra.concat([Object.assign({},p,{k:'copy'+Date.now(),name:p.name+' (копия)',st:'draft',series:null})]),sf:'draft'});this.toast('Проект продублирован','Брони, роли и смета скопированы, даты нужно задать заново');}};});
+  const D0=8;R.days=Array.from({length:14},(_,i)=>{const d=D0+i;const dow=['Вс','Пн','Вт','Ср','Чт','Пт','Сб'][d%7];return {l:dow+' '+d,c:d===10?'#D8D0FF':'#8C92A0',fw:d===10?700:400};});
+  R.sched=all.filter(p=>!['cancel','done'].includes(p.st)&&p.d1>=D0&&p.d0<D0+14).map(p=>{const a=Math.max(p.d0,D0)-D0+2,b=Math.min(p.d1,D0+13)-D0+3;const c={work:'#3D4563',plan:'#2A2F44',draft:'transparent',pay:'#3A2414'}[p.st];
+   return {name:p.name,venue:p.venue,gc:a+' / '+b,bg:p.st==='draft'?'repeating-linear-gradient(135deg,rgba(157,140,255,.26) 0 4px,rgba(157,140,255,.05) 4px 8px)':c,bd:p.st==='draft'?'1px dashed #9D8CFF':'1px solid #515C82',sh:p.k==='forum'?'0 0 14px rgba(157,140,255,.5)':'none',label:ST[p.st][0]+(p.series?' · серия '+p.series:''),open:open(p)};});
+  R.cal=Array.from({length:35},(_,i)=>{const d=i+1;if(d>30)return {d:d-30,dc:'#4A4F5C',fw:400,bg:'#090A0E',ev:[],more:false,mn:0};const ev=all.filter(p=>p.st!=='cancel'&&p.d0<=d&&p.d1>=d);
+   return {d,dc:d===10?'#D8D0FF':'#ECEDF1',fw:d===10?700:500,bg:d===10?'#14112A':'#0D0F15',ev:ev.slice(0,2).map(p=>({t:p.name,open:open(p),bg:p.k==='forum'?'#221D42':'#1A1D25',c:p.k==='forum'?'#EDE9FF':'#C3C7D0'})),more:ev.length>2,mn:ev.length-2};});
+  R.quick=()=>{set({extra:st.extra.concat([{k:'q'+Date.now(),name:'Новый проект',client:'клиент не выбран',d0:24,d1:24,venue:'—',mgr:'Максим Белов',st:'draft',sum:'—'}]),sf:'draft',view:'list'});this.toast('Черновик создан','Название из шаблона: {клиент} · {площадка} · {дата}');};
+  R.wiz=st.wiz;R.openWiz=()=>set({wiz:true,step:0});R.closeWiz=()=>set({wiz:false});
+  R.steps=STEPS.map((l,i)=>({l,n:i<st.step?'✓':i+1,go:()=>set({step:i}),cb:i<st.step?'#3FBF9B':i===st.step?'#9D8CFF':'#1A1D25',cc:i<=st.step?'#0B0D12':'#8C92A0',st:'display: flex; gap: 8px; align-items: center; border: 0; border-radius: 8px; padding: 7px 10px; text-align: left; cursor: pointer; font-size: 13px; color: '+(i===st.step?'#fff':'#A3A8B4')+'; background: '+(i===st.step?'#17142E':'transparent')}));
+  R.stepTitle=(st.step+1)+'. '+STEPS[st.step];
+  const W=st.w;const F=(l,k)=>({l,v:W[k],isIn:true,isInfo:false,c:'',set:e=>set({w:Object.assign({},W,{[k]:e.target.value})})});const I=(l,v,c)=>({l,v,isIn:false,isInfo:true,c:c||'#ECEDF1',set:()=>{}});
+  const FS=[[F('Клиент','client'),I('','Нет в справочнике — будет создан вместе с проектом','#D8D0FF')],[F('Площадка','venue'),I('Адрес','Милентија Поповића 9 · координаты есть')],[F('Начало → конец','dates'),I('Серия','не повторяется · можно сделать еженедельной после создания')],
+   [F('Модели и количество','book'),I('Доступность','Batten 72X: свободно 10 · LED-экран: 12 м² из 20 · конфликтов нет','#7FE0C2'),I('Запас','ULXD +1 запасной — в доступности учитывается, в счёт не входит')],[F('Роли','roles'),I('Люди','назначать можно позже — места останутся открытыми')],[F('Подрядчики','contr'),I('Каталог','«Кадр Про»: трансляция · смена 350 €')],[F('Условия','fin'),I('Предварительная сумма','≈ 6 400 €')],
+   [I('Клиент',W.client),I('Площадка',W.venue),I('Даты',W.dates),I('Брони',W.book),I('Роли',W.roles),I('Подрядчики',W.contr),I('Финансы',W.fin)]];
+  R.fields=FS[st.step];R.wizNote=st.step===7;R.wizNoteT='После подтверждения создаются проект, брони, роли, заказ подрядчику и черновик сметы. До этого ничего не записывается.';
+  R.nextL=st.step===7?'Создать проект':'Далее';R.prevStep=()=>set({step:Math.max(0,st.step-1)});
+  R.nextStep=()=>{if(st.step<7){set({step:st.step+1});return;}set({wiz:false,extra:st.extra.concat([{k:'w'+Date.now(),name:W.client+' · '+W.venue,client:W.client,d0:24,d1:25,venue:W.venue,mgr:'Максим Белов',st:'plan',sum:'6 400 €'}]),sf:'active',view:'list'});this.toast('Проект создан','Брони проверены, роли открыты, черновик сметы готов');};
+  R.hasToast=!!st.toast;R.toastT=st.toast?st.toast.t:'';R.toastS=st.toast?st.toast.s:'';
+  return R;
+ }
+}
+
+</script>
+</body>
+</html>

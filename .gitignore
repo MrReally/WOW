@@ -13,3 +13,7 @@ pnpm-debug.log*
 backups/
 .agent-runtime/
 state/
+
+# Playwright output
+apps/web/test-results/
+apps/web/playwright-report/
