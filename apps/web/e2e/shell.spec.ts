@@ -59,3 +59,15 @@ test("warehouse documents hide deleted entries and open a document", async ({ pa
   await page.getByRole("link", { name: "В-001" }).click();
   await expect(page.getByRole("heading", { name: "В-001" })).toBeVisible();
 });
+
+test("projects list and card use project data", async ({ page }, testInfo) => {
+  await page.route("**/api/projects", route => route.fulfill({ json: [{ id: "p1", name: "Тестовый проект", clientId: "c1", venueId: null, status: "draft", startsAt: null, endsAt: null, note: null }] }));
+  await page.route("**/api/clients", route => route.fulfill({ json: [{ id: "c1", name: "Клиент" }] }));
+  await page.route("**/api/venues", route => route.fulfill({ json: [] }));
+  await page.goto("/backoffice/projects");
+  await expect(page.getByRole("link", { name: "Тестовый проект" })).toBeVisible();
+  await expect(page.getByText("Клиент")).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("projects.png") });
+  await page.getByRole("link", { name: "Тестовый проект" }).click();
+  await expect(page.getByRole("heading", { name: "Тестовый проект" })).toBeVisible();
+});
