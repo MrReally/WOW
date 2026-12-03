@@ -5,6 +5,10 @@ test.beforeEach(async ({ page }) => {
     const url = new URL(route.request().url());
     if (url.pathname === "/api/people/me") {
       await route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "apex.view", "projects.view", "warehouse.view"], isOwner: false } });
+    } else if (url.pathname === "/api/notifications") {
+      await route.fulfill({ json: [] });
+    } else if (url.pathname === "/api/notifications/unread-count") {
+      await route.fulfill({ json: { count: 0 } });
     } else {
       await route.fulfill({ json: {} });
     }
@@ -110,3 +114,15 @@ test("directories show records from their APIs", async ({ page }, testInfo) => {
     await page.screenshot({ path: testInfo.outputPath(`${filename}.png`) });
   }
 });
+
+test("supplies shows quantities from stock API", async ({ page }, testInfo) => {
+  await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "supplies.view"], isOwner: false } }));
+  await page.route("**/api/catalog/items", route => route.fulfill({ json: [{ id: "i1", name: "Скотч", baseUnit: "шт" }] }));
+  await page.route("**/api/equipment/warehouses", route => route.fulfill({ json: [{ id: "w1", name: "Основной" }] }));
+  await page.route("**/api/supplies/stock", route => route.fulfill({ json: [{ itemId: "i1", warehouseId: "w1", currentQty: 7 }] }));
+  await page.goto("/backoffice/supplies");
+  await expect(page.getByRole("cell", { name: "Скотч" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "7 шт" })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("supplies.png") });
+});
+
