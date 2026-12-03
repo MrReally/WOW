@@ -126,3 +126,12 @@ test("supplies shows quantities from stock API", async ({ page }, testInfo) => {
   await page.screenshot({ path: testInfo.outputPath("supplies.png") });
 });
 
+
+test("warehouse equipment shows real unit fields", async ({ page }, testInfo) => {
+  await page.route("**/api/equipment/models", route => route.fulfill({ json: [{ id: "m1", name: "Пульт" }] }));
+  await page.route("**/api/equipment/units", route => route.fulfill({ json: [{ id: "u1", modelId: "m1", assetTag: "SN-1", serial: "123", status: "in_stock" }] }));
+  await page.goto("/backoffice/warehouse?tab=equipment");
+  await expect(page.getByRole("cell", { name: "Пульт" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "SN-1" })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("equipment.png") });
+});
