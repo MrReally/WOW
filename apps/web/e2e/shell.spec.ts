@@ -44,3 +44,18 @@ test("resources shows availability returned for the chosen model", async ({ page
   await expect(page.getByText("Модели не выбраны")).toBeVisible();
 });
 
+
+test("warehouse documents hide deleted entries and open a document", async ({ page }, testInfo) => {
+  await page.route("**/api/operations/documents", route => route.fulfill({ json: [
+    { id: "doc-1", number: "В-001", kind: "issue", status: "draft", version: 1, documentAt: "2026-06-10T10:00:00Z", payload: { kind: "issue", projectId: "p", unitIds: [] } },
+    { id: "doc-2", number: "В-002", kind: "return", status: "reversed", version: 1, documentAt: "2026-06-10T10:00:00Z", payload: { kind: "return", projectId: "p", expectedUnitIds: [], returnedUnitIds: [] } },
+  ] }));
+  await page.goto("/backoffice/warehouse?tab=documents");
+  await expect(page.getByRole("link", { name: "В-001" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "В-002" })).toHaveCount(0);
+  await page.getByRole("checkbox").check();
+  await expect(page.getByRole("link", { name: "В-002" })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("documents.png") });
+  await page.getByRole("link", { name: "В-001" }).click();
+  await expect(page.getByRole("heading", { name: "В-001" })).toBeVisible();
+});
