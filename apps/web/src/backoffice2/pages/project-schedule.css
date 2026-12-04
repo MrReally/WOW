@@ -1,0 +1,24 @@
+.bo2-schedule { margin: -24px; min-width: 0; }
+.bo2-schedule-toolbar { display: flex; gap: 9px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.bo2-schedule-segment { display: flex; flex: none; border: 1px solid var(--line-strong); border-radius: 7px; overflow: hidden; }
+.bo2-schedule-segment a, .bo2-schedule-segment button { padding: 6px 10px; border: 0; border-right: 1px solid var(--line); background: var(--surface); color: var(--text-3); font: inherit; white-space: nowrap; cursor: pointer; }
+.bo2-schedule-segment :last-child { border-right: 0; }
+.bo2-schedule-segment .is-active, .bo2-schedule-segment button[aria-pressed="true"] { background: var(--select-bg); color: var(--text); box-shadow: inset 0 0 0 1px var(--accent-deep); }
+.bo2-schedule-toolbar input { min-width: 180px; flex: 1; max-width: 280px; height: 32px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--bg-nav); color: var(--text); font: inherit; }
+.bo2-schedule-grid { padding: 0 16px; overflow-x: auto; }
+.bo2-schedule-head, .bo2-schedule-row { display: grid; min-width: 960px; }
+.bo2-schedule-head { height: 36px; border-bottom: 1px solid var(--line-strong); }
+.bo2-schedule-head span { grid-column: 1; }
+.bo2-schedule-head time { grid-row: 1; color: var(--text-4); align-self: center; text-align: center; font-size: 11px; }
+.bo2-schedule-head { grid-template-columns: 240px repeat(14, minmax(51px, 1fr)); }
+.bo2-schedule-head time { grid-column: auto; }
+.bo2-schedule-row { grid-template-columns: 240px minmax(720px, 1fr); min-height: 40px; border-bottom: 1px solid var(--line); }
+.bo2-schedule-name { display: flex; flex-direction: column; justify-content: center; min-width: 0; padding-right: 12px; }
+.bo2-schedule-name strong, .bo2-schedule-name small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bo2-schedule-name strong { font-weight: 600; }.bo2-schedule-name small { color: var(--text-4); font-size: 11px; }
+.bo2-schedule-track { display: grid; grid-template-columns: repeat(14, minmax(51px, 1fr)); align-items: center; }
+.bo2-schedule-bar { min-width: 0; height: 24px; display: flex; align-items: center; padding: 0 9px; border: 1px solid #5a6387; border-radius: 6px; background: #3d4563; color: var(--text); box-shadow: 0 0 12px #4d3f8440; }
+.bo2-schedule-bar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+.bo2-schedule-bar--draft { border-style: dashed; background: repeating-linear-gradient(135deg, transparent 0 5px, #30334b 5px 9px); }
+.bo2-schedule-bar--awaiting_payment { background: #3a2414; border-color: #805936; }
+.bo2-schedule-bar--cancelled, .bo2-schedule-bar--completed { background: var(--mute-bg); box-shadow: none; }
