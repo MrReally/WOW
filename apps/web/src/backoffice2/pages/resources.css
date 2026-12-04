@@ -8,3 +8,7 @@
 .bo2-resource p { margin: 8px 0; color: var(--text-3); }
 .bo2-resource b { font-size: 24px; color: var(--text); }
 .bo2-resource small { color: var(--text-4); }
+.bo2-selection { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 0; }
+.bo2-selection button { padding: 6px 10px; border: 1px solid var(--line-strong); background: var(--surface-3); color: var(--text-3); font: inherit; cursor: pointer; }
+.bo2-selection button[aria-pressed=true] { background: var(--info-bg); color: var(--text); border-color: var(--accent); }
+.bo2-selection input[type=number], .bo2-resource input[type=number] { width: 64px; height: 28px; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--bg-nav); color: var(--text); font: inherit; }

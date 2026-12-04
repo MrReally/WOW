@@ -159,7 +159,31 @@ test("resources does not invent an unknown quantity", async ({ page }) => {
   await page.route("**/api/reservations/availability/query", route => route.fulfill({ json: { lines: [{ ok: null, fits: [], blocking: [], models: [{ modelId: "model-2", promisable: null, breakdown: { catalog: 12, repair: null, reserves: [], bookings: [], tentative: [] }, byDay: [] }] }] } }));
   await page.goto("/backoffice/resources");
   await page.getByRole("combobox", { name: "Добавить модель" }).selectOption("model-2");
-  await expect(page.getByText("Нет данных")).toBeVisible();
+  await expect(page.locator("article").getByText("Нет данных")).toBeVisible();
   await expect(page.getByText("Можно обещать на весь срок")).toHaveCount(0);
 });
+
+
+test("selection sends Belgrade times and fixed mixed quantities", async ({ page }) => {
+  await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "projects.view"], isOwner: false } }));
+  await page.route("**/api/equipment/models", route => route.fulfill({ json: [{ id: "a", name: "A", manufacturer: null, trackingMode: "serial" }, { id: "b", name: "B", manufacturer: null, trackingMode: "serial" }] }));
+  let received: any;
+  await page.route("**/api/reservations/availability/query", route => { received = route.request().postDataJSON(); return route.fulfill({ json: { lines: [{ ok: true, fits: ["a", "b"], blocking: [], models: ["a", "b"].map(modelId => ({ modelId, promisable: 2, breakdown: { catalog: 2, repair: 0, reserves: [], bookings: [], tentative: [] }, byDay: [] })) }] } }); });
+  await page.goto("/backoffice/resources");
+  await page.locator('input[type="datetime-local"]').nth(0).fill("2026-06-12T10:00");
+  await page.locator('input[type="datetime-local"]').nth(1).fill("2026-06-14T18:00");
+  await page.getByRole("combobox", { name: "Добавить модель" }).selectOption("a");
+  await page.getByRole("combobox", { name: "Добавить модель" }).selectOption("b");
+  await page.getByLabel("Можно смешивать модели").check();
+  await page.getByLabel("Нужно", { exact: true }).fill("3");
+  await expect.poll(() => received?.lines?.[0]?.qty).toBe(3);
+  expect(received.from).toBe("2026-06-12T08:00:00.000Z");
+  expect(received.to).toBe("2026-06-14T16:00:00.000Z");
+  expect(received.lines[0]).toMatchObject({ mode: "any", qty: 3, mixAllowed: true, models: [{ modelId: "a" }, { modelId: "b" }] });
+  await page.getByRole("button", { name: "Все вместе" }).click();
+  await page.getByLabel("Нужно A").fill("2");
+  await expect.poll(() => received?.lines?.[0]?.models?.[0]?.qty).toBe(2);
+  expect(received.lines[0].mode).toBe("all");
+});
+
 
