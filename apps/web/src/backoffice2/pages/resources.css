@@ -44,3 +44,4 @@
 .bo2-resource-details li { display: grid; gap: 4px; padding: 8px 0; border-top: 1px solid var(--line-soft); font-size: 12px; }
 .bo2-resource-details li span { color: var(--text-4); }
 .bo2-duration { color: var(--text-4); font-size: 12px; white-space: nowrap; }
+.bo2-selection input[type=text] { height: 28px; width: 190px; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--bg-nav); color: var(--text); font: inherit; }

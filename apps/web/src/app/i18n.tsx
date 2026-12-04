@@ -69,6 +69,7 @@ const dictionaries = {
     "bo2.deleteDraftConfirm": "Удалить черновик? Остатки не менялись.",
     "bo2.selection": "Подбор",
     "bo2.selectionLine": "Подбор",
+    "bo2.selectionName": "Название подбора",
     "bo2.bundle": "Комплект",
     "bo2.bookings": "Бронирования",
     "bo2.breakdown": "Почему столько",
@@ -327,6 +328,7 @@ const dictionaries = {
     "bo2.deleteDraftConfirm": "Удалить черновик? Остатки не менялись.",
     "bo2.selection": "Подбор",
     "bo2.selectionLine": "Selection",
+    "bo2.selectionName": "Selection name",
     "bo2.bundle": "Bundle",
     "bo2.bookings": "Bookings",
     "bo2.breakdown": "Availability details",
@@ -585,6 +587,7 @@ const dictionaries = {
     "bo2.deleteDraftConfirm": "Удалить черновик? Остатки не менялись.",
     "bo2.selection": "Подбор",
     "bo2.selectionLine": "Izbor",
+    "bo2.selectionName": "Naziv izbora",
     "bo2.bundle": "Komplet",
     "bo2.bookings": "Rezervacije",
     "bo2.breakdown": "Detalji dostupnosti",
@@ -894,6 +897,7 @@ export function useI18n() {
   if (!ctx) throw new Error("useI18n must be used inside I18nProvider");
   return ctx;
 }
+
 
 
 

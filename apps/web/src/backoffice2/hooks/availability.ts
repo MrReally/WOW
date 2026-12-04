@@ -8,11 +8,12 @@ export function validSelection(line: SelectionQueryLine) {
 }
 export function useSelectionAvailability(lines: SelectionQueryLine[], from: string, to: string) {
   const included = lines.filter(validSelection);
+  const payloadLines = included.map(line => ({ mode: line.mode, qty: line.mode === "any" ? line.quantity : 1, mixAllowed: line.mix, models: line.selected.map(modelId => ({ modelId, qty: line.quantities[modelId] ?? 1 })) }));
   return useQuery({
     enabled: included.length > 0 && !!from && !!to,
-    queryKey: ["bo2", "selection-availability", included, from, to],
+    queryKey: ["bo2", "selection-availability", included.map(line => line.id), payloadLines, from, to],
     queryFn: async () => {
-      const result = await api.post<Projects.AvailabilitySelectionResultDTO>("/api/reservations/availability/query", { from, to, lines: included.map(line => ({ mode: line.mode, qty: line.mode === "any" ? line.quantity : 1, mixAllowed: line.mix, models: line.selected.map(modelId => ({ modelId, qty: line.quantities[modelId] ?? 1 })) })) } satisfies Projects.AvailabilitySelectionInput);
+      const result = await api.post<Projects.AvailabilitySelectionResultDTO>("/api/reservations/availability/query", { from, to, lines: payloadLines } satisfies Projects.AvailabilitySelectionInput);
       return new Map(included.map((line, index) => [line.id, result.lines[index]!]));
     },
   });

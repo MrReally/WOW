@@ -214,18 +214,19 @@ test("resource selections retain independent models and quantities", async ({ pa
   await page.getByRole("button", { name: "+ Комплект" }).click();
   await page.getByRole("combobox", { name: "Добавить модель" }).selectOption("b");
   await expect(page.locator(".bo2-resource-details").getByRole("heading", { name: "B" })).toBeVisible();
+  await page.getByLabel("Название подбора").fill("Звук для концерта");
   await page.getByLabel("Нужно B").fill("2");
   await expect.poll(() => requestedLines).toBe(2);
   await expect(page.getByRole("button", { name: /Подбор 1/ }).getByText("Подходит")).toBeVisible();
-  await expect(page.getByRole("button", { name: /Подбор 2/ }).getByText("Подходит")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Звук для концерта/ }).getByText("Подходит")).toBeVisible();
   await page.getByRole("button", { name: /Подбор 1/ }).click();
   await expect(page.locator(".bo2-resource-details").getByRole("heading", { name: "A" })).toBeVisible();
   await expect(page.getByLabel("Нужно", { exact: true })).toHaveValue("3");
   await expect(page.getByRole("button", { name: "Убрать A" })).toBeVisible();
-  await page.getByRole("button", { name: /Подбор 2/ }).click();
+  await page.getByRole("button", { name: /Звук для концерта/ }).click();
   await expect(page.getByLabel("Нужно B")).toHaveValue("2");
   await page.getByRole("button", { name: "Удалить подбор" }).click();
-  await expect(page.getByRole("button", { name: /Подбор 2/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Звук для концерта/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Убрать A" })).toBeVisible();
 });
 
