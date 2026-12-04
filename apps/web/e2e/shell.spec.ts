@@ -38,11 +38,12 @@ test("narrow viewport keeps the previous backoffice", async ({ page }) => {
 test("resources shows availability returned for the chosen model", async ({ page }, testInfo) => {
   await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "projects.view", "projects.reservation.manage"], isOwner: false } }));
   await page.route("**/api/equipment/models", route => route.fulfill({ json: [{ id: "model-1", name: "Тестовая модель", manufacturer: "SEVER", trackingMode: "serial" }] }));
-  await page.route("**/api/reservations/availability/query", route => route.fulfill({ json: { lines: [{ ok: true, fits: ["model-1"], blocking: [], models: [{ modelId: "model-1", promisable: 7, breakdown: { catalog: 12, repair: 0, reserves: [], bookings: [], tentative: [] }, byDay: [] }] }] } }));
+  await page.route("**/api/reservations/availability/query", route => route.fulfill({ json: { lines: [{ ok: true, fits: ["model-1"], blocking: [], models: [{ modelId: "model-1", promisable: 7, breakdown: { catalog: 12, repair: 0, reserves: [], bookings: [], tentative: [] }, byDay: [{ from: "2026-06-12T08:00:00Z", to: "2026-06-13T00:00:00Z", promisable: 6 }] }] }] } }));
   await page.goto("/backoffice/resources");
   await page.getByRole("combobox", { name: "Добавить модель" }).selectOption("model-1");
   await expect(page.getByText("7", { exact: true })).toBeVisible();
-  await expect(page.getByText("Всего: 12")).toBeVisible();
+  await expect(page.getByText("Всего: 12", { exact: false })).toBeVisible();
+  await expect(page.locator(".bo2-resource-days").getByText("6", { exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("resources.png") });
   await page.getByRole("button", { name: "Убрать Тестовая модель" }).click();
   await expect(page.getByText("Модели не выбраны")).toBeVisible();
@@ -185,5 +186,6 @@ test("selection sends Belgrade times and fixed mixed quantities", async ({ page 
   await expect.poll(() => received?.lines?.[0]?.models?.[0]?.qty).toBe(2);
   expect(received.lines[0].mode).toBe("all");
 });
+
 
 
