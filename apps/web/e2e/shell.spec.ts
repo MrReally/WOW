@@ -204,13 +204,17 @@ test("resources does not invent an unknown quantity", async ({ page }) => {
 test("resource selections retain independent models and quantities", async ({ page }) => {
   await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "projects.view"], isOwner: false } }));
   await page.route("**/api/equipment/models", route => route.fulfill({ json: [{ id: "a", name: "A", manufacturer: null, trackingMode: "serial" }, { id: "b", name: "B", manufacturer: null, trackingMode: "serial" }] }));
-  await page.route("**/api/reservations/availability/query", route => { const input = route.request().postDataJSON(); return route.fulfill({ json: { lines: [{ ok: true, fits: [], blocking: [], models: input.lines[0].models.map((model: { modelId: string }) => ({ modelId: model.modelId, promisable: 5, breakdown: { catalog: 5, repair: 0, reserves: [], bookings: [], tentative: [] }, byDay: [] })) }] } }); });
+  let requestedLines = 0;
+  await page.route("**/api/reservations/availability/query", route => { const input = route.request().postDataJSON(); requestedLines = input.lines.length; return route.fulfill({ json: { lines: input.lines.map((line: { models: { modelId: string }[] }) => ({ ok: true, fits: [], blocking: [], models: line.models.map(model => ({ modelId: model.modelId, promisable: 5, breakdown: { catalog: 5, repair: 0, reserves: [], bookings: [], tentative: [] }, byDay: [] })) })) } }); });
   await page.goto("/backoffice-v2/resources");
   await page.getByRole("combobox", { name: "Добавить модель" }).selectOption("a");
   await page.getByLabel("Нужно", { exact: true }).fill("3");
   await page.getByRole("button", { name: "+ Комплект" }).click();
   await page.getByRole("combobox", { name: "Добавить модель" }).selectOption("b");
   await page.getByLabel("Нужно B").fill("2");
+  await expect.poll(() => requestedLines).toBe(2);
+  await expect(page.getByRole("button", { name: /Подбор 1/ }).getByText("Подходит")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Подбор 2/ }).getByText("Подходит")).toBeVisible();
   await page.getByRole("button", { name: /Подбор 1/ }).click();
   await expect(page.getByLabel("Нужно", { exact: true })).toHaveValue("3");
   await expect(page.getByRole("button", { name: "Убрать A" })).toBeVisible();

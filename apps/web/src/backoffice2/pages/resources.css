@@ -22,3 +22,6 @@
 .bo2-selection-lines .bo2-selection-line[aria-pressed=true] { border-color: var(--accent); color: var(--text); background: #201b36; }
 .bo2-selection-line span { color: var(--text-4); font-size: 11px; }
 .bo2-selection-add { display: grid; gap: 4px; }
+.bo2-selection-line .is-fit { color: var(--ok-text, #72dcb9); }
+.bo2-selection-line .is-blocked { color: var(--risk-text, #ffae73); }
+.bo2-selection-add button:disabled { opacity: .45; cursor: default; }
