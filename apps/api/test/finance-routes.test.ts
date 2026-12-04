@@ -12,17 +12,29 @@ async function request(permissions: Permission[], method: "GET" | "POST", url: s
   const app = Fastify();
   const createTransaction = vi.fn(async (input: unknown) => input);
   const listTransactions = vi.fn(async () => [{ id: "payroll", category: "salary" }, { id: "client", category: "prepayment" }]);
+  const listTransactionsPage = vi.fn(async () => ({ items: [], total: 0, deletedCount: 0, nextCursor: null }));
   const listAccounts = vi.fn(async () => [{ id: accountId, name: "Bank", currency: "EUR", balance: 500 }]);
   const adjustAccountBalance = vi.fn(async (input: unknown) => input);
   const createTransfer = vi.fn(async (input: unknown) => input);
   app.setErrorHandler((error, _req, reply) => reply.code((error as { status?: number }).status ?? 400).send({ message: error.message }));
-  registerFinanceRoutes(app, { auth: async () => ({ permissions, userId: assignmentId } as AuthContext) }, { createTransaction, listTransactions, listAccounts, adjustAccountBalance, createTransfer } as unknown as Finance.FinanceService, authorizeProject);
+  registerFinanceRoutes(app, { auth: async () => ({ permissions, userId: assignmentId } as AuthContext) }, { createTransaction, listTransactions, listTransactionsPage, listAccounts, adjustAccountBalance, createTransfer } as unknown as Finance.FinanceService, authorizeProject);
   const response = await app.inject({ method, url, ...(payload ? { payload } : {}) });
   await app.close();
-  return { response, createTransaction, listTransactions, adjustAccountBalance, createTransfer };
+  return { response, createTransaction, listTransactions, listTransactionsPage, adjustAccountBalance, createTransfer };
 }
 
 describe("finance permission boundaries", () => {
+  it("restricts the paginated register and validates its filters", async () => {
+    const denied = await request(["operations.finance.view"], "GET", "/api/backoffice/finance/transactions");
+    expect(denied.response.statusCode).toBe(403);
+    expect(denied.listTransactionsPage).not.toHaveBeenCalled();
+    const invalid = await request(["finance.view"], "GET", "/api/backoffice/finance/transactions?limit=101");
+    expect(invalid.response.statusCode).toBe(400);
+    expect(invalid.listTransactionsPage).not.toHaveBeenCalled();
+    const allowed = await request(["finance.view"], "GET", `/api/backoffice/finance/transactions?accountId=${accountId}&includeVoided=true&limit=5`);
+    expect(allowed.response.statusCode).toBe(200);
+    expect(allowed.listTransactionsPage).toHaveBeenCalledWith(expect.objectContaining({ accountId, includeVoided: true, limit: 5 }));
+  });
   it("permits transfers only to finance managers and takes the actor from the session", async () => {
     const input = {requestKey:projectId,fromAccountId:accountId,toAccountId:assignmentId,amount:10,receivedAmount:1170,createdByUserId:accountId};
     const denied = await request(["operations.finance.manage"], "POST", "/api/finance/transfers", input);

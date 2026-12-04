@@ -374,6 +374,7 @@ export interface FinanceService {
   updateTransactionCategory(id: ID, input: { name: string; active: boolean }): Promise<TransactionCategoryDTO>;
   createTransfer(input: CreateTransferInput): Promise<TransactionDTO[]>;
   listTransactions(filter?: { projectId?: ID; unitId?: ID; includeVoided?: boolean }): Promise<TransactionDTO[]>;
+  listTransactionsPage(filter: TransactionPageFilter): Promise<TransactionPageDTO>;
   createTransaction(input: CreateTransactionInput): Promise<TransactionDTO>;
   updateTransaction(id: ID, input: UpdateTransactionInput, actorId: ID): Promise<TransactionDTO>;
   voidTransaction(id: ID, actorId: ID): Promise<TransactionDTO>;
@@ -432,3 +433,14 @@ export interface TransactionChangedEvent {
 }
 
 export type FinanceEvent = TransactionCreatedEvent | TransactionChangedEvent;
+
+export interface TransactionPageFilter {
+  limit: number;
+  cursor?: ID;
+  accountId?: ID;
+  from?: ISODateTime;
+  to?: ISODateTime;
+  includeVoided?: boolean;
+  q?: string;
+}
+export interface TransactionPageDTO { items: TransactionDTO[]; nextCursor: ID | null; total: number; deletedCount: number }

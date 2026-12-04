@@ -204,6 +204,13 @@ export function registerFinanceRoutes(
         : client && (["prepayment", "debt_settlement"].includes(row.category) || !!row.contractorId));
     }
   );
+  app.get("/api/backoffice/finance/transactions", async req => {
+    const auth = await ctx.auth(req);
+    requirePermission(auth, "finance.view", "finance.manage");
+    const filter = z.object({ limit: z.coerce.number().int().min(1).max(100).default(30), cursor: z.string().uuid().optional(), accountId: z.string().uuid().optional(), from: z.string().datetime({offset:true}).optional(), to: z.string().datetime({offset:true}).optional(), includeVoided: z.enum(["true","false"]).optional(), q: z.string().trim().max(200).optional() }).parse(req.query);
+    if (filter.from && filter.to && Date.parse(filter.from) >= Date.parse(filter.to)) throw BadRequest("неверный период");
+    return service.listTransactionsPage({ ...filter, includeVoided: filter.includeVoided === "true" });
+  });
   app.post("/api/finance/transactions", async (req) => {
     const auth = await ctx.auth(req);
     requirePermission(auth, "finance.manage", "operations.finance.manage", "operations.payroll.manage");

@@ -1,0 +1,28 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { closePool, pool } from "../src/core/db.js";
+import { EventBus } from "../src/core/eventBus.js";
+import { runMigrations } from "../src/core/migrate.js";
+import { createModules } from "../src/registry.js";
+
+const wiring = createModules(new EventBus());
+beforeAll(async () => { await runMigrations(); });
+afterAll(async () => { await closePool(); });
+
+describe("finance page cursor", () => {
+  it("does not skip transactions with microsecond timestamps and filters deleted", async () => {
+    const account = randomUUID(), ids = [randomUUID(), randomUUID(), randomUUID()];
+    await pool.query("INSERT INTO finance.accounts(id,name,currency) VALUES($1,$2,'EUR')", [account, `Test ${account}`]);
+    for (let i = 0; i < ids.length; i++) await pool.query("INSERT INTO finance.transactions(id,account_id,kind,category,amount,currency,fx_rate_to_eur,amount_eur,note,created_at,voided_at) VALUES($1,$2,'income','other',1,'EUR',1,1,$3,$4,$5)", [ids[i], account, `test-${i}`, `2026-06-12T10:00:00.000${i + 1}Z`, i === 2 ? "2026-06-13T00:00:00Z" : null]);
+    const first = await wiring.finance.service.listTransactionsPage({ accountId: account, limit: 1 });
+    expect(first.total).toBe(2);
+    expect(first.deletedCount).toBe(1);
+    expect(first.items[0]!.id).toBe(ids[1]);
+    expect(first.nextCursor).toBe(ids[1]);
+    const second = await wiring.finance.service.listTransactionsPage({ accountId: account, limit: 1, cursor: first.nextCursor! });
+    expect(second.items.map(item => item.id)).toEqual([ids[0]]);
+    expect(second.nextCursor).toBeNull();
+    expect((await wiring.finance.service.listTransactionsPage({ accountId: account, limit: 10, includeVoided: true })).total).toBe(3);
+    expect((await wiring.finance.service.listTransactionsPage({ accountId: account, limit: 10, q: "test-0" })).items.map(item => item.id)).toEqual([ids[0]]);
+  });
+});

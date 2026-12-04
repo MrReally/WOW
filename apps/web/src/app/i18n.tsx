@@ -98,6 +98,12 @@ const dictionaries = {
     "bo2.address": "Адрес",
     "bo2.balance": "Баланс",
     "bo2.noAccounts": "Нет счетов",
+    "bo2.allAccounts": "Все счета",
+    "bo2.noTransactions": "Нет операций",
+    "bo2.loadMore": "Показать ещё",
+    "bo2.category": "Категория",
+    "bo2.amount": "Сумма",
+    "bo2.comment": "Комментарий",
     "bo2.myOperations": "Мои операции",
     "bo2.selectProject": "Выберите проект",
     "bo2.stage": "Этап",
@@ -332,6 +338,12 @@ const dictionaries = {
     "bo2.address": "Адрес",
     "bo2.balance": "Баланс",
     "bo2.noAccounts": "Нет счетов",
+    "bo2.allAccounts": "All accounts",
+    "bo2.noTransactions": "No transactions",
+    "bo2.loadMore": "Load more",
+    "bo2.category": "Category",
+    "bo2.amount": "Amount",
+    "bo2.comment": "Comment",
     "bo2.myOperations": "Мои операции",
     "bo2.selectProject": "Выберите проект",
     "bo2.stage": "Этап",
@@ -566,6 +578,12 @@ const dictionaries = {
     "bo2.address": "Адрес",
     "bo2.balance": "Баланс",
     "bo2.noAccounts": "Нет счетов",
+    "bo2.allAccounts": "Svi računi",
+    "bo2.noTransactions": "Nema transakcija",
+    "bo2.loadMore": "Prikaži još",
+    "bo2.category": "Kategorija",
+    "bo2.amount": "Iznos",
+    "bo2.comment": "Komentar",
     "bo2.myOperations": "Мои операции",
     "bo2.selectProject": "Выберите проект",
     "bo2.stage": "Этап",
@@ -822,3 +840,4 @@ export function useI18n() {
   if (!ctx) throw new Error("useI18n must be used inside I18nProvider");
   return ctx;
 }
+

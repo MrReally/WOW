@@ -221,3 +221,20 @@ test("draft deletion requires confirmation and restores a copy", async ({ page }
   await expect(page.getByRole("heading", { name: "В-002" })).toBeVisible();
 });
 
+
+test("finance register loads additional pages and includes deleted only on request", async ({ page }) => {
+  await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "finance.view"], isOwner: false } }));
+  await page.route("**/api/finance/accounts", route => route.fulfill({ json: [{ id: "a1", name: "Касса", balance: 125, currency: "EUR" }] }));
+  await page.route("**/api/backoffice/finance/transactions?**", route => {
+    const params = new URL(route.request().url()).searchParams;
+    const row = (id: string, note: string, voidedAt: string | null = null) => ({ id, note, accountId: "a1", category: "other", amount: 10, currency: "EUR", kind: "income", createdAt: "2026-06-10T10:00:00Z", voidedAt });
+    const items = params.get("includeVoided") === "true" ? [row("3", "Удалённая запись", "2026-06-11T00:00:00Z")] : params.has("cursor") ? [row("2", "Вторая запись")] : [row("1", "Первая запись")];
+    return route.fulfill({ json: { items, total: 2, deletedCount: 1, nextCursor: params.has("cursor") || params.get("includeVoided") === "true" ? null : "1" } });
+  });
+  await page.goto("/backoffice/finance?tab=operations");
+  await expect(page.getByText("Первая запись")).toBeVisible();
+  await page.getByRole("button", { name: "Показать ещё" }).click();
+  await expect(page.getByText("Вторая запись")).toBeVisible();
+  await page.getByLabel(/Показать удалённые/).check();
+  await expect(page.getByText("Удалённая запись")).toBeVisible();
+});

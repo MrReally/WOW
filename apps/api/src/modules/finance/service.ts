@@ -360,6 +360,29 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
       );
       return rows.map(txDTO);
     },
+    async listTransactionsPage(filter) {
+      const params: unknown[] = [];
+      const conditions: string[] = [];
+      const add = (condition: (index: number) => string, value: unknown) => { params.push(value); conditions.push(condition(params.length)); };
+      if (filter.accountId) add(n => `t.account_id=$${n}`, filter.accountId);
+      if (filter.from) add(n => `t.created_at >= $${n}::timestamptz`, filter.from);
+      if (filter.to) add(n => `t.created_at < $${n}::timestamptz`, filter.to);
+      if (filter.q) add(n => `(t.note ILIKE '%' || $${n} || '%' OR t.category ILIKE '%' || $${n} || '%')`, filter.q);
+      const base = conditions.length ? conditions.join(" AND ") : "TRUE";
+      const count = await one<{total:string;deleted:string}>(db, `SELECT COUNT(*) FILTER (WHERE $${params.length+1}::boolean OR t.voided_at IS NULL)::text AS total, COUNT(*) FILTER (WHERE t.voided_at IS NOT NULL)::text AS deleted FROM finance.transactions t WHERE ${base}`, [...params, !!filter.includeVoided]);
+      if (!filter.includeVoided) conditions.push("t.voided_at IS NULL");
+      if (filter.cursor) {
+        const cursor = await one<{id:string}>(db, "SELECT id FROM finance.transactions WHERE id=$1", [filter.cursor]);
+        if (!cursor) throw BadRequest("неверный курсор");
+        add(n => `(t.created_at,t.id) < (SELECT created_at,id FROM finance.transactions WHERE id=$${n})`, filter.cursor);
+      }
+      const where = conditions.length ? conditions.join(" AND ") : "TRUE";
+      params.push(filter.limit + 1);
+      const rows = await query<TxRow>(db, `SELECT t.*, (SELECT c.name FROM finance.transaction_categories c WHERE c.id=t.category_id) AS category_name FROM finance.transactions t WHERE ${where} ORDER BY t.created_at DESC,t.id DESC LIMIT $${params.length}`, params);
+      const hasMore = rows.length > filter.limit;
+      const items = rows.slice(0, filter.limit).map(txDTO);
+      return { items, nextCursor: hasMore ? items.at(-1)?.id ?? null : null, total: Number(count?.total ?? 0), deletedCount: Number(count?.deleted ?? 0) };
+    },
     async createTransaction(input) {
       if (!Number.isFinite(input.amount) || input.amount <= 0 || input.amount >= 1_000_000_000_000 || Math.abs(input.amount * 100 - Math.round(input.amount * 100)) > 0.000001) throw BadRequest("сумма должна быть положительной, не более двух знаков после запятой");
       if (input.category === "adjustment") throw BadRequest("корректировка остатка проводится отдельной командой");
