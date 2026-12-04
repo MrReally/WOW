@@ -214,7 +214,18 @@ export function registerProjectsRoutes(
   });
 
   // ── Projects ──
-  app.get<{ Querystring: { mine?: string } }>("/api/backoffice/projects", async req => {
+    app.get("/api/backoffice/projects/page", async req => {
+      const auth = await ctx.auth(req);
+      requirePermission(auth, "projects.view", "operations.view");
+      const filter = z.object({ limit: z.coerce.number().int().min(1).max(100).default(30), cursor: z.string().uuid().optional(), status: z.enum(PROJECT_STATUSES as [string, ...string[]]).optional(), from: z.string().datetime({ offset: true }).optional(), to: z.string().datetime({ offset: true }).optional(), q: z.string().trim().max(200).optional(), mine: z.enum(["true", "false"]).optional() }).parse(req.query);
+      if (filter.from && filter.to && Date.parse(filter.from) >= Date.parse(filter.to)) throw BadRequest("неверный период");
+      const seesAll = auth.permissions.includes("projects.manage") || auth.permissions.includes("projects.reservation.manage");
+      const allMine = filter.mine === "true" && auth.isOwner && auth.operationsShowAllProjects;
+      const scoped = !allMine && (filter.mine === "true" || !seesAll);
+      const result = await service.listProjectsPageReadOnly({ ...filter, ...(scoped ? { userId: auth.userId } : {}) } as Parameters<typeof service.listProjectsPageReadOnly>[0]);
+      return { ...result, items: visibleProjectNotes(result.items, auth.permissions.includes("projects.note.view")) };
+    });
+    app.get<{ Querystring: { mine?: string } }>("/api/backoffice/projects", async req => {
     const auth = await ctx.auth(req);
     requirePermission(auth, "projects.view", "operations.view");
     const seesAll = auth.permissions.includes("projects.manage") || auth.permissions.includes("projects.reservation.manage");

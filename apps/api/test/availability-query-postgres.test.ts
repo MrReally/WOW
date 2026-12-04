@@ -14,6 +14,22 @@ beforeAll(async () => { await runMigrations(); });
 afterAll(async () => { await closePool(); });
 
 describe("availability selection against PostgreSQL", () => {
+  it("paginates a read-only project search without exposing unassigned projects", async () => {
+    const marker = `Page-${randomUUID()}`;
+    const client = await wiring.projects.service.createClient({ name: marker });
+    const first = await wiring.projects.service.createProject({ name: "First", clientId: client.id, startsAt: "2026-06-12T08:00:00Z", endsAt: "2026-06-14T16:00:00Z" });
+    const second = await wiring.projects.service.createProject({ name: "Second", clientId: client.id, startsAt: "2026-06-12T08:00:00Z", endsAt: "2026-06-14T16:00:00Z" });
+    await pool.query("UPDATE projects.projects SET created_at=$2 WHERE id=$1", [first.id, "2026-06-12T10:00:00.000001Z"]);
+    await pool.query("UPDATE projects.projects SET created_at=$2 WHERE id=$1", [second.id, "2026-06-12T10:00:00.000002Z"]);
+    const page1 = await wiring.projects.service.listProjectsPageReadOnly({ q: marker, limit: 1 });
+    expect(page1.total).toBe(2);
+    expect(page1.items.map(p => p.id)).toEqual([second.id]);
+    const page2 = await wiring.projects.service.listProjectsPageReadOnly({ q: marker, limit: 1, cursor: page1.nextCursor! });
+    expect(page2.items.map(p => p.id)).toEqual([first.id]);
+    expect(page2.nextCursor).toBeNull();
+    expect((await wiring.projects.service.listProjectsPageReadOnly({ q: marker, limit: 10, userId: randomUUID() })).total).toBe(0);
+    await expect(wiring.projects.service.listProjectsPageReadOnly({ q: marker, limit: 10, cursor: first.id, userId: randomUUID() })).rejects.toThrow();
+  });
   it("uses real stock and reservations and hides an unassigned project ID", async () => {
     const suffix = randomUUID().slice(0, 8);
     const type = await wiring.equipment.service.createType({ name: `Selection ${suffix}`, trackingMode: "serial" });

@@ -764,6 +764,27 @@ export function createProjectsService(
         : await query<ProjectRow>(db, `SELECT * FROM projects.projects ORDER BY starts_at`);
       return rows.map(projectDTO);
     },
+    async listProjectsPageReadOnly(filter) {
+      const params: unknown[] = [];
+      const conditions: string[] = [];
+      const add = (sql: (n: number) => string, value: unknown) => { params.push(value); conditions.push(sql(params.length)); };
+      if (filter.userId) add(n => `EXISTS (SELECT 1 FROM projects.assignments a WHERE a.project_id=p.id AND a.user_id=$${n} AND a.status IN ('added','accepted'))`, filter.userId);
+      if (filter.status) add(n => `p.status=$${n}`, filter.status);
+      if (filter.from) add(n => `p.ends_at >= $${n}::timestamptz`, filter.from);
+      if (filter.to) add(n => `p.starts_at < $${n}::timestamptz`, filter.to);
+      if (filter.q) add(n => `(p.name ILIKE '%' || $${n} || '%' OR EXISTS (SELECT 1 FROM projects.clients c WHERE c.id=p.client_id AND c.name ILIKE '%' || $${n} || '%'))`, filter.q);
+      const base = conditions.length ? conditions.join(" AND ") : "TRUE";
+      const total = await one<{ count: string }>(db, `SELECT count(*)::text AS count FROM projects.projects p WHERE ${base}`, params);
+      if (filter.cursor) {
+        const cursor = await one<{ id: string }>(db, `SELECT p.id FROM projects.projects p WHERE p.id=$${params.length + 1} AND ${base}`, [...params, filter.cursor]);
+        if (!cursor) throw BadRequest("неверный курсор");
+        add(n => `(p.created_at,p.id) < (SELECT created_at,id FROM projects.projects WHERE id=$${n})`, filter.cursor);
+      }
+      params.push(filter.limit + 1);
+      const rows = await query<ProjectRow>(db, `SELECT p.* FROM projects.projects p WHERE ${conditions.length ? conditions.join(" AND ") : "TRUE"} ORDER BY p.created_at DESC,p.id DESC LIMIT $${params.length}`, params);
+      const items = rows.slice(0, filter.limit).map(projectDTO);
+      return { items, nextCursor: rows.length > filter.limit ? items.at(-1)?.id ?? null : null, total: Number(total?.count ?? 0) };
+    },
     async getAvailabilityProjectContext(id, userId) {
       return one<{ status: Projects.ProjectStatus; assigned: boolean }>(db,
         `SELECT p.status, EXISTS (SELECT 1 FROM projects.assignments a WHERE a.project_id=p.id AND a.user_id=$2 AND a.status IN ('added','accepted')) AS assigned FROM projects.projects p WHERE p.id=$1`,
