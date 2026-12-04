@@ -51,10 +51,10 @@ test("resources shows availability returned for the chosen model", async ({ page
 
 
 test("warehouse documents hide deleted entries and open a document", async ({ page }, testInfo) => {
-  await page.route("**/api/operations/documents", route => route.fulfill({ json: [
+  await page.route("**/api/backoffice/warehouse/documents?**", route => { const include = new URL(route.request().url()).searchParams.get("includeDeleted") === "true"; const documents = [
     { id: "doc-1", number: "В-001", kind: "issue", status: "draft", version: 1, documentAt: "2026-06-10T10:00:00Z", payload: { kind: "issue", projectId: "p", unitIds: [] } },
     { id: "doc-2", number: "В-002", kind: "return", status: "reversed", version: 1, documentAt: "2026-06-10T10:00:00Z", payload: { kind: "return", projectId: "p", expectedUnitIds: [], returnedUnitIds: [] } },
-  ] }));
+  ]; return route.fulfill({ json: { items: documents.filter(doc => include || doc.status !== "reversed"), deletedCount: 1 } }); });
   await page.route("**/api/equipment/units?includeArchived=true", route => route.fulfill({ json: [{ id: "unit-1", modelId: "model-1", assetTag: "TAG-1", serial: "SN-1", status: "in_stock" }] }));
   await page.route("**/api/equipment/models?includeArchived=true", route => route.fulfill({ json: [{ id: "model-1", name: "Пульт" }] }));
   await page.route("**/api/operations/documents/doc-1", route => route.fulfill({ json: { id: "doc-1", number: "В-001", kind: "issue", status: "draft", version: 1, documentAt: "2026-06-10T10:00:00Z", payload: { kind: "issue", projectId: "p", unitIds: ["unit-1"] } } }));
@@ -201,8 +201,8 @@ test("draft deletion requires confirmation and restores a copy", async ({ page }
   await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "warehouse.view", "warehouse.issue"], isOwner: false } }));
   let documents = [{ id: "draft", number: "В-001", kind: "issue", status: "draft", version: 1, documentAt: "2026-06-10T10:00:00Z", payload: { kind: "issue", projectId: "p", unitIds: [] } }];
   let deletes = 0;
-  await page.route("**/api/operations/documents", route => route.fulfill({ json: documents }));
-  await page.route("**/api/operations/documents/draft/reverse", route => { deletes++; documents[0]!.status = "reversed"; return route.fulfill({ json: documents[0] }); });
+  await page.route("**/api/backoffice/warehouse/documents?**", route => { const include = new URL(route.request().url()).searchParams.get("includeDeleted") === "true"; return route.fulfill({ json: { items: documents.filter(doc => include || doc.status !== "reversed"), deletedCount: documents.filter(doc => doc.status === "reversed").length } }); });
+  await page.route("**/api/operations/documents/draft/delete-draft", route => { deletes++; documents[0]!.status = "reversed"; return route.fulfill({ json: documents[0] }); });
   await page.route("**/api/operations/documents/draft/restore", route => { const copy = { ...documents[0]!, id: "copy", number: "В-002", status: "draft" }; documents = [...documents, copy]; return route.fulfill({ json: copy }); });
   await page.route("**/api/operations/documents/*", route => { const id = new URL(route.request().url()).pathname.split("/").at(-1); const doc = documents.find(value => value.id === id); return doc ? route.fulfill({ json: doc }) : route.fulfill({ status: 404, json: {} }); });
   await page.route("**/api/equipment/units?includeArchived=true", route => route.fulfill({ json: [] }));
