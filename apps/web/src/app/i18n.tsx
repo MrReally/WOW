@@ -148,6 +148,10 @@ const dictionaries = {
     "bo2.lines": "Строки",
     "bo2.note": "Примечание",
     "bo2.pickup": "Забор",
+    "bo2.duration": "Длительность",
+    "bo2.durationDays": "сут",
+    "bo2.durationHours": "ч",
+    "bo2.durationMinutes": "мин",
     "bo2.return": "Возврат",
     "bo2.addModel": "Добавить модель",
     "bo2.chooseModel": "Выберите модель",
@@ -402,6 +406,10 @@ const dictionaries = {
     "bo2.lines": "Строки",
     "bo2.note": "Примечание",
     "bo2.pickup": "Забор",
+    "bo2.duration": "Duration",
+    "bo2.durationDays": "d",
+    "bo2.durationHours": "h",
+    "bo2.durationMinutes": "min",
     "bo2.return": "Возврат",
     "bo2.addModel": "Добавить модель",
     "bo2.chooseModel": "Выберите модель",
@@ -656,6 +664,10 @@ const dictionaries = {
     "bo2.lines": "Строки",
     "bo2.note": "Примечание",
     "bo2.pickup": "Забор",
+    "bo2.duration": "Trajanje",
+    "bo2.durationDays": "d",
+    "bo2.durationHours": "č",
+    "bo2.durationMinutes": "min",
     "bo2.return": "Возврат",
     "bo2.addModel": "Добавить модель",
     "bo2.chooseModel": "Выберите модель",
@@ -882,6 +894,7 @@ export function useI18n() {
   if (!ctx) throw new Error("useI18n must be used inside I18nProvider");
   return ctx;
 }
+
 
 
 

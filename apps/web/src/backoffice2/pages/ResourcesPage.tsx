@@ -29,15 +29,27 @@ export function ResourcesPage() {
   const choices = (models.data ?? []).filter(model => active.selected.includes(model.id));
   const fromIso = asIso(from), toIso = asIso(to);
   const valid = !!fromIso && !!toIso && Date.parse(fromIso) < Date.parse(toIso) && Date.parse(toIso) - Date.parse(fromIso) <= 366 * 86400_000;
+  const durationMinutes = valid ? Math.floor((Date.parse(toIso) - Date.parse(fromIso)) / 60_000) : 0;
+  const days = Math.floor(durationMinutes / 1440), hours = Math.floor((durationMinutes % 1440) / 60), minutes = durationMinutes % 60;
+  const duration = [days ? `${days} ${t("bo2.durationDays")}` : "", hours ? `${hours} ${t("bo2.durationHours")}` : "", minutes ? `${minutes} ${t("bo2.durationMinutes")}` : ""].filter(Boolean).join(" ");
   const validQuantity = active.mode === "any" ? Number.isInteger(active.quantity) && active.quantity > 0 : choices.every(model => Number.isInteger(active.quantities[model.id] ?? 1) && (active.quantities[model.id] ?? 1) > 0);
   const availability = useSelectionAvailability(lines, valid ? fromIso : "", valid ? toIso : "");
   const selectionResult = availability.data?.get(active.id);
   const selectedModel = choices.find(model => model.id === selectedModelId) ?? choices[0];
   const selectedAvailability = selectionResult?.models.find(model => model.modelId === selectedModel?.id);
+  const summarize = (line: Selection) => {
+    if (!validSelection(line)) return t("bo2.amountInvalid");
+    const result = availability.data?.get(line.id);
+    if (!result) return valid && availability.isFetching ? `${t("bo2.loading")}…` : t("bo2.noData");
+    if (result.ok === null) return t("bo2.noData");
+    const ids = result.ok ? result.fits : result.blocking;
+    const names = ids.map(id => (models.data ?? []).find(model => model.id === id)).filter(model => model !== undefined).map(model => [model.manufacturer, model.name].filter(Boolean).join(" "));
+    return `${result.ok ? t("bo2.fits") : t("bo2.notEnough")}${names.length ? `: ${names.join(", ")}` : ""}`;
+  };
   return <div className="bo2-resources">
     <div className="bo2-resources-toolbar"><select aria-label={t("bo2.addModel")} disabled={active.selected.length >= 40} value="" onChange={event => { const id = event.target.value; if (id) update(line => ({ ...line, selected: [...line.selected, id] })); }}><option value="">+ {t("bo2.addModel")}</option>{(models.data ?? []).filter(model => !active.selected.includes(model.id)).map(model => <option key={model.id} value={model.id} disabled={distinctModels.size >= 40 && !distinctModels.has(model.id)}>{[model.manufacturer, model.name].filter(Boolean).join(" ")}</option>)}</select>
-      <label>{t("bo2.pickup")} <input type="datetime-local" value={from} onChange={event => setFrom(event.target.value)} /></label><label>{t("bo2.return")} <input type="datetime-local" value={to} onChange={event => setTo(event.target.value)} /></label></div>
-    <div className="bo2-selection-lines"><strong>{t("bo2.selection")}</strong>{lines.map((line, index) => { const result = availability.data?.get(line.id); return <button key={line.id} type="button" className="bo2-selection-line" aria-pressed={active.id === line.id} onClick={() => setActiveId(line.id)}><strong>{t("bo2.selectionLine")} {index + 1}</strong><span>{line.mode === "any" ? t("bo2.anyModel") : t("bo2.allModels")} · {line.selected.length}</span>{line.selected.length > 0 && <span className={result?.ok === true ? "is-fit" : result?.ok === false ? "is-blocked" : ""}>{!validSelection(line) ? t("bo2.amountInvalid") : result ? result.ok === null ? t("bo2.noData") : result.ok ? t("bo2.fits") : t("bo2.notEnough") : valid && availability.isFetching ? `${t("bo2.loading")}…` : t("bo2.noData")}</span>}</button>; })}<div className="bo2-selection-add"><button type="button" disabled={lines.length >= 40} onClick={() => addLine("any")}>+ {t("bo2.anyModel")}</button><button type="button" disabled={lines.length >= 40} onClick={() => addLine("all")}>+ {t("bo2.bundle")}</button></div>{lines.length > 1 && <button type="button" onClick={() => { const remaining = lines.filter(line => line.id !== active.id); setLines(remaining); setActiveId(remaining[0]!.id); }}>{t("bo2.removeSelection")}</button>}</div>
+      <label>{t("bo2.pickup")} <input type="datetime-local" value={from} onChange={event => setFrom(event.target.value)} /></label><label>{t("bo2.return")} <input type="datetime-local" value={to} onChange={event => setTo(event.target.value)} /></label>{valid && <span className="bo2-duration" aria-label={t("bo2.duration")}>{duration}</span>}</div>
+    <div className="bo2-selection-lines"><strong>{t("bo2.selection")}</strong>{lines.map((line, index) => { const result = availability.data?.get(line.id); return <button key={line.id} type="button" className="bo2-selection-line" aria-pressed={active.id === line.id} onClick={() => setActiveId(line.id)}><strong>{t("bo2.selectionLine")} {index + 1}</strong><span>{line.mode === "any" ? t("bo2.anyModel") : t("bo2.allModels")} · {line.selected.length}</span>{line.selected.length > 0 && <span className={result?.ok === true ? "is-fit" : result?.ok === false ? "is-blocked" : ""}>{summarize(line)}</span>}</button>; })}<div className="bo2-selection-add"><button type="button" disabled={lines.length >= 40} onClick={() => addLine("any")}>+ {t("bo2.anyModel")}</button><button type="button" disabled={lines.length >= 40} onClick={() => addLine("all")}>+ {t("bo2.bundle")}</button></div>{lines.length > 1 && <button type="button" onClick={() => { const remaining = lines.filter(line => line.id !== active.id); setLines(remaining); setActiveId(remaining[0]!.id); }}>{t("bo2.removeSelection")}</button>}</div>
     {choices.length > 0 && <div className="bo2-selection"><strong>{t("bo2.selection")}</strong><div role="group" aria-label={t("bo2.selection")}><button type="button" aria-pressed={active.mode === "any"} onClick={() => update(line => ({ ...line, mode: "any" }))}>{t("bo2.anyModel")}</button><button type="button" aria-pressed={active.mode === "all"} onClick={() => update(line => ({ ...line, mode: "all" }))}>{t("bo2.allModels")}</button></div>{active.mode === "any" && <><label>{t("bo2.required")} <input type="number" min="1" value={active.quantity} onChange={event => { const quantity = Number(event.target.value); update(line => ({ ...line, quantity })); }} /></label><label><input type="checkbox" checked={active.mix} onChange={event => { const mix = event.target.checked; update(line => ({ ...line, mix })); }} /> {t("bo2.mix")}</label></>}{selectionResult && <span>{selectionResult.ok === null ? t("bo2.noData") : selectionResult.ok ? t("bo2.fits") : t("bo2.notEnough")}</span>}</div>}
     {!validQuantity ? <p>{t("bo2.amountInvalid")}</p> : !valid ? <p>{t("bo2.periodInvalid")}</p> : models.isLoading ? <p>{t("bo2.loading")}…</p> : models.isError || availability.isError ? <p>{t("bo2.requestFailed")}</p> : choices.length === 0 ? <p>{t("bo2.noModels")}</p> : <div className="bo2-resource-layout"><div className="bo2-resource-list">{choices.map(model => {
       const row = selectionResult?.models.find(value => value.modelId === model.id);
@@ -45,6 +57,7 @@ export function ResourcesPage() {
     })}</div>{selectedModel && <ResourceDetails model={selectedModel} availability={selectedAvailability} from={fromIso} to={toIso} />}</div>}
   </div>;
 }
+
 
 
 

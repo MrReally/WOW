@@ -43,3 +43,4 @@
 .bo2-resource-details ul { padding: 0; list-style: none; }
 .bo2-resource-details li { display: grid; gap: 4px; padding: 8px 0; border-top: 1px solid var(--line-soft); font-size: 12px; }
 .bo2-resource-details li span { color: var(--text-4); }
+.bo2-duration { color: var(--text-4); font-size: 12px; white-space: nowrap; }

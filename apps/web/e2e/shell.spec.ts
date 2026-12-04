@@ -50,6 +50,7 @@ test("resources shows availability returned for the chosen model", async ({ page
   await page.getByRole("combobox", { name: "Добавить модель" }).selectOption("model-1");
   await expect(page.locator("article").getByText("7", { exact: true })).toBeVisible();
   await expect(page.locator(".bo2-resource-details").getByText("7", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Подбор 1/ })).toContainText("SEVER Тестовая модель");
   await expect(page.getByText("Всего: 12", { exact: false })).toBeVisible();
   await expect(page.locator(".bo2-resource-days").getByText("6", { exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("resources.png") });
@@ -267,6 +268,15 @@ test("selection sends Belgrade times and fixed mixed quantities", async ({ page 
   await page.getByLabel("Нужно A").fill("2");
   await expect.poll(() => received?.lines?.[0]?.models?.[0]?.qty).toBe(2);
   expect(received.lines[0].mode).toBe("all");
+});
+
+test("resource duration follows the Belgrade daylight-saving transition", async ({ page }) => {
+  await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "projects.view"], isOwner: false } }));
+  await page.route("**/api/equipment/models", route => route.fulfill({ json: [] }));
+  await page.goto("/backoffice-v2/resources");
+  await page.locator('input[type="datetime-local"]').nth(0).fill("2026-03-29T00:00");
+  await page.locator('input[type="datetime-local"]').nth(1).fill("2026-03-30T00:00");
+  await expect(page.getByLabel("Длительность")).toHaveText("23 ч");
 });
 
 
