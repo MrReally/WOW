@@ -758,6 +758,11 @@ export function createProjectsService(
         : await query<ProjectRow>(db, `SELECT * FROM projects.projects ORDER BY starts_at`);
       return rows.map(projectDTO);
     },
+    async getAvailabilityProjectContext(id, userId) {
+      return one<{ status: Projects.ProjectStatus; assigned: boolean }>(db,
+        `SELECT p.status, EXISTS (SELECT 1 FROM projects.assignments a WHERE a.project_id=p.id AND a.user_id=$2 AND a.status IN ('added','accepted')) AS assigned FROM projects.projects p WHERE p.id=$1`,
+        [id, userId]);
+    },
     async getProject(id) {
       await activateDueProjects();
       const row = await one<ProjectRow>(db, `SELECT * FROM projects.projects WHERE id=$1`, [id]);

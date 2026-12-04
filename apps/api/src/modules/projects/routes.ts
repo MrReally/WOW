@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { Projects } from "@sever/contracts";
+import { queryAvailability, type StockBreakdownLoader } from "./availabilityQuery.js";
 import { OPERATION_UNIT_MARK_STATUSES, PROJECT_CHECKLIST_GROUPS, PROJECT_STATUSES, PROJECT_TASK_STATUSES } from "@sever/contracts";
 import type { RouteContext } from "../../core/module.js";
 import { requirePermission } from "../../core/auth.js";
@@ -194,7 +195,8 @@ const reminderSchema = z.object({
 export function registerProjectsRoutes(
   app: FastifyInstance,
   ctx: RouteContext,
-  service: Projects.ProjectsService
+  service: Projects.ProjectsService,
+  loadStock?: StockBreakdownLoader
 ): void {
   const visibleProjectNote = (project: Projects.ProjectDTO | null, canView: boolean) =>
     project && !canView ? { ...project, note: null } : project;
@@ -355,6 +357,22 @@ export function registerProjectsRoutes(
     requirePermission(auth, "projects.reservation.manage", "warehouse.issue", "apex.view");
     const q = z.object({ modelId: z.string().uuid(), startsAt: z.string(), endsAt: z.string() }).parse(req.query);
     return service.findOverlapping(q.modelId, q.startsAt, q.endsAt);
+  });
+  app.post("/api/reservations/availability/query", async req => {
+    const auth = await ctx.auth(req);
+    requirePermission(auth, "projects.view", "projects.reservation.manage", "warehouse.issue", "apex.view");
+    const model = z.object({ modelId: z.string().uuid(), qty: z.number().int().positive().optional() });
+    const line = z.object({ mode: z.enum(["any", "all"]), qty: z.number().int().positive().optional(), mixAllowed: z.boolean().optional(), models: z.array(model).min(1).max(40) }).superRefine((value, ctx) => {
+      if (value.mode === "any" && value.qty === undefined) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Укажите количество" });
+      if (new Set(value.models.map(entry => entry.modelId)).size !== value.models.length) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Модель повторяется" });
+    });
+    const body = z.object({ from: z.string().datetime({ offset: true }), to: z.string().datetime({ offset: true }), lines: z.array(line).min(1).max(40) }).parse(req.body);
+    const duration = Date.parse(body.to) - Date.parse(body.from);
+    if (duration <= 0 || duration > 366 * 86400_000) throw BadRequest("Период должен быть положительным и не превышать 366 дней");
+    if (new Set(body.lines.flatMap(entry => entry.models.map(model => model.modelId))).size > 40) throw BadRequest("Не более 40 моделей");
+    if (!loadStock) throw new Error("Availability stock loader is unavailable");
+    const seesAll = auth.permissions.includes("projects.manage") || auth.permissions.includes("projects.reservation.manage");
+    return queryAvailability(body, { availability: service.reservationAvailability, overlaps: service.findOverlapping, stock: loadStock, project: id => service.getAvailabilityProjectContext(id, auth.userId) }, seesAll);
   });
   app.get<{ Querystring: { modelId: string; startsAt: string; endsAt: string } }>("/api/reservations/availability", async (req) => {
     const auth = await ctx.auth(req);

@@ -1,3 +1,4 @@
+import "./components.css";
 import { PROJECT_CHECKLIST_GROUPS, type Projects } from "@sever/contracts";
 import { useI18n } from "../../app/i18n.tsx";
 
@@ -8,4 +9,5 @@ export function StageBar({ stage, draft = false }: { stage: Projects.ProjectChec
   if (!draft && current < 0) return null;
   return <div className="bo2-stage"><span>{draft ? t("bo2.notStarted") : `${current + 1}/${PROJECT_CHECKLIST_GROUPS.length} · ${t(keys[stage])}`}</span><div>{PROJECT_CHECKLIST_GROUPS.map((step, index) => <span key={step} title={t(keys[step])} className={index < current ? "is-done" : index === current ? "is-current" : ""} />)}</div></div>;
 }
+
 

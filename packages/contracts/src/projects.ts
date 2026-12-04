@@ -700,6 +700,8 @@ export interface ProjectsService {
   // Projects
   listProjects(filter?: { status?: ProjectStatus }): Promise<ProjectDTO[]>;
   getProject(id: ID): Promise<ProjectDTO | null>;
+  /** Read-only context for availability; does not advance projects or generate a series. */
+  getAvailabilityProjectContext(id: ID, userId: ID): Promise<{ status: ProjectStatus; assigned: boolean } | null>;
   createProject(input: CreateProjectInput): Promise<ProjectDTO>;
   duplicateProject(id: ID, input: DuplicateProjectInput): Promise<ProjectDTO>;
   createProjectSeries(projectId: ID, input: CreateProjectSeriesInput): Promise<ProjectSeriesDTO>;
@@ -1008,3 +1010,25 @@ export type ProjectsEvent =
   | ProjectPingCreatedEvent
   | ProjectPingConfirmedEvent
   | ProjectPingDeclinedEvent;
+
+/** Read-only selection request. Mixing reserves a fixed quantity of each model for the full interval. */
+export interface AvailabilitySelectionInput {
+  from: ISODateTime;
+  to: ISODateTime;
+  lines: { mode: "any" | "all"; qty?: number; mixAllowed?: boolean; models: { modelId: ID; qty?: number }[] }[];
+}
+export interface AvailabilityBookingDTO {
+  projectId: ID | null;
+  startsAt: ISODateTime;
+  endsAt: ISODateTime;
+  qty: number;
+}
+export interface AvailabilityModelSelectionDTO {
+  modelId: ID;
+  promisable: number | null;
+  breakdown: { catalog: number; repair: number | null; reserves: AvailabilityBookingDTO[]; bookings: AvailabilityBookingDTO[]; tentative: AvailabilityBookingDTO[] };
+  byDay: { from: ISODateTime; to: ISODateTime; promisable: number | null }[];
+}
+export interface AvailabilitySelectionResultDTO {
+  lines: { ok: boolean | null; fits: ID[]; blocking: ID[]; models: AvailabilityModelSelectionDTO[] }[];
+}

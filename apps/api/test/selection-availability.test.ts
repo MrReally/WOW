@@ -19,3 +19,9 @@ describe("fixed selection availability", () => {
     expect(() => selectionAvailability("any", 1, true, [models[0]!, models[0]!])).toThrow();
   });
 });
+
+it("keeps availability unknown when repair counts are unavailable", () => {
+  expect(selectionAvailability("any", 4, true, [{ modelId: "a", available: 2 }, { modelId: "b", available: null }]).ok).toBeNull();
+  expect(selectionAvailability("any", 2, true, [{ modelId: "a", available: 2 }, { modelId: "b", available: null }]).ok).toBe(true);
+  expect(selectionAvailability("all", 1, false, [{ modelId: "a", available: null }, { modelId: "b", available: 0 }]).ok).toBe(false);
+});

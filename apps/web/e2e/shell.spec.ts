@@ -37,8 +37,8 @@ test("narrow viewport keeps the previous backoffice", async ({ page }) => {
 
 test("resources shows availability returned for the chosen model", async ({ page }, testInfo) => {
   await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "projects.view", "projects.reservation.manage"], isOwner: false } }));
-  await page.route("**/api/equipment/models", route => route.fulfill({ json: [{ id: "model-1", name: "Тестовая модель", manufacturer: "SEVER" }] }));
-  await page.route("**/api/reservations/availability?**", route => route.fulfill({ json: { modelId: "model-1", total: 12, booked: 5, free: 7, shortage: 0 } }));
+  await page.route("**/api/equipment/models", route => route.fulfill({ json: [{ id: "model-1", name: "Тестовая модель", manufacturer: "SEVER", trackingMode: "serial" }] }));
+  await page.route("**/api/reservations/availability/query", route => route.fulfill({ json: { lines: [{ ok: true, fits: ["model-1"], blocking: [], models: [{ modelId: "model-1", promisable: 7, breakdown: { catalog: 12, repair: 0, reserves: [], bookings: [], tentative: [] }, byDay: [] }] }] } }));
   await page.goto("/backoffice/resources");
   await page.getByRole("combobox", { name: "Добавить модель" }).selectOption("model-1");
   await expect(page.getByText("7", { exact: true })).toBeVisible();
@@ -151,3 +151,14 @@ test("settings displays actual date and time formats", async ({ page }, testInfo
 });
 
 
+
+
+test("resources does not invent an unknown quantity", async ({ page }) => {
+  await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "projects.view"], isOwner: false } }));
+  await page.route("**/api/equipment/models", route => route.fulfill({ json: [{ id: "model-2", name: "Кабель", manufacturer: null, trackingMode: "quantity" }] }));
+  await page.route("**/api/reservations/availability/query", route => route.fulfill({ json: { lines: [{ ok: null, fits: [], blocking: [], models: [{ modelId: "model-2", promisable: null, breakdown: { catalog: 12, repair: null, reserves: [], bookings: [], tentative: [] }, byDay: [] }] }] } }));
+  await page.goto("/backoffice/resources");
+  await page.getByRole("combobox", { name: "Добавить модель" }).selectOption("model-2");
+  await expect(page.getByText("Нет данных")).toBeVisible();
+  await expect(page.getByText("Можно обещать на весь срок")).toHaveCount(0);
+});

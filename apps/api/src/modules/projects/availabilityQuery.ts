@@ -1,0 +1,83 @@
+import type { Equipment, Projects } from "@sever/contracts";
+import { NotFound } from "../../core/errors.js";
+import { peakBookedQuantity } from "./reservationAvailability.js";
+import { selectionAvailability } from "./selectionAvailability.js";
+
+type Dependencies = {
+  availability: (modelId: string, from: string, to: string) => Promise<Projects.ReservationAvailabilityDTO>;
+  overlaps: (modelId: string, from: string, to: string) => Promise<Projects.ReservationDTO[]>;
+  stock: (modelId: string) => Promise<{ catalog: number; repair: number | null }>;
+  project: (projectId: string) => Promise<{ status: Projects.ProjectStatus; assigned: boolean } | null>;
+};
+const formatter = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Belgrade", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
+function parts(at: number) {
+  const result: Record<string, number> = {};
+  for (const part of formatter.formatToParts(at)) if (part.type !== "literal") result[part.type] = Number(part.value);
+  return result;
+}
+function nextBelgradeMidnight(at: number) {
+  const p = parts(at);
+  const target = Date.UTC(p.year!, p.month! - 1, p.day! + 1);
+  let guess = target;
+  for (let i = 0; i < 3; i++) {
+    const local = parts(guess);
+    const represented = Date.UTC(local.year!, local.month! - 1, local.day!, local.hour!, local.minute!, local.second!);
+    guess += target - represented;
+  }
+  return guess;
+}
+function perDay(from: string, to: string, total: number, reservations: Projects.ReservationDTO[]) {
+  const result: Projects.AvailabilityModelSelectionDTO["byDay"] = [];
+  const end = Date.parse(to);
+  for (let start = Date.parse(from); start < end;) {
+    const next = Math.min(end, nextBelgradeMidnight(start));
+    if (next <= start) throw new Error("Invalid day boundary");
+    const intervals = reservations.flatMap(row => {
+      if (!row.startsAt || !row.endsAt) return [];
+      const a = Math.max(start, Date.parse(row.startsAt));
+      const b = Math.min(next, Date.parse(row.endsAt));
+      return a < b ? [{ starts_at: new Date(a), ends_at: new Date(b), qty: row.qty }] : [];
+    });
+    result.push({ from: new Date(start).toISOString(), to: new Date(next).toISOString(), promisable: Math.max(0, total - peakBookedQuantity(intervals)) });
+    start = next;
+  }
+  return result;
+}
+export async function queryAvailability(input: Projects.AvailabilitySelectionInput, deps: Dependencies, seesAllProjects: boolean): Promise<Projects.AvailabilitySelectionResultDTO> {
+  const ids = [...new Set(input.lines.flatMap(line => line.models.map(model => model.modelId)))];
+  const details = new Map<string, Projects.AvailabilityModelSelectionDTO>();
+  const projectCache = new Map<string, Promise<{ status: Projects.ProjectStatus; assigned: boolean } | null>>();
+  const projectFor = (id: string) => {
+    let result = projectCache.get(id);
+    if (!result) { result = deps.project(id); projectCache.set(id, result); }
+    return result;
+  };
+  for (const id of ids) {
+    const [availability, reservations, stock] = await Promise.all([deps.availability(id, input.from, input.to), deps.overlaps(id, input.from, input.to), deps.stock(id)]);
+    const bookingRows = await Promise.all(reservations.map(async reservation => {
+      const project = await projectFor(reservation.projectId);
+      const row: Projects.AvailabilityBookingDTO = { projectId: seesAllProjects || project?.assigned === true ? reservation.projectId : null, startsAt: reservation.startsAt!, endsAt: reservation.endsAt!, qty: reservation.qty };
+      return { row, isReserve: reservation.isReserve, tentative: project?.status === "draft" };
+    }));
+    details.set(id, { modelId: id, promisable: stock.repair === null ? null : availability.free, breakdown: { catalog: stock.catalog, repair: stock.repair, reserves: bookingRows.filter(value => value.isReserve).map(value => value.row), bookings: bookingRows.filter(value => !value.isReserve && !value.tentative).map(value => value.row), tentative: bookingRows.filter(value => !value.isReserve && value.tentative).map(value => value.row) }, byDay: perDay(input.from, input.to, availability.total, reservations).map(day => ({ ...day, promisable: stock.repair === null ? null : day.promisable })) });
+  }
+  return { lines: input.lines.map(line => {
+    const models = line.models.map(model => details.get(model.modelId)!);
+    const match = selectionAvailability(line.mode, line.qty ?? 1, line.mixAllowed ?? false, line.models.map(model => ({ modelId: model.modelId, available: details.get(model.modelId)!.promisable, required: model.qty })));
+    return { ...match, models };
+  }) };
+}
+export type StockBreakdownLoader = (modelId: string) => Promise<{ catalog: number; repair: number | null }>;
+export function stockBreakdownLoader(equipment: Equipment.EquipmentService): StockBreakdownLoader {
+  return async modelId => {
+    const model = await equipment.getModel(modelId);
+    if (!model || model.archivedAt) throw NotFound("model", modelId);
+    if (model.trackingMode === "serial") {
+      const units = await equipment.listUnits({ modelId });
+      return { catalog: units.length, repair: units.filter(unit => unit.status === "in_repair").length };
+    }
+    const stock = await equipment.modelStock(modelId);
+    return { catalog: stock.total, repair: null };
+  };
+}
+
