@@ -30,6 +30,9 @@ describe("availability selection against PostgreSQL", () => {
     expect((await wiring.projects.service.listProjectsPageReadOnly({ q: marker, limit: 10, userId: randomUUID() })).total).toBe(0);
     expect(await wiring.projects.service.getProjectReadOnly(first.id, randomUUID())).toBeNull();
     expect((await wiring.projects.service.getProjectReadOnly(first.id))?.id).toBe(first.id);
+    await pool.query("UPDATE projects.projects SET starts_at=$2, ends_at=$3 WHERE id=$1", [first.id, "2041-06-11T23:30:00Z", "2041-06-13T16:00:00Z"]);
+    const byDate = await wiring.projects.service.listProjectsPageReadOnly({ q: "12.06.2041", limit: 10 });
+    expect(byDate.items.some(project => project.id === first.id)).toBe(true);
     await expect(wiring.projects.service.listProjectsPageReadOnly({ q: marker, limit: 10, cursor: first.id, userId: randomUUID() })).rejects.toThrow();
   });
   it("uses real stock and reservations and hides an unassigned project ID", async () => {

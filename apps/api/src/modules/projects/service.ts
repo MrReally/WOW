@@ -776,7 +776,7 @@ export function createProjectsService(
         params.push(filter.q);
         const searchIndex = params.length;
         params.push(filter.venueIds ?? []);
-        conditions.push(`(p.name ILIKE '%' || $${searchIndex} || '%' OR EXISTS (SELECT 1 FROM projects.clients c WHERE c.id=p.client_id AND c.name ILIKE '%' || $${searchIndex} || '%') OR p.venue_id=ANY($${params.length}::uuid[]))`);
+        conditions.push(`(p.name ILIKE '%' || $${searchIndex} || '%' OR EXISTS (SELECT 1 FROM projects.clients c WHERE c.id=p.client_id AND c.name ILIKE '%' || $${searchIndex} || '%') OR p.venue_id=ANY($${params.length}::uuid[]) OR to_char(p.starts_at AT TIME ZONE 'Europe/Belgrade', 'DD.MM.YYYY') ILIKE '%' || $${searchIndex} || '%' OR to_char(p.ends_at AT TIME ZONE 'Europe/Belgrade', 'DD.MM.YYYY') ILIKE '%' || $${searchIndex} || '%' OR to_char(p.starts_at AT TIME ZONE 'Europe/Belgrade', 'YYYY-MM-DD') ILIKE '%' || $${searchIndex} || '%' OR to_char(p.ends_at AT TIME ZONE 'Europe/Belgrade', 'YYYY-MM-DD') ILIKE '%' || $${searchIndex} || '%')`);
       }
       const base = conditions.length ? conditions.join(" AND ") : "TRUE";
       const total = await one<{ count: string }>(db, `SELECT count(*)::text AS count FROM projects.projects p WHERE ${base}`, params);
