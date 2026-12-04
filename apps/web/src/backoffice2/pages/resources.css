@@ -29,3 +29,17 @@
 .bo2-resource .bo2-timeline-bar { position: absolute; display: block; height: 22px; overflow: hidden; padding: 3px 6px; border: 1px solid #58668f; border-radius: 4px; background: #313d5f; color: var(--text); font-size: 11px; white-space: nowrap; text-overflow: ellipsis; }
 .bo2-resource .bo2-timeline-bar.is-tentative { border-style: dashed; background: repeating-linear-gradient(135deg, #2d2a4e 0 5px, #51467d 5px 7px); }
 .bo2-resource .bo2-timeline-bar.is-reserve { border-color: #b8783f; background: #59402e; }
+.bo2-resource-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+.bo2-resource .bo2-resource-model { padding: 0; font: 600 13px var(--font-text); color: var(--text); text-align: left; }
+.bo2-resource .bo2-resource-model[aria-pressed=true] { color: var(--accent-3); }
+.bo2-resource-details { margin-top: 16px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); }
+.bo2-resource-details h2 { margin: 0; font: 600 15px var(--font-text); }
+.bo2-resource-details h3 { margin: 18px 0 8px; color: var(--text-4); font-size: 11px; text-transform: uppercase; }
+.bo2-resource-details p { color: var(--text-3); font-size: 12px; }
+.bo2-resource-details .bo2-resource-promise strong { color: var(--text); font-size: 32px; }
+.bo2-resource-details dl { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin: 0; font-size: 12px; }
+.bo2-resource-details dt { color: var(--text-3); }
+.bo2-resource-details dd { margin: 0; }
+.bo2-resource-details ul { padding: 0; list-style: none; }
+.bo2-resource-details li { display: grid; gap: 4px; padding: 8px 0; border-top: 1px solid var(--line-soft); font-size: 12px; }
+.bo2-resource-details li span { color: var(--text-4); }
