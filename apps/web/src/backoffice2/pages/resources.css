@@ -15,3 +15,10 @@
 .bo2-resource-days { display: flex; overflow-x: auto; gap: 4px; margin-top: 12px; }
 .bo2-resource-days > div { display: grid; gap: 4px; min-width: 130px; padding: 6px; border: 1px solid var(--line-soft); border-radius: 6px; color: var(--text-4); font-size: 11px; }
 .bo2-resource-days b { font-size: 13px; color: var(--accent-3); }
+.bo2-selection-lines { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.bo2-selection-lines > strong { color: var(--text-4); font-size: 11px; text-transform: uppercase; margin-right: 4px; }
+.bo2-selection-lines button { color: var(--text-3); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 7px; padding: 6px 10px; cursor: pointer; font: inherit; }
+.bo2-selection-lines .bo2-selection-line { display: grid; text-align: left; gap: 4px; min-width: 150px; }
+.bo2-selection-lines .bo2-selection-line[aria-pressed=true] { border-color: var(--accent); color: var(--text); background: #201b36; }
+.bo2-selection-line span { color: var(--text-4); font-size: 11px; }
+.bo2-selection-add { display: grid; gap: 4px; }

@@ -68,6 +68,9 @@ const dictionaries = {
     "bo2.cancel": "Отмена",
     "bo2.deleteDraftConfirm": "Удалить черновик? Остатки не менялись.",
     "bo2.selection": "Подбор",
+    "bo2.selectionLine": "Подбор",
+    "bo2.bundle": "Комплект",
+    "bo2.removeSelection": "Удалить подбор",
     "bo2.anyModel": "Любая из моделей",
     "bo2.allModels": "Все вместе",
     "bo2.mix": "Можно смешивать модели",
@@ -314,6 +317,9 @@ const dictionaries = {
     "bo2.cancel": "Отмена",
     "bo2.deleteDraftConfirm": "Удалить черновик? Остатки не менялись.",
     "bo2.selection": "Подбор",
+    "bo2.selectionLine": "Selection",
+    "bo2.bundle": "Bundle",
+    "bo2.removeSelection": "Remove selection",
     "bo2.anyModel": "Любая из моделей",
     "bo2.allModels": "Все вместе",
     "bo2.mix": "Можно смешивать модели",
@@ -560,6 +566,9 @@ const dictionaries = {
     "bo2.cancel": "Отмена",
     "bo2.deleteDraftConfirm": "Удалить черновик? Остатки не менялись.",
     "bo2.selection": "Подбор",
+    "bo2.selectionLine": "Izbor",
+    "bo2.bundle": "Komplet",
+    "bo2.removeSelection": "Ukloni izbor",
     "bo2.anyModel": "Любая из моделей",
     "bo2.allModels": "Все вместе",
     "bo2.mix": "Можно смешивать модели",
@@ -858,6 +867,7 @@ export function useI18n() {
   if (!ctx) throw new Error("useI18n must be used inside I18nProvider");
   return ctx;
 }
+
 
 
 
