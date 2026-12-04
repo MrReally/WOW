@@ -55,7 +55,9 @@ test("warehouse documents hide deleted entries and open a document", async ({ pa
     { id: "doc-1", number: "В-001", kind: "issue", status: "draft", version: 1, documentAt: "2026-06-10T10:00:00Z", payload: { kind: "issue", projectId: "p", unitIds: [] } },
     { id: "doc-2", number: "В-002", kind: "return", status: "reversed", version: 1, documentAt: "2026-06-10T10:00:00Z", payload: { kind: "return", projectId: "p", expectedUnitIds: [], returnedUnitIds: [] } },
   ] }));
-  await page.route("**/api/operations/documents/doc-1", route => route.fulfill({ json: { id: "doc-1", number: "В-001", kind: "issue", status: "draft", version: 1, documentAt: "2026-06-10T10:00:00Z", payload: { kind: "issue", projectId: "p", unitIds: [] } } }));
+  await page.route("**/api/equipment/units?includeArchived=true", route => route.fulfill({ json: [{ id: "unit-1", modelId: "model-1", assetTag: "TAG-1", serial: "SN-1", status: "in_stock" }] }));
+  await page.route("**/api/equipment/models?includeArchived=true", route => route.fulfill({ json: [{ id: "model-1", name: "Пульт" }] }));
+  await page.route("**/api/operations/documents/doc-1", route => route.fulfill({ json: { id: "doc-1", number: "В-001", kind: "issue", status: "draft", version: 1, documentAt: "2026-06-10T10:00:00Z", payload: { kind: "issue", projectId: "p", unitIds: ["unit-1"] } } }));
   await page.goto("/backoffice/warehouse?tab=documents");
   await expect(page.getByRole("link", { name: "В-001" })).toBeVisible();
   await expect(page.getByRole("link", { name: "В-002" })).toHaveCount(0);
@@ -64,6 +66,9 @@ test("warehouse documents hide deleted entries and open a document", async ({ pa
   await page.screenshot({ path: testInfo.outputPath("documents.png") });
   await page.getByRole("link", { name: "В-001" }).click();
   await expect(page.getByRole("heading", { name: "В-001" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Пульт" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "SN-1" })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("document-detail.png") });
 });
 
 test("projects list and card use project data", async ({ page }, testInfo) => {
@@ -140,6 +145,7 @@ test("warehouse equipment shows real unit fields", async ({ page }, testInfo) =>
   await page.goto("/backoffice/warehouse?tab=equipment");
   await expect(page.getByRole("cell", { name: "Пульт" })).toBeVisible();
   await expect(page.getByRole("cell", { name: "SN-1" })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("document-detail.png") });
   await page.screenshot({ path: testInfo.outputPath("equipment.png") });
 });
 
@@ -199,6 +205,8 @@ test("draft deletion requires confirmation and restores a copy", async ({ page }
   await page.route("**/api/operations/documents/draft/reverse", route => { deletes++; documents[0]!.status = "reversed"; return route.fulfill({ json: documents[0] }); });
   await page.route("**/api/operations/documents/draft/restore", route => { const copy = { ...documents[0]!, id: "copy", number: "В-002", status: "draft" }; documents = [...documents, copy]; return route.fulfill({ json: copy }); });
   await page.route("**/api/operations/documents/*", route => { const id = new URL(route.request().url()).pathname.split("/").at(-1); const doc = documents.find(value => value.id === id); return doc ? route.fulfill({ json: doc }) : route.fulfill({ status: 404, json: {} }); });
+  await page.route("**/api/equipment/units?includeArchived=true", route => route.fulfill({ json: [] }));
+  await page.route("**/api/equipment/models?includeArchived=true", route => route.fulfill({ json: [] }));
   await page.goto("/backoffice/warehouse/documents/draft");
   await page.getByRole("button", { name: "Удалить" }).click();
   await expect(page.getByText("Удалить черновик? Остатки не менялись.")).toBeVisible();
@@ -212,3 +220,4 @@ test("draft deletion requires confirmation and restores a copy", async ({ page }
   await expect(page).toHaveURL(/documents\/copy/);
   await expect(page.getByRole("heading", { name: "В-002" })).toBeVisible();
 });
+
