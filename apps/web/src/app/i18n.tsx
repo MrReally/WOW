@@ -37,6 +37,8 @@ const dictionaries = {
     "bo2.timeline": "Лента",
     "bo2.mapSoon": "Карта скоро",
     "bo2.month": "Месяц",
+    "bo2.previousMonth": "Предыдущий месяц",
+    "bo2.nextMonth": "Следующий месяц",
     "bo2.chooseStartDay": "Выберите день начала",
     "bo2.chooseEndDay": "Выберите день окончания",
     "bo2.bundleCount": "компл.",
@@ -307,6 +309,8 @@ const dictionaries = {
     "bo2.timeline": "Timeline",
     "bo2.mapSoon": "Map soon",
     "bo2.month": "Month",
+    "bo2.previousMonth": "Previous month",
+    "bo2.nextMonth": "Next month",
     "bo2.chooseStartDay": "Choose a start day",
     "bo2.chooseEndDay": "Choose an end day",
     "bo2.bundleCount": "sets",
@@ -577,6 +581,8 @@ const dictionaries = {
     "bo2.timeline": "Vremenska linija",
     "bo2.mapSoon": "Mapa uskoro",
     "bo2.month": "Mesec",
+    "bo2.previousMonth": "Prethodni mesec",
+    "bo2.nextMonth": "Sledeći mesec",
     "bo2.chooseStartDay": "Izaberite početni dan",
     "bo2.chooseEndDay": "Izaberite završni dan",
     "bo2.bundleCount": "kompl.",
@@ -930,6 +936,7 @@ export function useI18n() {
   if (!ctx) throw new Error("useI18n must be used inside I18nProvider");
   return ctx;
 }
+
 
 
 

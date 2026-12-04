@@ -306,16 +306,22 @@ test("resource calendar shows actual daily availability and selects a period", a
   await page.goto("/backoffice-v2/resources");
   await page.getByRole("combobox", { name: "Добавить модель" }).selectOption("a");
   await page.getByRole("button", { name: "Календарь", exact: true }).click();
-  await page.getByLabel("Месяц").fill("");
-  await expect(page.getByLabel("Месяц")).toBeVisible();
-  await page.getByLabel("Месяц").fill("2026-06");
-  await expect(page.getByRole("button", { name: "2026-06-12" })).toContainText("3");
-  await expect(page.getByRole("button", { name: "2026-06-13" })).toContainText("0");
-  await expect(page.getByRole("button", { name: "2026-06-14" })).toContainText("—");
+  await page.getByLabel("Месяц", { exact: true }).fill("");
+  await expect(page.getByLabel("Месяц", { exact: true })).toBeVisible();
+  await page.getByLabel("Месяц", { exact: true }).fill("2026-06");
+  await expect(page.getByRole("button", { name: /^2026-06-12/ })).toContainText("3");
+  await expect(page.getByRole("button", { name: /^2026-06-13/ })).toContainText("0");
+  await expect(page.getByRole("button", { name: /^2026-06-14/ })).toContainText("—");
+  await expect(page.getByRole("button", { name: /^2026-06-13/ })).toHaveClass(/is-shortage/);
+  await expect(page.getByRole("button", { name: /^2026-06-14/ })).not.toHaveClass(/is-shortage/);
   await page.screenshot({ path: testInfo.outputPath("resource-calendar.png") });
-  await page.getByRole("button", { name: "2026-06-12" }).click();
+  await page.getByRole("button", { name: "Следующий месяц" }).click();
+  await expect(page.getByLabel("Месяц", { exact: true })).toHaveValue("2026-07");
+  await page.getByRole("button", { name: "Предыдущий месяц" }).click();
+  await expect(page.getByRole("button", { name: /^2026-06-12/ }).locator("span")).toHaveText("3");
+  await page.getByRole("button", { name: /^2026-06-12/ }).click();
   await expect(page.getByText("Выберите день окончания")).toBeVisible();
-  await page.getByRole("button", { name: "2026-06-13" }).click();
+  await page.getByRole("button", { name: /^2026-06-13/ }).click();
   await expect(page.locator('input[type="datetime-local"]').nth(0)).toHaveValue("2026-06-12T10:00");
   await expect(page.locator('input[type="datetime-local"]').nth(1)).toHaveValue("2026-06-13T18:00");
   await expect(page.getByRole("button", { name: "Карта скоро" })).toBeDisabled();
@@ -330,8 +336,8 @@ test("resource calendar combines models conservatively and preserves unknown val
   await page.getByRole("combobox", { name: "Добавить модель" }).selectOption("a");
   await page.getByRole("combobox", { name: "Добавить модель" }).selectOption("b");
   await page.getByRole("button", { name: "Календарь", exact: true }).click();
-  await page.getByLabel("Месяц").fill("2026-06");
-  const day = page.getByRole("button", { name: "2026-06-12" });
+  await page.getByLabel("Месяц", { exact: true }).fill("2026-06");
+  const day = page.getByRole("button", { name: /^2026-06-12/ });
   await expect(day.locator("span")).toHaveText("3");
   await page.getByLabel("Можно смешивать модели").check();
   await expect(day.locator("span")).toHaveText("5");
@@ -433,6 +439,8 @@ test("finance date filters use Belgrade day boundaries across daylight saving", 
   await page.getByLabel("По дату").fill("2026-03-28");
   await expect(page.getByText("Проверьте период")).toBeVisible();
 });
+
+
 
 
 
