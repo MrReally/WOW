@@ -264,6 +264,17 @@ export function registerFinanceRoutes(
     const body = z.object({ lines: z.array(estimateLineSchema), settings: estimateSettingsSchema.optional() }).parse(req.body);
     return service.replaceProjectEstimateLines(req.params.id, body.lines as Finance.SaveProjectEstimateLineInput[], body.settings);
   });
+  app.patch<{ Params: { id: string; lineId: string } }>("/api/projects/:id/estimate-lines/:lineId", async req => {
+    const auth = await ctx.auth(req);
+    requirePermission(auth, "finance.manage");
+    await authorizeProject?.(auth, req.params.id);
+    const input = z.object({
+      zone: z.string().trim().max(200).nullable().optional(),
+      dayKeys: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).max(366).nullable().optional(),
+      isShared: z.boolean().optional(),
+    }).strict().refine(value => Object.keys(value).length > 0).parse(req.body);
+    return service.updateProjectEstimateLineSchedule(req.params.id, req.params.lineId, input);
+  });
   app.get<{ Params: { id: string } }>("/api/projects/:id/estimate-settings", async (req) => {
     const auth = await ctx.auth(req);
     requirePermission(auth, "finance.view", "finance.manage");

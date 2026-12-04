@@ -394,6 +394,7 @@ export interface FinanceService {
   // Editable project economics (€ tab is the only writer).
   listProjectEstimateLines(projectId: ID): Promise<ProjectEstimateLineDTO[]>;
   replaceProjectEstimateLines(projectId: ID, lines: SaveProjectEstimateLineInput[], settings?: SaveProjectEstimateSettingsInput): Promise<ProjectEstimateLineDTO[]>;
+  updateProjectEstimateLineSchedule(projectId: ID, lineId: ID, input: { zone?: string | null; dayKeys?: string[] | null; isShared?: boolean }): Promise<ProjectEstimateLineDTO>;
   removeProjectEstimateLinesBySourceRef(sourceRefId: ID): Promise<void>;
   /** Drops visible generated snapshots for a changed project source. Hidden
    * source rows are retained because they may be part of a manual merge. */

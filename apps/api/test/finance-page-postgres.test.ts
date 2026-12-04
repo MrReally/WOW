@@ -37,6 +37,9 @@ describe("estimate day and zone data", () => {
     expect(legacySaved).toMatchObject({ zone: "Stage", dayKeys: ["2026-06-12"], isShared: true });
     const [copied] = await wiring.finance.service.copyProjectEstimateLines(projectId, copyId);
     expect(copied).toMatchObject({ zone: "Stage", dayKeys: ["2026-06-12"], isShared: true });
+    const updated = await wiring.finance.service.updateProjectEstimateLineSchedule(projectId, created!.id, { zone: "Hall" });
+    expect(updated).toMatchObject({ zone: "Hall", dayKeys: ["2026-06-12"], isShared: true });
+    await expect(wiring.finance.service.updateProjectEstimateLineSchedule(copyId, created!.id, { zone: "Wrong project" })).rejects.toThrow();
     const [cleared] = await wiring.finance.service.replaceProjectEstimateLines(projectId, [{ ...line, id: created!.id, zone: null, dayKeys: null, isShared: false }]);
     expect(cleared).toMatchObject({ zone: null, dayKeys: null, isShared: false });
   });

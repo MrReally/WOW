@@ -634,6 +634,22 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
       });
     },
 
+    async updateProjectEstimateLineSchedule(projectId, lineId, input) {
+      return tx(async client => {
+        await query(client, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [projectId]);
+        const row = await one<ProjectEstimateLineRow>(client,
+          `UPDATE finance.project_estimate_lines SET
+             zone=CASE WHEN $3 THEN $4 ELSE zone END,
+             day_keys=CASE WHEN $5 THEN $6::text[] ELSE day_keys END,
+             is_shared=CASE WHEN $7 THEN $8 ELSE is_shared END,
+             updated_at=now()
+           WHERE project_id=$1 AND id=$2 RETURNING *`,
+          [projectId, lineId, input.zone !== undefined, input.zone ?? null, input.dayKeys !== undefined, input.dayKeys ?? null, input.isShared !== undefined, input.isShared ?? false]);
+        if (!row) throw NotFound("estimate line", lineId);
+        return estimateLineDTO(row);
+      });
+    },
+
     async removeProjectEstimateLinesBySourceRef(sourceRefId) {
       // A hidden source row is the bookkeeping link beneath a manually merged
       // line. Keeping it hidden prevents a changed source from reappearing
