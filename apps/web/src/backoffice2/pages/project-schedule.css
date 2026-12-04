@@ -22,3 +22,16 @@
 .bo2-schedule-bar--draft { border-style: dashed; background: repeating-linear-gradient(135deg, transparent 0 5px, #30334b 5px 9px); }
 .bo2-schedule-bar--awaiting_payment { background: #3a2414; border-color: #805936; }
 .bo2-schedule-bar--cancelled, .bo2-schedule-bar--completed { background: var(--mute-bg); box-shadow: none; }
+.bo2-project-calendar { padding: 14px 16px; }
+.bo2-project-calendar-days, .bo2-project-calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.bo2-project-calendar-days { padding-bottom: 6px; color: var(--text-4); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
+.bo2-project-calendar-grid { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.bo2-project-calendar-day { min-width: 0; min-height: 96px; padding: 6px; display: flex; flex-direction: column; gap: 3px; box-shadow: inset 0 0 0 1px var(--line-soft); background: var(--surface); }
+.bo2-project-calendar-day.is-today { background: var(--select-bg); }
+.bo2-project-calendar-day.is-outside { color: var(--text-5); background: var(--bg-nav); }
+.bo2-project-calendar-day time { font-size: 12px; }
+.bo2-project-calendar-day a { padding: 2px 6px; border-radius: 4px; background: var(--mute-bg); font-size: 11px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.bo2-project-calendar-day a:hover { background: var(--info-bg); }
+.bo2-project-calendar-day button { padding: 0; border: 0; text-align: left; background: transparent; color: var(--text-4); font: inherit; font-size: 11px; cursor: pointer; }
+.bo2-project-month { display: flex; align-items: center; gap: 8px; white-space: nowrap; text-transform: capitalize; }
+.bo2-project-month button { border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--text); cursor: pointer; }

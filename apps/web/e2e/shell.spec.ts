@@ -16,12 +16,13 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("navigation respects permissions and URL tabs", async ({ page }, testInfo) => {
+  await page.route("**/api/backoffice/projects", route => route.fulfill({ json: [] }));
   await page.goto("/backoffice-v2/projects?tab=calendar");
-  await expect(page.getByRole("link", { name: "Календарь" })).toHaveClass(/is-active/);
+  await expect(page.getByRole("navigation").getByRole("link", { name: "Календарь" })).toHaveClass(/is-active/);
   await expect(page.getByRole("link", { name: "Финансы" })).toHaveCount(0);
-  await page.getByRole("link", { name: "Проблемы" }).click();
+  await page.getByRole("navigation").getByRole("link", { name: "Проблемы" }).click();
   await expect(page).toHaveURL(/tab=problems/);
-  await expect(page.getByRole("link", { name: "Проблемы" })).toHaveClass(/is-active/);
+  await expect(page.getByRole("navigation").getByRole("link", { name: "Проблемы" })).toHaveClass(/is-active/);
   await page.screenshot({ path: testInfo.outputPath("shell.png") });
   await expect(page.getByRole("link", { name: "Старый интерфейс" })).toHaveAttribute("href", "/backoffice-old");
 });
@@ -116,6 +117,21 @@ test("projects schedule shows dated projects and opens their cards", async ({ pa
   await page.screenshot({ path: testInfo.outputPath("project-schedule.png") });
   await page.locator(".bo2-schedule-bar").click();
   await expect(page).toHaveURL(/\/projects\/schedule-project/);
+});
+
+test("projects calendar shows two events and expands the rest", async ({ page }, testInfo) => {
+  const today = new Date();
+  const date = new Date(Date.UTC(today.getFullYear(), today.getMonth(), 12, 10)).toISOString();
+  const projects = ["Первый", "Второй", "Третий"].map((name, index) => ({ id: `calendar-${index}`, name, clientId: "c", venueId: null, status: "confirmed", startsAt: date, endsAt: date }));
+  await page.route("**/api/backoffice/projects", route => route.fulfill({ json: projects }));
+  await page.route("**/api/clients", route => route.fulfill({ json: [] }));
+  await page.route("**/api/venues", route => route.fulfill({ json: [] }));
+  await page.goto("/backoffice-v2/projects?tab=calendar");
+  const selected = page.locator(".bo2-project-calendar-day").filter({ has: page.locator('time[datetime$="-12"]') }).first();
+  await expect(selected.getByRole("link")).toHaveCount(2);
+  await selected.getByRole("button", { name: "ещё 1" }).click();
+  await expect(selected.getByRole("link")).toHaveCount(3);
+  await page.screenshot({ path: testInfo.outputPath("project-calendar.png") });
 });
 
 test("project search includes venue matches and loads another page", async ({ page }) => {
