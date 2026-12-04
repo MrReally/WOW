@@ -17,6 +17,7 @@ test.beforeEach(async ({ page }) => {
 
 test("navigation respects permissions and URL tabs", async ({ page }, testInfo) => {
   await page.route("**/api/backoffice/projects", route => route.fulfill({ json: [] }));
+  await page.route("**/api/backoffice/today", route => route.fulfill({ json: { problems: [], upcoming: [] } }));
   await page.goto("/backoffice-v2/projects?tab=calendar");
   await expect(page.getByRole("navigation").getByRole("link", { name: "Календарь" })).toHaveClass(/is-active/);
   await expect(page.getByRole("link", { name: "Финансы" })).toHaveCount(0);
@@ -25,6 +26,29 @@ test("navigation respects permissions and URL tabs", async ({ page }, testInfo) 
   await expect(page.getByRole("navigation").getByRole("link", { name: "Проблемы" })).toHaveClass(/is-active/);
   await page.screenshot({ path: testInfo.outputPath("shell.png") });
   await expect(page.getByRole("link", { name: "Старый интерфейс" })).toHaveAttribute("href", "/backoffice-old");
+});
+
+test("project problems filter real problem DTOs and link to projects", async ({ page }, testInfo) => {
+  await page.route("**/api/backoffice/today", route => route.fulfill({ json: { problems: [
+    { id: "conflict", kind: "reservation_conflict", severity: "warning", title: "Конфликт", detail: "Не хватает одного пульта", refs: { projectId: "project-1" }, resolved: false, createdAt: "2026-06-10T10:00:00Z", resolvedAt: null },
+    { id: "repair", kind: "unit_repair", severity: "critical", title: "Ремонт", detail: "Пульт в ремонте", refs: {}, resolved: false, createdAt: "2026-06-10T10:00:00Z", resolvedAt: null },
+  ], upcoming: [] } }));
+  await page.route("**/api/backoffice/projects", route => route.fulfill({ json: [{ id: "project-1", name: "Форум", clientId: "c", venueId: null, status: "confirmed" }] }));
+  await page.goto("/backoffice-v2/projects?tab=problems");
+  await expect(page.getByRole("row", { name: /Не хватает одного пульта/ })).toBeVisible();
+  await page.getByRole("button", { name: "Ремонт · 1" }).click();
+  await expect(page.getByRole("row", { name: /Не хватает одного пульта/ })).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("project-problems.png") });
+  await page.getByRole("button", { name: "Все · 2" }).click();
+  await page.getByRole("link", { name: "Форум" }).click();
+  await expect(page).toHaveURL(/\/projects\/project-1/);
+});
+
+test("project problems stay hidden without Apex permission", async ({ page }) => {
+  await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "viewer", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "projects.view"], isOwner: false } }));
+  await page.goto("/backoffice-v2/projects?tab=problems");
+  await expect(page.getByRole("navigation").getByRole("link", { name: "Проблемы" })).toHaveCount(0);
+  await expect(page.locator(".bo2-problems")).toHaveCount(0);
 });
 
 test("narrow viewport keeps the previous backoffice", async ({ page }) => {

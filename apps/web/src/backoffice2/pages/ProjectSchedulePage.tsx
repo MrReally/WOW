@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useI18n } from "../../app/i18n.tsx";
 import { useClients, useProjectVenues } from "../../features/projects/hooks.ts";
 import { useReadOnlyProjects } from "../hooks/projects.ts";
+import { useSession } from "../../app/session.ts";
 import "./project-schedule.css";
 
 const dayMs = 86_400_000;
@@ -16,6 +17,7 @@ const startOfWeek = () => {
 
 export function ProjectSchedulePage({ view = "schedule" }: { view?: "schedule" | "calendar" }) {
   const { t, projectStatusLabel } = useI18n();
+  const { can } = useSession();
   const projects = useReadOnlyProjects();
   const clients = useClients();
   const venues = useProjectVenues();
@@ -44,7 +46,7 @@ export function ProjectSchedulePage({ view = "schedule" }: { view?: "schedule" |
   }).sort((a, b) => day(a.startsAt!) - day(b.startsAt!));
   return <section className="bo2-schedule">
     <div className="bo2-schedule-toolbar">
-      <div className="bo2-schedule-segment" aria-label={t("bo2.projects")}>{(["list", "schedule", "calendar", "problems"] as const).map(item => <Link key={item} className={item === view ? "is-active" : ""} to={`/backoffice-v2/projects?tab=${item}`}>{t(`bo2.${item}`)}</Link>)}</div>
+      <div className="bo2-schedule-segment" aria-label={t("bo2.projects")}>{(["list", "schedule", "calendar", "problems"] as const).filter(item => item !== "problems" || can("apex.view")).map(item => <Link key={item} className={item === view ? "is-active" : ""} to={`/backoffice-v2/projects?tab=${item}`}>{t(`bo2.${item}`)}</Link>)}</div>
       <div className="bo2-schedule-segment" role="group" aria-label={t("bo2.status")}>{([{ id: "working", label: "bo2.working" }, { id: "drafts", label: "bo2.drafts" }, { id: "payment", label: "bo2.awaitingPayment" }, { id: "archive", label: "bo2.archive" }] as const).map(item => <button key={item.id} type="button" aria-pressed={group === item.id} onClick={() => setGroup(item.id)}>{t(item.label)}</button>)}</div>
       <input type="search" aria-label={t("bo2.search")} placeholder="Название, клиент, площадка, дата" value={search} onChange={event => setSearch(event.target.value)} />
       {view === "calendar" && <div className="bo2-project-month"><button type="button" aria-label="Предыдущий месяц" onClick={() => setMonthOffset(value => value - 1)}>‹</button><span>{new Intl.DateTimeFormat("ru-RU", { month: "long", year: "numeric" }).format(month)}</span><button type="button" aria-label="Следующий месяц" onClick={() => setMonthOffset(value => value + 1)}>›</button></div>}
