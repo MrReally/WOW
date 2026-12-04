@@ -140,6 +140,9 @@ CREATE TABLE IF NOT EXISTS finance.project_estimate_lines (
 );
 CREATE INDEX IF NOT EXISTS project_estimate_lines_project_idx ON finance.project_estimate_lines(project_id, sort_order);
 ALTER TABLE finance.project_estimate_lines ADD COLUMN IF NOT EXISTS is_hidden boolean NOT NULL DEFAULT false;
+ALTER TABLE finance.project_estimate_lines ADD COLUMN IF NOT EXISTS zone text;
+ALTER TABLE finance.project_estimate_lines ADD COLUMN IF NOT EXISTS day_keys text[];
+ALTER TABLE finance.project_estimate_lines ADD COLUMN IF NOT EXISTS is_shared boolean NOT NULL DEFAULT false;
 ALTER TABLE finance.project_estimate_lines ADD COLUMN IF NOT EXISTS discount_type text NOT NULL DEFAULT 'percent';
 ALTER TABLE finance.project_estimate_lines ADD COLUMN IF NOT EXISTS discount_value numeric(14,2) NOT NULL DEFAULT 0 CHECK (discount_value >= 0);
 ALTER TABLE finance.project_estimate_lines DROP CONSTRAINT IF EXISTS project_estimate_lines_discount_type_check;

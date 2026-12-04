@@ -97,6 +97,9 @@ interface ProjectEstimateLineRow {
   source: Finance.ProjectEstimateLineSource;
   source_ref_id: string | null;
   section: string;
+  zone: string | null;
+  day_keys: string[] | null;
+  is_shared: boolean;
   name: string;
   qty: string;
   price_eur: string;
@@ -190,6 +193,9 @@ const estimateLineDTO = (r: ProjectEstimateLineRow): Finance.ProjectEstimateLine
   source: r.source,
   sourceRefId: r.source_ref_id,
   section: r.section,
+  zone: r.zone,
+  dayKeys: r.day_keys,
+  isShared: r.is_shared,
   name: r.name,
   qty: Number(r.qty),
   priceEUR: Number(r.price_eur),
@@ -606,14 +612,17 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
       return tx(async (client) => {
         // Serialize complete replacements of the same project's economics.
         await query(client, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [projectId]);
+        const existing = await query<ProjectEstimateLineRow>(client, `SELECT * FROM finance.project_estimate_lines WHERE project_id=$1`, [projectId]);
+        const previousById = new Map(existing.map(row => [row.id, row]));
         await query(client, `DELETE FROM finance.project_estimate_lines WHERE project_id=$1`, [projectId]);
         const saved: ProjectEstimateLineRow[] = [];
         for (const [sortOrder, line] of lines.entries()) {
+          const previous = line.id ? previousById.get(line.id) : undefined;
           const row = await one<ProjectEstimateLineRow>(client,
             `INSERT INTO finance.project_estimate_lines
-               (id, project_id, source, source_ref_id, section, name, qty, price_eur, cost_eur, discount_type, discount_value, comment, sort_order, is_hidden)
-             VALUES (COALESCE($1::uuid, gen_random_uuid()),$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
-            [line.id ?? null, projectId, line.source ?? "manual", line.sourceRefId ?? null, line.section.trim() || "Прочее", line.name.trim(), line.qty, line.priceEUR, line.costEUR, line.discountType ?? "percent", line.discountValue ?? 0, line.comment?.trim() ?? "", sortOrder, line.hidden ?? false]
+               (id, project_id, source, source_ref_id, section, name, qty, price_eur, cost_eur, discount_type, discount_value, comment, sort_order, is_hidden, zone, day_keys, is_shared)
+             VALUES (COALESCE($1::uuid, gen_random_uuid()),$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING *`,
+            [line.id ?? null, projectId, line.source ?? "manual", line.sourceRefId ?? null, line.section.trim() || "Прочее", line.name.trim(), line.qty, line.priceEUR, line.costEUR, line.discountType ?? "percent", line.discountValue ?? 0, line.comment?.trim() ?? "", sortOrder, line.hidden ?? false, line.zone === undefined ? previous?.zone ?? null : line.zone, line.dayKeys === undefined ? previous?.day_keys ?? null : line.dayKeys, line.isShared ?? previous?.is_shared ?? false]
           );
           saved.push(row!);
         }
@@ -649,6 +658,9 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
         source: line.source,
         sourceRefId: line.sourceRefId ? sourceRefMap[line.sourceRefId] ?? null : null,
         section: line.section,
+        zone: line.zone,
+        dayKeys: line.dayKeys,
+        isShared: line.isShared,
         name: line.name,
         qty: line.qty,
         priceEUR: line.priceEUR,

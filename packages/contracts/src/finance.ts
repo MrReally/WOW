@@ -157,6 +157,9 @@ export interface ProjectEstimateLineDTO {
   source: ProjectEstimateLineSource;
   sourceRefId: ID | null;
   section: string;
+  zone?: string | null;
+  dayKeys?: string[] | null;
+  isShared?: boolean;
   name: string;
   qty: number;
   priceEUR: number;
@@ -177,6 +180,9 @@ export interface SaveProjectEstimateLineInput {
   source?: ProjectEstimateLineSource;
   sourceRefId?: ID | null;
   section: string;
+  zone?: string | null;
+  dayKeys?: string[] | null;
+  isShared?: boolean;
   name: string;
   qty: number;
   priceEUR: number;

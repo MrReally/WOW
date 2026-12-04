@@ -26,3 +26,18 @@ describe("finance page cursor", () => {
     expect((await wiring.finance.service.listTransactionsPage({ accountId: account, limit: 10, q: "test-0" })).items.map(item => item.id)).toEqual([ids[0]]);
   });
 });
+
+describe("estimate day and zone data", () => {
+  it("preserves new fields on legacy replacement and copying, while allowing explicit clearing", async () => {
+    const projectId = randomUUID(), copyId = randomUUID();
+    const line = { section: "Light", name: "Fixture", qty: 1, priceEUR: 10, costEUR: 2 };
+    const [created] = await wiring.finance.service.replaceProjectEstimateLines(projectId, [{ ...line, zone: "Stage", dayKeys: ["2026-06-12"], isShared: true }]);
+    expect(created).toMatchObject({ zone: "Stage", dayKeys: ["2026-06-12"], isShared: true });
+    const [legacySaved] = await wiring.finance.service.replaceProjectEstimateLines(projectId, [{ ...line, id: created!.id }]);
+    expect(legacySaved).toMatchObject({ zone: "Stage", dayKeys: ["2026-06-12"], isShared: true });
+    const [copied] = await wiring.finance.service.copyProjectEstimateLines(projectId, copyId);
+    expect(copied).toMatchObject({ zone: "Stage", dayKeys: ["2026-06-12"], isShared: true });
+    const [cleared] = await wiring.finance.service.replaceProjectEstimateLines(projectId, [{ ...line, id: created!.id, zone: null, dayKeys: null, isShared: false }]);
+    expect(cleared).toMatchObject({ zone: null, dayKeys: null, isShared: false });
+  });
+});

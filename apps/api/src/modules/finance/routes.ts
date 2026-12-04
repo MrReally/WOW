@@ -69,6 +69,9 @@ const invoiceCompanySchema = z.object({
 const invoiceVersionLineSchema = z.object({
   id: z.string(),
   section: z.string(),
+  zone: z.string().trim().max(200).nullable().optional(),
+  dayKeys: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).max(366).nullable().optional(),
+  isShared: z.boolean().optional(),
   name: z.string(),
   count: z.string(),
   priceEUR: z.number().nonnegative(),
