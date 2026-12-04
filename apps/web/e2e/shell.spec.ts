@@ -141,9 +141,12 @@ test("warehouse documents hide deleted entries and open a document", async ({ pa
 });
 
 test("projects list and card use project data", async ({ page }, testInfo) => {
-  const project = { id: "11111111-1111-4111-8111-111111111111", name: "Тестовый проект", clientId: "c1", venueId: null, status: "draft", operationStage: "prep", startsAt: null, endsAt: null, note: null };
+  const project = { id: "11111111-1111-4111-8111-111111111111", name: "Тестовый проект", clientId: "c1", venueId: null, status: "draft", operationStage: "prep", serviceMode: "full_service", startsAt: null, endsAt: null, note: null };
   await page.route("**/api/backoffice/projects/page?**", route => { const q = new URL(route.request().url()).searchParams.get("q"); return route.fulfill({ json: { items: q === "не найдено" ? [] : [project], nextCursor: null, total: q === "не найдено" ? 0 : 1 } }); });
   await page.route(`**/api/backoffice/projects/${project.id}`, route => route.fulfill({ json: project }));
+  for (const path of ["reservations", "timings", "assignments", "roles", "contractor-items"]) await page.route(`**/api/projects/${project.id}/${path}`, route => route.fulfill({ json: [] }));
+  await page.route("**/api/equipment/models", route => route.fulfill({ json: [] }));
+  await page.route("**/api/equipment/contractors", route => route.fulfill({ json: [] }));
   await page.route("**/api/clients", route => route.fulfill({ json: [{ id: "c1", name: "Клиент" }] }));
   await page.route("**/api/venues", route => route.fulfill({ json: [] }));
   await page.goto("/backoffice-v2/projects");
@@ -159,6 +162,10 @@ test("projects list and card use project data", async ({ page }, testInfo) => {
   await page.screenshot({ path: testInfo.outputPath("projects.png") });
   await page.getByRole("link", { name: "Тестовый проект" }).click();
   await expect(page.getByRole("heading", { name: "Тестовый проект" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Вкладки проекта" })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("project-overview.png") });
+  await page.getByRole("navigation", { name: "Вкладки проекта" }).getByRole("link", { name: "Брони" }).click();
+  await expect(page.getByText("Броней нет")).toBeVisible();
 });
 
 test("projects schedule shows dated projects and opens their cards", async ({ page }, testInfo) => {

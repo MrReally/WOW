@@ -1,0 +1,29 @@
+.bo2-project-detail { margin: -24px; }
+.bo2-project-detail-head { display: flex; align-items: center; gap: 16px; padding: 12px 16px; background: var(--surface-2); }
+.bo2-project-detail-head > a { color: var(--text-3); }
+.bo2-project-detail-head > div { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+.bo2-project-detail-head h1 { margin: 0; font: 500 17px var(--font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bo2-project-detail-head span { color: var(--text-3); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.bo2-project-detail-tabs { display: flex; gap: 0; overflow-x: auto; padding: 0 16px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
+.bo2-project-detail-tabs a { flex: none; padding: 10px 12px; color: var(--text-4); white-space: nowrap; }
+.bo2-project-detail-tabs a.is-active { color: var(--text); border-bottom: 2px solid var(--accent-2); }
+.bo2-project-overview { display: grid; grid-template-columns: minmax(0, 7fr) minmax(300px, 5fr); gap: 14px; padding: 16px; }
+.bo2-project-overview-left, .bo2-project-overview-right { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.bo2-project-overview article { padding: 16px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface-3); }
+.bo2-project-overview h2 { margin: 0 0 14px; font-size: 13px; }
+.bo2-project-status { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.bo2-project-status span { color: var(--text-4); text-transform: uppercase; font-size: 11px; }
+.bo2-project-status strong { padding: 6px 10px; border: 1px solid var(--accent-deep); border-radius: 6px; background: var(--select-bg); font-weight: 500; }
+.bo2-project-overview dl { display: grid; grid-template-columns: 140px 1fr; gap: 6px 2px; margin: 0; }
+.bo2-project-overview dt { color: var(--text-4); }.bo2-project-overview dd { margin: 0; font-weight: 600; }
+.bo2-project-overview-right dl { grid-template-columns: 1fr auto; gap: 0; }
+.bo2-project-overview-right dt, .bo2-project-overview-right dd { padding: 9px 0; border-bottom: 1px solid var(--line); }
+.bo2-project-facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
+.bo2-project-facts div { display: flex; flex-direction: column; padding: 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); }
+.bo2-project-facts strong { font-size: 20px; font-weight: 600; }.bo2-project-facts span { color: var(--text-4); font-size: 11px; }
+.bo2-project-tab-pending { padding: 20px; }
+.bo2-project-tab { padding: 16px; }
+.bo2-project-tab h2 { margin: 0 0 14px; font: 500 15px var(--font-display); }
+.bo2-project-tab table { width: 100%; border-collapse: collapse; }
+.bo2-project-tab th, .bo2-project-tab td { padding: 10px; border-bottom: 1px solid var(--line); text-align: left; }
+.bo2-project-tab th { color: var(--text-4); background: var(--surface-3); font-size: 11px; text-transform: uppercase; }
