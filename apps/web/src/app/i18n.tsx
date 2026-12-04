@@ -70,6 +70,10 @@ const dictionaries = {
     "bo2.selection": "Подбор",
     "bo2.selectionLine": "Подбор",
     "bo2.bundle": "Комплект",
+    "bo2.bookings": "Бронирования",
+    "bo2.booking": "Бронь",
+    "bo2.tentativeBooking": "Предварительная бронь",
+    "bo2.reserveBooking": "Резерв",
     "bo2.removeSelection": "Удалить подбор",
     "bo2.anyModel": "Любая из моделей",
     "bo2.allModels": "Все вместе",
@@ -319,6 +323,10 @@ const dictionaries = {
     "bo2.selection": "Подбор",
     "bo2.selectionLine": "Selection",
     "bo2.bundle": "Bundle",
+    "bo2.bookings": "Bookings",
+    "bo2.booking": "Booking",
+    "bo2.tentativeBooking": "Tentative booking",
+    "bo2.reserveBooking": "Reserve",
     "bo2.removeSelection": "Remove selection",
     "bo2.anyModel": "Любая из моделей",
     "bo2.allModels": "Все вместе",
@@ -568,6 +576,10 @@ const dictionaries = {
     "bo2.selection": "Подбор",
     "bo2.selectionLine": "Izbor",
     "bo2.bundle": "Komplet",
+    "bo2.bookings": "Rezervacije",
+    "bo2.booking": "Rezervacija",
+    "bo2.tentativeBooking": "Privremena rezervacija",
+    "bo2.reserveBooking": "Rezerva",
     "bo2.removeSelection": "Ukloni izbor",
     "bo2.anyModel": "Любая из моделей",
     "bo2.allModels": "Все вместе",
@@ -867,6 +879,7 @@ export function useI18n() {
   if (!ctx) throw new Error("useI18n must be used inside I18nProvider");
   return ctx;
 }
+
 
 
 

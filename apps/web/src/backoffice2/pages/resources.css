@@ -25,3 +25,7 @@
 .bo2-selection-line .is-fit { color: var(--ok-text, #72dcb9); }
 .bo2-selection-line .is-blocked { color: var(--risk-text, #ffae73); }
 .bo2-selection-add button:disabled { opacity: .45; cursor: default; }
+.bo2-resource .bo2-timeline { position: relative; display: block; overflow: hidden; margin-top: 10px; border: 1px solid var(--line); border-radius: 6px; background: repeating-linear-gradient(90deg, var(--surface-3) 0, var(--surface-3) calc(14.285% - 1px), var(--line) calc(14.285% - 1px), var(--line) 14.285%); }
+.bo2-resource .bo2-timeline-bar { position: absolute; display: block; height: 22px; overflow: hidden; padding: 3px 6px; border: 1px solid #58668f; border-radius: 4px; background: #313d5f; color: var(--text); font-size: 11px; white-space: nowrap; text-overflow: ellipsis; }
+.bo2-resource .bo2-timeline-bar.is-tentative { border-style: dashed; background: repeating-linear-gradient(135deg, #2d2a4e 0 5px, #51467d 5px 7px); }
+.bo2-resource .bo2-timeline-bar.is-reserve { border-color: #b8783f; background: #59402e; }

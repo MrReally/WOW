@@ -225,6 +225,21 @@ test("resource selections retain independent models and quantities", async ({ pa
   await expect(page.getByRole("button", { name: "Убрать A" })).toBeVisible();
 });
 
+test("resource timeline displays visible and redacted bookings without leaking project ids", async ({ page }) => {
+  await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "projects.view"], isOwner: false } }));
+  await page.route("**/api/equipment/models", route => route.fulfill({ json: [{ id: "a", name: "A", manufacturer: null, trackingMode: "serial" }] }));
+  await page.route("**/api/backoffice/projects", route => route.fulfill({ json: [{ id: "visible", name: "Видимый проект" }] }));
+  await page.route("**/api/reservations/availability/query", route => route.fulfill({ json: { lines: [{ ok: true, fits: ["a"], blocking: [], models: [{ modelId: "a", promisable: 3, breakdown: { catalog: 5, repair: 0, reserves: [], bookings: [{ projectId: "visible", startsAt: "2026-06-12T09:00:00Z", endsAt: "2026-06-12T10:00:00Z", qty: 1 }], tentative: [{ projectId: null, startsAt: "2026-06-12T11:00:00Z", endsAt: "2026-06-12T12:00:00Z", qty: 1 }] }, byDay: [] }] }] } }));
+  await page.goto("/backoffice-v2/resources");
+  await page.locator('input[type="datetime-local"]').nth(0).fill("2026-06-12T10:00");
+  await page.locator('input[type="datetime-local"]').nth(1).fill("2026-06-14T18:00");
+  await page.getByRole("combobox", { name: "Добавить модель" }).selectOption("a");
+  const timeline = page.getByLabel("Бронирования");
+  await expect(timeline.getByText("Видимый проект", { exact: false })).toBeVisible();
+  await expect(timeline.getByText("Предварительная бронь", { exact: false })).toBeVisible();
+  await expect(timeline).not.toContainText("visible");
+});
+
 
 test("selection sends Belgrade times and fixed mixed quantities", async ({ page }) => {
   await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "projects.view"], isOwner: false } }));
