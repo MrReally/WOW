@@ -23,6 +23,8 @@ describe("availability selection against PostgreSQL", () => {
     await pool.query("UPDATE projects.projects SET created_at=$2 WHERE id=$1", [second.id, "2026-06-12T10:00:00.000002Z"]);
     const page1 = await wiring.projects.service.listProjectsPageReadOnly({ q: marker, limit: 1 });
     expect(page1.total).toBe(2);
+    expect((await wiring.projects.service.listProjectsPageReadOnly({ q: marker, limit: 10, statuses: ["draft"] })).total).toBe(2);
+    expect((await wiring.projects.service.listProjectsPageReadOnly({ q: marker, limit: 10, statuses: ["confirmed", "in_progress"] })).total).toBe(0);
     expect(page1.items.map(p => p.id)).toEqual([second.id]);
     const page2 = await wiring.projects.service.listProjectsPageReadOnly({ q: marker, limit: 1, cursor: page1.nextCursor! });
     expect(page2.items.map(p => p.id)).toEqual([first.id]);

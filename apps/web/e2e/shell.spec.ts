@@ -85,6 +85,9 @@ test("projects list and card use project data", async ({ page }, testInfo) => {
   await page.route("**/api/clients", route => route.fulfill({ json: [{ id: "c1", name: "Клиент" }] }));
   await page.route("**/api/venues", route => route.fulfill({ json: [] }));
   await page.goto("/backoffice-v2/projects");
+  const drafts = page.waitForRequest(req => req.url().includes("/api/backoffice/projects/page?") && new URL(req.url()).searchParams.get("statuses") === "draft");
+  await page.getByRole("button", { name: "Черновики" }).click();
+  await drafts;
   await expect(page.getByRole("link", { name: "Тестовый проект" })).toBeVisible();
   await expect(page.getByText("Клиент")).toBeVisible();
   await expect(page.getByText("не начат")).toBeVisible();

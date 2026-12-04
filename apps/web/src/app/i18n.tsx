@@ -53,6 +53,9 @@ const dictionaries = {
     "bo2.places": "Места",
     "bo2.fleet": "Автопарк",
     "bo2.archive": "Архив",
+    "bo2.working": "Рабочие",
+    "bo2.drafts": "Черновики",
+    "bo2.awaitingPayment": "К оплате",
     "bo2.applications": "Анкеты",
     "bo2.deleted": "Удалённые",
     "bo2.old": "Старый интерфейс",
@@ -296,6 +299,9 @@ const dictionaries = {
     "bo2.places": "Места",
     "bo2.fleet": "Автопарк",
     "bo2.archive": "Архив",
+    "bo2.working": "Active",
+    "bo2.drafts": "Drafts",
+    "bo2.awaitingPayment": "Awaiting payment",
     "bo2.applications": "Анкеты",
     "bo2.deleted": "Удалённые",
     "bo2.old": "Старый интерфейс",
@@ -539,6 +545,9 @@ const dictionaries = {
     "bo2.places": "Места",
     "bo2.fleet": "Автопарк",
     "bo2.archive": "Архив",
+    "bo2.working": "Aktivni",
+    "bo2.drafts": "Nacrti",
+    "bo2.awaitingPayment": "Za plaćanje",
     "bo2.applications": "Анкеты",
     "bo2.deleted": "Удалённые",
     "bo2.old": "Старый интерфейс",
@@ -849,5 +858,6 @@ export function useI18n() {
   if (!ctx) throw new Error("useI18n must be used inside I18nProvider");
   return ctx;
 }
+
 
 

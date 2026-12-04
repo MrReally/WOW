@@ -8,3 +8,8 @@
 .bo2-documents aside { margin-top: 14px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .bo2-documents input[type=search] { height: 32px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--bg-nav); color: var(--text); font: inherit; }
 .bo2-confirm { display: flex; align-items: center; gap: 10px; margin-top: 14px; padding: 10px; border: 1px solid var(--risk); border-radius: 7px; color: var(--risk-text); }
+.bo2-project-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 0; }
+.bo2-project-filters button { padding: 8px 12px; border: 1px solid var(--line); background: var(--surface); color: var(--text-3); cursor: pointer; }
+.bo2-project-filters button[aria-pressed="true"] { color: var(--text); border-color: var(--accent); background: #201b36; }
+.bo2-project-filters input[type=search] { margin-left: 10px; min-width: 240px; }
+

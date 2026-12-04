@@ -770,6 +770,7 @@ export function createProjectsService(
       const add = (sql: (n: number) => string, value: unknown) => { params.push(value); conditions.push(sql(params.length)); };
       if (filter.userId) add(n => `EXISTS (SELECT 1 FROM projects.assignments a WHERE a.project_id=p.id AND a.user_id=$${n} AND a.status IN ('added','accepted'))`, filter.userId);
       if (filter.status) add(n => `p.status=$${n}`, filter.status);
+      if (filter.statuses?.length) add(n => `p.status=ANY($${n}::text[])`, filter.statuses);
       if (filter.from) add(n => `p.ends_at >= $${n}::timestamptz`, filter.from);
       if (filter.to) add(n => `p.starts_at < $${n}::timestamptz`, filter.to);
       if (filter.q) {
