@@ -68,6 +68,24 @@ test("project creation actions open the existing forms only for managers", async
   await expect(page.getByRole("dialog", { name: "Мастер проекта" })).toBeVisible();
 });
 
+test("quick project submits a draft through the project API", async ({ page }) => {
+  await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "manager", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "projects.view", "projects.manage"], isOwner: false } }));
+  await page.route("**/api/app-settings/date-time", route => route.fulfill({ json: { dateFormat: "DD.MM.YYYY", timeFormat: "24h" } }));
+  await page.route("**/api/backoffice/projects", route => route.fulfill({ json: [] }));
+  await page.route("**/api/clients", route => route.fulfill({ json: [{ id: "client-1", name: "Тестовый клиент" }] }));
+  await page.route("**/api/venues", route => route.fulfill({ json: [] }));
+  let submitted: Record<string, unknown> | null = null;
+  await page.route("**/api/projects", async route => { submitted = route.request().postDataJSON(); await route.fulfill({ json: { id: "new-project", name: "Тестовый проект", clientId: "client-1", status: "draft", startsAt: null, endsAt: null } }); });
+  await page.goto("/backoffice-v2/projects?tab=calendar");
+  await page.getByRole("button", { name: "Быстрый проект" }).click();
+  const dialog = page.getByRole("dialog", { name: "Новый проект" });
+  await dialog.getByRole("textbox", { name: "Название" }).fill("Тестовый проект");
+  await dialog.getByRole("combobox", { name: "Клиент" }).selectOption("client-1");
+  await dialog.getByRole("button", { name: "Создать проект" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(submitted).toMatchObject({ name: "Тестовый проект", clientId: "client-1" });
+});
+
 test("narrow viewport keeps the previous backoffice", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access"], isOwner: false } }));
@@ -144,6 +162,7 @@ test("projects list and card use project data", async ({ page }, testInfo) => {
 });
 
 test("projects schedule shows dated projects and opens their cards", async ({ page }, testInfo) => {
+  await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "manager", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "projects.view", "projects.manage"], isOwner: false } }));
   const now = new Date();
   const monday = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() - (now.getDay() + 6) % 7));
   const date = (offset: number) => new Date(monday.getTime() + offset * 86_400_000).toISOString();
@@ -161,6 +180,7 @@ test("projects schedule shows dated projects and opens their cards", async ({ pa
 });
 
 test("projects calendar shows two events and expands the rest", async ({ page }, testInfo) => {
+  await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "manager", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "projects.view", "projects.manage"], isOwner: false } }));
   const today = new Date();
   const date = new Date(Date.UTC(today.getFullYear(), today.getMonth(), 12, 10)).toISOString();
   const projects = ["Первый", "Второй", "Третий"].map((name, index) => ({ id: `calendar-${index}`, name, clientId: "c", venueId: null, status: "confirmed", startsAt: date, endsAt: date }));
