@@ -3,6 +3,7 @@ import { useEquipmentModels } from "../../features/projects/hooks.ts";
 import { useSelectionAvailability, validSelection } from "../hooks/availability.ts";
 import { ResourceTrack } from "./ResourceTrack.tsx";
 import { ResourceDetails } from "./ResourceDetails.tsx";
+import type { TimelineBooking } from "./ResourceTimeline.tsx";
 import { isoFromLocal, toLocalInput } from "../../lib/datetime.ts";
 import { useI18n } from "../../app/i18n.tsx";
 import "./resources.css";
@@ -21,6 +22,7 @@ export function ResourcesPage() {
   const [activeId, setActiveId] = useState(1);
   const [nextId, setNextId] = useState(2);
   const [selectedModelId, setSelectedModelId] = useState<string | null>(null);
+  const [booking, setBooking] = useState<{ lineId: number; modelId: string; entry: TimelineBooking } | null>(null);
   const active = lines.find(line => line.id === activeId) ?? lines[0]!;
   const distinctModels = new Set(lines.flatMap(line => line.selected));
   const update = (apply: (line: Selection) => Selection) => setLines(current => current.map(line => line.id === active.id ? apply(line) : line));
@@ -37,6 +39,9 @@ export function ResourcesPage() {
   const selectionResult = availability.data?.get(active.id);
   const selectedModel = choices.find(model => model.id === selectedModelId) ?? choices[0];
   const selectedAvailability = selectionResult?.models.find(model => model.modelId === selectedModel?.id);
+  const bookingList = booking && selectedAvailability ? selectedAvailability.breakdown[({ booking: "bookings", tentative: "tentative", reserve: "reserves" } as const)[booking.entry.kind]] : [];
+  const currentBooking = booking && bookingList.find(row => row.projectId === booking.entry.row.projectId && row.startsAt === booking.entry.row.startsAt && row.endsAt === booking.entry.row.endsAt && row.qty === booking.entry.row.qty);
+  const selectedBooking = booking && currentBooking && booking.lineId === active.id && booking.modelId === selectedModel?.id ? { kind: booking.entry.kind, row: currentBooking } : undefined;
   const summarize = (line: Selection) => {
     if (!validSelection(line)) return t("bo2.amountInvalid");
     const result = availability.data?.get(line.id);
@@ -53,10 +58,11 @@ export function ResourcesPage() {
     <div className="bo2-selection"><label>{t("bo2.selectionName")} <input type="text" maxLength={100} value={active.name} onChange={event => { const name = event.target.value; update(line => ({ ...line, name })); }} /></label><div role="group" aria-label={t("bo2.selection")}><button type="button" aria-pressed={active.mode === "any"} onClick={() => update(line => ({ ...line, mode: "any" }))}>{t("bo2.anyModel")}</button><button type="button" aria-pressed={active.mode === "all"} onClick={() => update(line => ({ ...line, mode: "all" }))}>{t("bo2.allModels")}</button></div>{active.mode === "any" && <><label>{t("bo2.required")} <input type="number" min="1" value={active.quantity} onChange={event => { const quantity = Number(event.target.value); update(line => ({ ...line, quantity })); }} /></label><label><input type="checkbox" checked={active.mix} onChange={event => { const mix = event.target.checked; update(line => ({ ...line, mix })); }} /> {t("bo2.mix")}</label></>}{selectionResult && <span>{selectionResult.ok === null ? t("bo2.noData") : selectionResult.ok ? t("bo2.fits") : t("bo2.notEnough")}</span>}</div>
     {!validQuantity ? <p>{t("bo2.amountInvalid")}</p> : !valid ? <p>{t("bo2.periodInvalid")}</p> : models.isLoading ? <p>{t("bo2.loading")}…</p> : models.isError || availability.isError ? <p>{t("bo2.requestFailed")}</p> : choices.length === 0 ? <p>{t("bo2.noModels")}</p> : <div className="bo2-resource-layout"><div className="bo2-resource-list">{choices.map(model => {
       const row = selectionResult?.models.find(value => value.modelId === model.id);
-      return <article className="bo2-resource" key={model.id}><div><button className="bo2-resource-model" type="button" aria-pressed={selectedModel?.id === model.id} onClick={() => setSelectedModelId(model.id)}>{[model.manufacturer, model.name].filter(Boolean).join(" ")}</button><button type="button" aria-label={`${t("bo2.remove")} ${model.name}`} onClick={() => update(line => ({ ...line, selected: line.selected.filter(id => id !== model.id) }))}>×</button></div>{active.mode === "all" && <label>{t("bo2.required")} <input type="number" min="1" aria-label={`${t("bo2.required")} ${model.name}`} value={active.quantities[model.id] ?? 1} onChange={event => { const quantity = Number(event.target.value); update(line => ({ ...line, quantities: { ...line.quantities, [model.id]: quantity } })); }} /></label>}{row ? <>{row.promisable === null ? <p>{t("bo2.noData")}</p> : <p><b>{row.promisable}</b> {t("bo2.available")}</p>}<small>{t("bo2.total")}: {row.breakdown.catalog} · {t("bo2.repair")}: {row.breakdown.repair ?? "—"}</small><ResourceTrack model={row} from={fromIso} to={toIso} onRangeChange={(nextFrom, nextTo) => { setFrom(nextFrom); setTo(nextTo); }} /></> : <p>{t("bo2.loading")}…</p>}</article>;
-    })}</div>{selectedModel && <ResourceDetails model={selectedModel} availability={selectedAvailability} from={fromIso} to={toIso} />}</div>}
+      return <article className="bo2-resource" key={model.id}><div><button className="bo2-resource-model" type="button" aria-pressed={selectedModel?.id === model.id} onClick={() => setSelectedModelId(model.id)}>{[model.manufacturer, model.name].filter(Boolean).join(" ")}</button><button type="button" aria-label={`${t("bo2.remove")} ${model.name}`} onClick={() => update(line => ({ ...line, selected: line.selected.filter(id => id !== model.id) }))}>×</button></div>{active.mode === "all" && <label>{t("bo2.required")} <input type="number" min="1" aria-label={`${t("bo2.required")} ${model.name}`} value={active.quantities[model.id] ?? 1} onChange={event => { const quantity = Number(event.target.value); update(line => ({ ...line, quantities: { ...line.quantities, [model.id]: quantity } })); }} /></label>}{row ? <>{row.promisable === null ? <p>{t("bo2.noData")}</p> : <p><b>{row.promisable}</b> {t("bo2.available")}</p>}<small>{t("bo2.total")}: {row.breakdown.catalog} · {t("bo2.repair")}: {row.breakdown.repair ?? "—"}</small><ResourceTrack model={row} from={fromIso} to={toIso} onRangeChange={(nextFrom, nextTo) => { setFrom(nextFrom); setTo(nextTo); }} onBookingSelect={entry => { setSelectedModelId(model.id); setBooking({ lineId: active.id, modelId: model.id, entry }); }} /></> : <p>{t("bo2.loading")}…</p>}</article>;
+    })}</div>{selectedModel && <ResourceDetails model={selectedModel} availability={selectedAvailability} from={fromIso} to={toIso} selectedBooking={selectedBooking} onCloseBooking={() => setBooking(null)} />}</div>}
   </div>;
 }
+
 
 
 

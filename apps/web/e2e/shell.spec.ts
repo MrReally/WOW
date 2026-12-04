@@ -232,10 +232,11 @@ test("resource selections retain independent models and quantities", async ({ pa
 
 test("resource timeline displays visible and redacted bookings without leaking project ids", async ({ page }) => {
   let projectListRequests = 0;
+  let visibleName = "Видимый проект";
   await page.route("**/api/backoffice/projects", route => { projectListRequests++; return route.fulfill({ json: [] }); });
   await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "projects.view"], isOwner: false } }));
   await page.route("**/api/equipment/models", route => route.fulfill({ json: [{ id: "a", name: "A", manufacturer: null, trackingMode: "serial" }] }));
-  await page.route("**/api/reservations/availability/query", route => route.fulfill({ json: { lines: [{ ok: true, fits: ["a"], blocking: [], models: [{ modelId: "a", promisable: 3, breakdown: { catalog: 5, repair: 0, reserves: [], bookings: [{ projectId: "visible", projectName: "Видимый проект", startsAt: "2026-06-12T09:00:00Z", endsAt: "2026-06-12T10:00:00Z", qty: 1 }], tentative: [{ projectId: null, projectName: "Скрытый проект", startsAt: "2026-06-12T11:00:00Z", endsAt: "2026-06-12T12:00:00Z", qty: 1 }] }, byDay: [{ from: "2026-06-12T08:00:00Z", to: "2026-06-12T22:00:00Z", promisable: 3 }, { from: "2026-06-12T22:00:00Z", to: "2026-06-13T22:00:00Z", promisable: 5 }, { from: "2026-06-13T22:00:00Z", to: "2026-06-14T16:00:00Z", promisable: 5 }] }] }] } }));
+  await page.route("**/api/reservations/availability/query", route => route.fulfill({ json: { lines: [{ ok: true, fits: ["a"], blocking: [], models: [{ modelId: "a", promisable: 3, breakdown: { catalog: 5, repair: 0, reserves: [], bookings: [{ projectId: "visible", projectName: visibleName, startsAt: "2026-06-12T09:00:00Z", endsAt: "2026-06-12T10:00:00Z", qty: 1 }], tentative: [{ projectId: null, projectName: "Скрытый проект", startsAt: "2026-06-12T11:00:00Z", endsAt: "2026-06-12T12:00:00Z", qty: 1 }] }, byDay: [{ from: "2026-06-12T08:00:00Z", to: "2026-06-12T22:00:00Z", promisable: 3 }, { from: "2026-06-12T22:00:00Z", to: "2026-06-13T22:00:00Z", promisable: 5 }, { from: "2026-06-13T22:00:00Z", to: "2026-06-14T16:00:00Z", promisable: 5 }] }] }] } }));
   await page.goto("/backoffice-v2/resources");
   await page.locator('input[type="datetime-local"]').nth(0).fill("2026-06-12T10:00");
   await page.locator('input[type="datetime-local"]').nth(1).fill("2026-06-14T18:00");
@@ -245,6 +246,16 @@ test("resource timeline displays visible and redacted bookings without leaking p
   await expect(timeline.getByText("Предварительная бронь", { exact: false })).toBeVisible();
   await expect(timeline).not.toContainText("visible");
   await expect(timeline).not.toContainText("Скрытый проект");
+  await timeline.getByRole("button", { name: /Видимый проект/ }).click();
+  await expect(page.locator(".bo2-booking-details")).toContainText("Видимый проект");
+  visibleName = "Обновлённый проект";
+  await page.getByLabel("Нужно", { exact: true }).fill("2");
+  await expect(page.locator(".bo2-booking-details")).toContainText("Обновлённый проект");
+  await timeline.getByRole("button", { name: /Предварительная бронь/ }).click();
+  await expect(page.locator(".bo2-booking-details")).toContainText("Предварительная бронь");
+  await expect(page.locator(".bo2-booking-details")).not.toContainText("Скрытый проект");
+  await page.getByRole("button", { name: "Закрыть бронь" }).click();
+  await expect(page.locator(".bo2-booking-details")).toHaveCount(0);
   const dayBoundaries = await timeline.locator(".bo2-timeline-day-line").evaluateAll(elements => elements.map(element => parseFloat((element as HTMLElement).style.left)));
   expect(dayBoundaries).toHaveLength(2);
   expect(dayBoundaries[0]).toBeCloseTo(25, 1);

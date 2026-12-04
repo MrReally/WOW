@@ -55,3 +55,7 @@
 .bo2-resource .bo2-resource-days { width: 100%; gap: 0; overflow: visible; }
 .bo2-resource .bo2-resource-days > div { flex-grow: 0; flex-shrink: 0; min-width: 0; overflow: hidden; border-radius: 0; }
 .bo2-resource .bo2-resource-days > div span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bo2-resource .bo2-timeline-bar { cursor: pointer; text-align: left; font-family: var(--font-text); }
+.bo2-booking-details { position: relative; padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid var(--line); }
+.bo2-booking-details h3 { margin-top: 0; }
+.bo2-booking-details > button { position: absolute; right: 0; top: 0; border: 0; background: transparent; color: var(--text-3); font-size: 18px; cursor: pointer; }
