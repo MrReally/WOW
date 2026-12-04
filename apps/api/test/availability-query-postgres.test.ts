@@ -63,5 +63,6 @@ describe("availability selection against PostgreSQL", () => {
     expect(line.models[0].promisable).toBe(4);
     expect(line.models[0].breakdown.catalog).toBe(6);
     expect(line.models[0].breakdown.tentative[0].projectId).toBeNull();
+    expect(line.models[0].breakdown.tentative[0].projectName).toBeNull();
   });
 });

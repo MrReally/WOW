@@ -7,7 +7,7 @@ type Dependencies = {
   availability: (modelId: string, from: string, to: string) => Promise<Projects.ReservationAvailabilityDTO>;
   overlaps: (modelId: string, from: string, to: string) => Promise<Projects.ReservationDTO[]>;
   stock: (modelId: string) => Promise<{ catalog: number; repair: number | null }>;
-  project: (projectId: string) => Promise<{ status: Projects.ProjectStatus; assigned: boolean } | null>;
+  project: (projectId: string) => Promise<{ status: Projects.ProjectStatus; assigned: boolean; name: string } | null>;
 };
 const formatter = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Belgrade", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
 function parts(at: number) {
@@ -46,7 +46,7 @@ function perDay(from: string, to: string, total: number, reservations: Projects.
 export async function queryAvailability(input: Projects.AvailabilitySelectionInput, deps: Dependencies, seesAllProjects: boolean): Promise<Projects.AvailabilitySelectionResultDTO> {
   const ids = [...new Set(input.lines.flatMap(line => line.models.map(model => model.modelId)))];
   const details = new Map<string, Projects.AvailabilityModelSelectionDTO>();
-  const projectCache = new Map<string, Promise<{ status: Projects.ProjectStatus; assigned: boolean } | null>>();
+  const projectCache = new Map<string, Promise<{ status: Projects.ProjectStatus; assigned: boolean; name: string } | null>>();
   const projectFor = (id: string) => {
     let result = projectCache.get(id);
     if (!result) { result = deps.project(id); projectCache.set(id, result); }
@@ -56,7 +56,8 @@ export async function queryAvailability(input: Projects.AvailabilitySelectionInp
     const [availability, reservations, stock] = await Promise.all([deps.availability(id, input.from, input.to), deps.overlaps(id, input.from, input.to), deps.stock(id)]);
     const bookingRows = await Promise.all(reservations.map(async reservation => {
       const project = await projectFor(reservation.projectId);
-      const row: Projects.AvailabilityBookingDTO = { projectId: seesAllProjects || project?.assigned === true ? reservation.projectId : null, startsAt: reservation.startsAt!, endsAt: reservation.endsAt!, qty: reservation.qty };
+      const visible = seesAllProjects || project?.assigned === true;
+      const row: Projects.AvailabilityBookingDTO = { projectId: visible ? reservation.projectId : null, projectName: visible ? project?.name ?? null : null, startsAt: reservation.startsAt!, endsAt: reservation.endsAt!, qty: reservation.qty };
       return { row, isReserve: reservation.isReserve, tentative: project?.status === "draft" };
     }));
     details.set(id, { modelId: id, promisable: stock.repair === null ? null : availability.free, breakdown: { catalog: stock.catalog, repair: stock.repair, reserves: bookingRows.filter(value => value.isReserve).map(value => value.row), bookings: bookingRows.filter(value => !value.isReserve && !value.tentative).map(value => value.row), tentative: bookingRows.filter(value => !value.isReserve && value.tentative).map(value => value.row) }, byDay: perDay(input.from, input.to, availability.total, reservations).map(day => ({ ...day, promisable: stock.repair === null ? null : day.promisable })) });

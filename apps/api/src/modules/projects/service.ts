@@ -792,8 +792,8 @@ export function createProjectsService(
       return { items, nextCursor: rows.length > filter.limit ? items.at(-1)?.id ?? null : null, total: Number(total?.count ?? 0) };
     },
     async getAvailabilityProjectContext(id, userId) {
-      return one<{ status: Projects.ProjectStatus; assigned: boolean }>(db,
-        `SELECT p.status, EXISTS (SELECT 1 FROM projects.assignments a WHERE a.project_id=p.id AND a.user_id=$2 AND a.status IN ('added','accepted')) AS assigned FROM projects.projects p WHERE p.id=$1`,
+      return one<{ status: Projects.ProjectStatus; assigned: boolean; name: string }>(db,
+        `SELECT p.status, p.name, EXISTS (SELECT 1 FROM projects.assignments a WHERE a.project_id=p.id AND a.user_id=$2 AND a.status IN ('added','accepted')) AS assigned FROM projects.projects p WHERE p.id=$1`,
         [id, userId]);
     },
     async getProjectReadOnly(id, userId) {

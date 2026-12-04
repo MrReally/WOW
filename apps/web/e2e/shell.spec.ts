@@ -226,10 +226,11 @@ test("resource selections retain independent models and quantities", async ({ pa
 });
 
 test("resource timeline displays visible and redacted bookings without leaking project ids", async ({ page }) => {
+  let projectListRequests = 0;
+  await page.route("**/api/backoffice/projects", route => { projectListRequests++; return route.fulfill({ json: [] }); });
   await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "projects.view"], isOwner: false } }));
   await page.route("**/api/equipment/models", route => route.fulfill({ json: [{ id: "a", name: "A", manufacturer: null, trackingMode: "serial" }] }));
-  await page.route("**/api/backoffice/projects", route => route.fulfill({ json: [{ id: "visible", name: "Видимый проект" }] }));
-  await page.route("**/api/reservations/availability/query", route => route.fulfill({ json: { lines: [{ ok: true, fits: ["a"], blocking: [], models: [{ modelId: "a", promisable: 3, breakdown: { catalog: 5, repair: 0, reserves: [], bookings: [{ projectId: "visible", startsAt: "2026-06-12T09:00:00Z", endsAt: "2026-06-12T10:00:00Z", qty: 1 }], tentative: [{ projectId: null, startsAt: "2026-06-12T11:00:00Z", endsAt: "2026-06-12T12:00:00Z", qty: 1 }] }, byDay: [] }] }] } }));
+  await page.route("**/api/reservations/availability/query", route => route.fulfill({ json: { lines: [{ ok: true, fits: ["a"], blocking: [], models: [{ modelId: "a", promisable: 3, breakdown: { catalog: 5, repair: 0, reserves: [], bookings: [{ projectId: "visible", projectName: "Видимый проект", startsAt: "2026-06-12T09:00:00Z", endsAt: "2026-06-12T10:00:00Z", qty: 1 }], tentative: [{ projectId: null, projectName: "Скрытый проект", startsAt: "2026-06-12T11:00:00Z", endsAt: "2026-06-12T12:00:00Z", qty: 1 }] }, byDay: [] }] }] } }));
   await page.goto("/backoffice-v2/resources");
   await page.locator('input[type="datetime-local"]').nth(0).fill("2026-06-12T10:00");
   await page.locator('input[type="datetime-local"]').nth(1).fill("2026-06-14T18:00");
@@ -238,6 +239,8 @@ test("resource timeline displays visible and redacted bookings without leaking p
   await expect(timeline.getByText("Видимый проект", { exact: false })).toBeVisible();
   await expect(timeline.getByText("Предварительная бронь", { exact: false })).toBeVisible();
   await expect(timeline).not.toContainText("visible");
+  await expect(timeline).not.toContainText("Скрытый проект");
+  expect(projectListRequests).toBe(0);
 });
 
 
@@ -322,5 +325,6 @@ test("finance date filters use Belgrade day boundaries across daylight saving", 
   await page.getByLabel("По дату").fill("2026-03-28");
   await expect(page.getByText("Проверьте период")).toBeVisible();
 });
+
 
 

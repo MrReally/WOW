@@ -12,11 +12,12 @@ describe("availability selection query", () => {
       availability: async () => ({ modelId: model, startsAt: input.from, endsAt: input.to, total: 5, booked: 2, free: 3, shortage: 0 }),
       overlaps: async () => [reservation],
       stock: async () => ({ catalog: 6, repair: 1 }),
-      project: async () => ({ status: "draft", assigned: false }),
+      project: async () => ({ status: "draft", assigned: false, name: "Секретный проект" }),
     }, false);
     const line = result.lines[0]!;
     expect(line.ok).toBe(true);
     expect(line.models[0]!.breakdown.tentative[0]!.projectId).toBeNull();
+    expect(line.models[0]!.breakdown.tentative[0]!.projectName).toBeNull();
     expect(line.models[0]!.byDay.map(day => [day.from, day.to, day.promisable])).toEqual([
       ["2026-03-28T22:00:00.000Z", "2026-03-28T23:00:00.000Z", 3],
       ["2026-03-28T23:00:00.000Z", "2026-03-29T22:00:00.000Z", 3],
@@ -30,9 +31,10 @@ it("does not promise counted stock when repair quantities are unknown", async ()
     availability: async () => ({ modelId: model, startsAt: input.from, endsAt: input.to, total: 5, booked: 2, free: 3, shortage: 0 }),
     overlaps: async () => [reservation],
     stock: async () => ({ catalog: 5, repair: null }),
-    project: async () => ({ status: "confirmed", assigned: false }),
+    project: async () => ({ status: "confirmed", assigned: false, name: "Проект" }),
   }, true);
   expect(result.lines[0]!.ok).toBeNull();
   expect(result.lines[0]!.models[0]!.promisable).toBeNull();
+  expect(result.lines[0]!.models[0]!.breakdown.bookings[0]!.projectName).toBe("Проект");
   expect(result.lines[0]!.models[0]!.byDay.every(day => day.promisable === null)).toBe(true);
 });

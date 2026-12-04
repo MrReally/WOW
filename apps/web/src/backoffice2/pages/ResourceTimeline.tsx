@@ -2,7 +2,7 @@ import type { Projects } from "@sever/contracts";
 import { useI18n } from "../../app/i18n.tsx";
 
 type Entry = { kind: "booking" | "tentative" | "reserve"; row: Projects.AvailabilityBookingDTO };
-export function ResourceTimeline({ model, from, to, names }: { model: Projects.AvailabilityModelSelectionDTO; from: string; to: string; names: Map<string, string> }) {
+export function ResourceTimeline({ model, from, to }: { model: Projects.AvailabilityModelSelectionDTO; from: string; to: string }) {
   const { t, dateTime } = useI18n();
   const start = Date.parse(from), end = Date.parse(to), span = end - start;
   const entries: Entry[] = [
@@ -12,7 +12,7 @@ export function ResourceTimeline({ model, from, to, names }: { model: Projects.A
   ].filter(({ row }) => Date.parse(row.startsAt) < end && Date.parse(row.endsAt) > start);
   if (!entries.length || !Number.isFinite(span) || span <= 0) return null;
   const title = (entry: Entry) => {
-    const name = entry.row.projectId ? names.get(entry.row.projectId) : undefined;
+    const name = entry.row.projectId ? entry.row.projectName : null;
     const category = t(({ booking: "bo2.booking", tentative: "bo2.tentativeBooking", reserve: "bo2.reserveBooking" } as const)[entry.kind]);
     return `${name ?? category} · ${entry.row.qty} · ${dateTime(entry.row.startsAt)} – ${dateTime(entry.row.endsAt)}`;
   };

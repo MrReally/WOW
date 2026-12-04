@@ -707,7 +707,7 @@ export interface ProjectsService {
   /** Reads stored problems without synchronizing reservation state. */
   listProblemsReadOnly(): Promise<Problem[]>;
   /** Read-only context for availability; does not advance projects or generate a series. */
-  getAvailabilityProjectContext(id: ID, userId: ID): Promise<{ status: ProjectStatus; assigned: boolean } | null>;
+  getAvailabilityProjectContext(id: ID, userId: ID): Promise<{ status: ProjectStatus; assigned: boolean; name: string } | null>;
   createProject(input: CreateProjectInput): Promise<ProjectDTO>;
   duplicateProject(id: ID, input: DuplicateProjectInput): Promise<ProjectDTO>;
   createProjectSeries(projectId: ID, input: CreateProjectSeriesInput): Promise<ProjectSeriesDTO>;
@@ -1025,6 +1025,7 @@ export interface AvailabilitySelectionInput {
 }
 export interface AvailabilityBookingDTO {
   projectId: ID | null;
+  projectName?: string | null;
   startsAt: ISODateTime;
   endsAt: ISODateTime;
   qty: number;
