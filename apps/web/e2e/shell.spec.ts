@@ -16,7 +16,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("navigation respects permissions and URL tabs", async ({ page }, testInfo) => {
-  await page.goto("/backoffice/projects?tab=calendar");
+  await page.goto("/backoffice-v2/projects?tab=calendar");
   await expect(page.getByRole("link", { name: "Календарь" })).toHaveClass(/is-active/);
   await expect(page.getByRole("link", { name: "Финансы" })).toHaveCount(0);
   await page.getByRole("link", { name: "Проблемы" }).click();
@@ -34,12 +34,19 @@ test("narrow viewport keeps the previous backoffice", async ({ page }) => {
   await expect(page.locator(".bo-workspace")).toBeVisible();
 });
 
+test("production backoffice stays on the existing interface on desktop", async ({ page }) => {
+  await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access"], isOwner: false } }));
+  await page.goto("/backoffice");
+  await expect(page.locator(".bo2-shell")).toHaveCount(0);
+  await expect(page.locator(".bo-workspace")).toBeVisible();
+});
+
 
 test("resources shows availability returned for the chosen model", async ({ page }, testInfo) => {
   await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "projects.view", "projects.reservation.manage"], isOwner: false } }));
   await page.route("**/api/equipment/models", route => route.fulfill({ json: [{ id: "model-1", name: "Тестовая модель", manufacturer: "SEVER", trackingMode: "serial" }] }));
   await page.route("**/api/reservations/availability/query", route => route.fulfill({ json: { lines: [{ ok: true, fits: ["model-1"], blocking: [], models: [{ modelId: "model-1", promisable: 7, breakdown: { catalog: 12, repair: 0, reserves: [], bookings: [], tentative: [] }, byDay: [{ from: "2026-06-12T08:00:00Z", to: "2026-06-13T00:00:00Z", promisable: 6 }] }] }] } }));
-  await page.goto("/backoffice/resources");
+  await page.goto("/backoffice-v2/resources");
   await page.getByRole("combobox", { name: "Добавить модель" }).selectOption("model-1");
   await expect(page.getByText("7", { exact: true })).toBeVisible();
   await expect(page.getByText("Всего: 12", { exact: false })).toBeVisible();
@@ -58,7 +65,7 @@ test("warehouse documents hide deleted entries and open a document", async ({ pa
   await page.route("**/api/equipment/units?includeArchived=true", route => route.fulfill({ json: [{ id: "unit-1", modelId: "model-1", assetTag: "TAG-1", serial: "SN-1", status: "in_stock" }] }));
   await page.route("**/api/equipment/models?includeArchived=true", route => route.fulfill({ json: [{ id: "model-1", name: "Пульт" }] }));
   await page.route("**/api/operations/documents/doc-1", route => route.fulfill({ json: { id: "doc-1", number: "В-001", kind: "issue", status: "draft", version: 1, documentAt: "2026-06-10T10:00:00Z", payload: { kind: "issue", projectId: "p", unitIds: ["unit-1"] } } }));
-  await page.goto("/backoffice/warehouse?tab=documents");
+  await page.goto("/backoffice-v2/warehouse?tab=documents");
   await expect(page.getByRole("link", { name: "В-001" })).toBeVisible();
   await expect(page.getByRole("link", { name: "В-002" })).toHaveCount(0);
   await page.getByRole("checkbox").check();
@@ -75,7 +82,7 @@ test("projects list and card use project data", async ({ page }, testInfo) => {
   await page.route("**/api/backoffice/projects", route => route.fulfill({ json: [{ id: "p1", name: "Тестовый проект", clientId: "c1", venueId: null, status: "draft", operationStage: "prep", startsAt: null, endsAt: null, note: null }] }));
   await page.route("**/api/clients", route => route.fulfill({ json: [{ id: "c1", name: "Клиент" }] }));
   await page.route("**/api/venues", route => route.fulfill({ json: [] }));
-  await page.goto("/backoffice/projects");
+  await page.goto("/backoffice-v2/projects");
   await expect(page.getByRole("link", { name: "Тестовый проект" })).toBeVisible();
   await expect(page.getByText("Клиент")).toBeVisible();
   await expect(page.getByText("не начат")).toBeVisible();
@@ -89,7 +96,7 @@ test("projects list and card use project data", async ({ page }, testInfo) => {
 
 test("today shows actual problems and upcoming projects", async ({ page }, testInfo) => {
   await page.route("**/api/backoffice/today", route => route.fulfill({ json: { problems: [{ id: "problem-1", title: "Проблема", detail: "Нужно проверить", resolved: false }], current: [], upcoming: [{ project: { id: "p1", name: "Следующий проект", startsAt: null, endsAt: null }, clientName: "Клиент" }], debts: [], financeSummary: {} } }));
-  await page.goto("/backoffice");
+  await page.goto("/backoffice-v2");
   await expect(page.getByText("Нужно проверить")).toBeVisible();
   await expect(page.getByRole("link", { name: "Следующий проект" })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("today.png") });
@@ -98,7 +105,7 @@ test("today shows actual problems and upcoming projects", async ({ page }, testI
 test("operations lists assigned projects and opens one", async ({ page }, testInfo) => {
   await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "operations.view"], isOwner: false } }));
   await page.route("**/api/backoffice/projects?mine=true", route => route.fulfill({ json: [{ id: "p1", name: "Монтаж", status: "in_progress", operationStage: "pickup", startsAt: null, endsAt: null }] }));
-  await page.goto("/backoffice/operations");
+  await page.goto("/backoffice-v2/operations");
   await page.getByRole("button", { name: "Монтаж" }).click();
   await expect(page.getByRole("heading", { name: "Монтаж" })).toBeVisible();
   await expect(page.getByText("2/7 · Забор")).toBeVisible();
@@ -108,7 +115,7 @@ test("operations lists assigned projects and opens one", async ({ page }, testIn
 test("finance accounts displays returned balances", async ({ page }, testInfo) => {
   await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "finance.view"], isOwner: false } }));
   await page.route("**/api/finance/accounts", route => route.fulfill({ json: [{ id: "a1", name: "Касса", balance: 125, currency: "EUR" }] }));
-  await page.goto("/backoffice/finance?tab=accounts");
+  await page.goto("/backoffice-v2/finance?tab=accounts");
   await expect(page.getByRole("cell", { name: "Касса" })).toBeVisible();
   await expect(page.getByRole("cell", { name: /125/ })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("finance.png") });
@@ -120,7 +127,7 @@ test("directories show records from their APIs", async ({ page }, testInfo) => {
   await page.route("**/api/equipment/contractors", route => route.fulfill({ json: [{ id: "c1", name: "Подрядчик", contacts: null }] }));
   await page.route("**/api/people", route => route.fulfill({ json: [{ id: "u1", displayName: "Имя", roleName: "Роль", isSystem: false }] }));
   for (const [path, name, filename] of [["venues", "Площадка", "venues"], ["contractors", "Подрядчик", "contractors"], ["people", "Имя", "people"]]) {
-    await page.goto(`/backoffice/${path}`);
+    await page.goto(`/backoffice-v2/${path}`);
     await page.getByRole("button", { name, exact: true }).click();
     await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`${filename}.png`) });
@@ -132,7 +139,7 @@ test("supplies shows quantities from stock API", async ({ page }, testInfo) => {
   await page.route("**/api/catalog/items", route => route.fulfill({ json: [{ id: "i1", name: "Скотч", baseUnit: "шт" }] }));
   await page.route("**/api/equipment/warehouses", route => route.fulfill({ json: [{ id: "w1", name: "Основной" }] }));
   await page.route("**/api/supplies/stock", route => route.fulfill({ json: [{ itemId: "i1", warehouseId: "w1", currentQty: 7 }] }));
-  await page.goto("/backoffice/supplies");
+  await page.goto("/backoffice-v2/supplies");
   await expect(page.getByRole("cell", { name: "Скотч" })).toBeVisible();
   await expect(page.getByRole("cell", { name: "7 шт" })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("supplies.png") });
@@ -142,7 +149,7 @@ test("supplies shows quantities from stock API", async ({ page }, testInfo) => {
 test("warehouse equipment shows real unit fields", async ({ page }, testInfo) => {
   await page.route("**/api/equipment/models", route => route.fulfill({ json: [{ id: "m1", name: "Пульт" }] }));
   await page.route("**/api/equipment/units", route => route.fulfill({ json: [{ id: "u1", modelId: "m1", assetTag: "SN-1", serial: "123", status: "in_stock" }] }));
-  await page.goto("/backoffice/warehouse?tab=equipment");
+  await page.goto("/backoffice-v2/warehouse?tab=equipment");
   await expect(page.getByRole("cell", { name: "Пульт" })).toBeVisible();
   await expect(page.getByRole("cell", { name: "SN-1" })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("document-detail.png") });
@@ -152,7 +159,7 @@ test("warehouse equipment shows real unit fields", async ({ page }, testInfo) =>
 test("settings displays actual date and time formats", async ({ page }, testInfo) => {
   await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "roles.manage"], isOwner: false } }));
   await page.route("**/api/app-settings/date-time", route => route.fulfill({ json: { dateFormat: "DD.MM.YYYY", timeFormat: "24h" } }));
-  await page.goto("/backoffice/settings");
+  await page.goto("/backoffice-v2/settings");
   await expect(page.getByRole("cell", { name: "DD.MM.YYYY" })).toBeVisible();
   await expect(page.getByRole("cell", { name: "24h" })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("settings.png") });
@@ -165,7 +172,7 @@ test("resources does not invent an unknown quantity", async ({ page }) => {
   await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "projects.view"], isOwner: false } }));
   await page.route("**/api/equipment/models", route => route.fulfill({ json: [{ id: "model-2", name: "Кабель", manufacturer: null, trackingMode: "quantity" }] }));
   await page.route("**/api/reservations/availability/query", route => route.fulfill({ json: { lines: [{ ok: null, fits: [], blocking: [], models: [{ modelId: "model-2", promisable: null, breakdown: { catalog: 12, repair: null, reserves: [], bookings: [], tentative: [] }, byDay: [] }] }] } }));
-  await page.goto("/backoffice/resources");
+  await page.goto("/backoffice-v2/resources");
   await page.getByRole("combobox", { name: "Добавить модель" }).selectOption("model-2");
   await expect(page.locator("article").getByText("Нет данных")).toBeVisible();
   await expect(page.getByText("Можно обещать на весь срок")).toHaveCount(0);
@@ -177,7 +184,7 @@ test("selection sends Belgrade times and fixed mixed quantities", async ({ page 
   await page.route("**/api/equipment/models", route => route.fulfill({ json: [{ id: "a", name: "A", manufacturer: null, trackingMode: "serial" }, { id: "b", name: "B", manufacturer: null, trackingMode: "serial" }] }));
   let received: any;
   await page.route("**/api/reservations/availability/query", route => { received = route.request().postDataJSON(); return route.fulfill({ json: { lines: [{ ok: true, fits: ["a", "b"], blocking: [], models: ["a", "b"].map(modelId => ({ modelId, promisable: 2, breakdown: { catalog: 2, repair: 0, reserves: [], bookings: [], tentative: [] }, byDay: [] })) }] } }); });
-  await page.goto("/backoffice/resources");
+  await page.goto("/backoffice-v2/resources");
   await page.locator('input[type="datetime-local"]').nth(0).fill("2026-06-12T10:00");
   await page.locator('input[type="datetime-local"]').nth(1).fill("2026-06-14T18:00");
   await page.getByRole("combobox", { name: "Добавить модель" }).selectOption("a");
@@ -207,7 +214,7 @@ test("draft deletion requires confirmation and restores a copy", async ({ page }
   await page.route("**/api/operations/documents/*", route => { const id = new URL(route.request().url()).pathname.split("/").at(-1); const doc = documents.find(value => value.id === id); return doc ? route.fulfill({ json: doc }) : route.fulfill({ status: 404, json: {} }); });
   await page.route("**/api/equipment/units?includeArchived=true", route => route.fulfill({ json: [] }));
   await page.route("**/api/equipment/models?includeArchived=true", route => route.fulfill({ json: [] }));
-  await page.goto("/backoffice/warehouse/documents/draft");
+  await page.goto("/backoffice-v2/warehouse/documents/draft");
   await page.getByRole("button", { name: "Удалить" }).click();
   await expect(page.getByText("Удалить черновик? Остатки не менялись.")).toBeVisible();
   expect(deletes).toBe(0);
@@ -231,7 +238,7 @@ test("finance register loads additional pages and includes deleted only on reque
     const items = params.get("includeVoided") === "true" ? [row("3", "Удалённая запись", "2026-06-11T00:00:00Z")] : params.has("cursor") ? [row("2", "Вторая запись")] : [row("1", "Первая запись")];
     return route.fulfill({ json: { items, total: 2, deletedCount: 1, nextCursor: params.has("cursor") || params.get("includeVoided") === "true" ? null : "1" } });
   });
-  await page.goto("/backoffice/finance?tab=operations");
+  await page.goto("/backoffice-v2/finance?tab=operations");
   await expect(page.getByText("Первая запись")).toBeVisible();
   await page.getByRole("button", { name: "Показать ещё" }).click();
   await expect(page.getByText("Вторая запись")).toBeVisible();
@@ -243,7 +250,7 @@ test("finance date filters use Belgrade day boundaries across daylight saving", 
   await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "finance.view"], isOwner: false } }));
   await page.route("**/api/finance/accounts", route => route.fulfill({ json: [] }));
   await page.route("**/api/backoffice/finance/transactions?**", route => route.fulfill({ json: { items: [], total: 0, deletedCount: 0, nextCursor: null } }));
-  await page.goto("/backoffice/finance?tab=operations");
+  await page.goto("/backoffice-v2/finance?tab=operations");
   await page.getByLabel("С даты").fill("2026-03-29");
   const request = page.waitForRequest(req => req.url().includes("/api/backoffice/finance/transactions?") && new URL(req.url()).searchParams.has("to"));
   await page.getByLabel("По дату").fill("2026-03-29");
@@ -253,3 +260,5 @@ test("finance date filters use Belgrade day boundaries across daylight saving", 
   await page.getByLabel("По дату").fill("2026-03-28");
   await expect(page.getByText("Проверьте период")).toBeVisible();
 });
+
+

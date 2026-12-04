@@ -44,7 +44,8 @@ export function AppRouter() {
     <Routes>
       <Route path="/" element={<Navigate to={home} replace />} />
       <Route path="/backoffice-old" element={<Guard allow={["backoffice.access"]}><BackofficePage /></Guard>} />
-      <Route path="/backoffice/*" element={<Guard allow={["backoffice.access"]}><BackofficeEntry /></Guard>} />
+      <Route path="/backoffice" element={<Guard allow={["backoffice.access"]}><BackofficePage /></Guard>} />
+      <Route path="/backoffice-v2/*" element={<Guard allow={["backoffice.access"]}><BackofficeEntry /></Guard>} />
       <Route path="/apex" element={<Guard allow={["apex.view"]}><ApexPage /></Guard>} />
       <Route path="/operations" element={<Guard allow={["operations.view"]}><OperationsPage /></Guard>} />
       <Route path="/operations/projects/:id" element={<Guard allow={["operations.view"]}><OperationsProjectPage /></Guard>} />
@@ -69,5 +70,6 @@ export function AppRouter() {
     </Routes>
   );
 }
+
 
 
