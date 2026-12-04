@@ -1342,8 +1342,9 @@ describe("Tech pickup/return → некомплект", () => {
     const { projects, equipment, billing } = wiring;
     const guest = await makeTech("Invoice Crew");
     const client = await projects.service.createClient({ name: `Invoice ${Date.now()}` });
-    const start = new Date().toISOString();
-    const end = new Date(Date.now() + 2 * 86_400_000).toISOString(); // 2 days
+    const startTime = Date.now();
+    const start = new Date(startTime).toISOString();
+    const end = new Date(startTime + 2 * 86_400_000).toISOString(); // 2 days
     const project = await projects.service.createProject({ name: "Invoice Project", clientId: client.id, startsAt: start, endsAt: end });
 
     const type = await equipment.service.createType({ name: `INV-${Date.now()}`, trackingMode: "serial" });

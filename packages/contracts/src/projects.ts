@@ -1033,7 +1033,7 @@ export interface AvailabilityBookingDTO {
 export interface AvailabilityModelSelectionDTO {
   modelId: ID;
   promisable: number | null;
-  breakdown: { catalog: number; repair: number | null; reserves: AvailabilityBookingDTO[]; bookings: AvailabilityBookingDTO[]; tentative: AvailabilityBookingDTO[] };
+  breakdown: { catalog: number; repair: number | null; onProjects?: number; reservedUnits?: number; reserves: AvailabilityBookingDTO[]; bookings: AvailabilityBookingDTO[]; tentative: AvailabilityBookingDTO[] };
   byDay: { from: ISODateTime; to: ISODateTime; promisable: number | null }[];
 }
 export interface AvailabilitySelectionResultDTO {

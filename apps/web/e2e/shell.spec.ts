@@ -203,6 +203,17 @@ test("resources does not invent an unknown quantity", async ({ page }) => {
   await expect(page.getByText("Можно обещать на весь срок")).toHaveCount(0);
 });
 
+test("resources explains when serial equipment is still on a project", async ({ page }) => {
+  await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "projects.view"], isOwner: false } }));
+  await page.route("**/api/equipment/models", route => route.fulfill({ json: [{ id: "model-out", name: "Камера", manufacturer: null, trackingMode: "serial" }] }));
+  await page.route("**/api/reservations/availability/query", route => route.fulfill({ json: { lines: [{ ok: null, fits: [], blocking: [], models: [{ modelId: "model-out", promisable: null, breakdown: { catalog: 2, repair: 0, onProjects: 1, reserves: [], bookings: [], tentative: [] }, byDay: [] }] }] } }));
+  await page.goto("/backoffice-v2/resources");
+  await page.getByRole("combobox", { name: "Добавить модель" }).selectOption("model-out");
+  await expect(page.locator("article").getByText("Нет данных")).toBeVisible();
+  await expect(page.locator(".bo2-resource-details").getByText("На проектах")).toBeVisible();
+  await expect(page.locator(".bo2-resource-details").getByText("1", { exact: true })).toBeVisible();
+});
+
 test("resource selections retain independent models and quantities", async ({ page }) => {
   await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "projects.view"], isOwner: false } }));
   await page.route("**/api/equipment/models", route => route.fulfill({ json: [{ id: "a", name: "A", manufacturer: null, trackingMode: "serial" }, { id: "b", name: "B", manufacturer: null, trackingMode: "serial" }] }));

@@ -6,7 +6,7 @@ import { selectionAvailability } from "./selectionAvailability.js";
 type Dependencies = {
   availability: (modelId: string, from: string, to: string) => Promise<Projects.ReservationAvailabilityDTO>;
   overlaps: (modelId: string, from: string, to: string) => Promise<Projects.ReservationDTO[]>;
-  stock: (modelId: string) => Promise<{ catalog: number; repair: number | null }>;
+  stock: (modelId: string) => Promise<{ catalog: number; repair: number | null; onProjects?: number; reservedUnits?: number }>;
   project: (projectId: string) => Promise<{ status: Projects.ProjectStatus; assigned: boolean; name: string } | null>;
 };
 const formatter = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Belgrade", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
@@ -60,7 +60,11 @@ export async function queryAvailability(input: Projects.AvailabilitySelectionInp
       const row: Projects.AvailabilityBookingDTO = { projectId: visible ? reservation.projectId : null, projectName: visible ? project?.name ?? null : null, startsAt: reservation.startsAt!, endsAt: reservation.endsAt!, qty: reservation.qty };
       return { row, isReserve: reservation.isReserve, tentative: project?.status === "draft" };
     }));
-    details.set(id, { modelId: id, promisable: stock.repair === null ? null : availability.free, breakdown: { catalog: stock.catalog, repair: stock.repair, reserves: bookingRows.filter(value => value.isReserve).map(value => value.row), bookings: bookingRows.filter(value => !value.isReserve && !value.tentative).map(value => value.row), tentative: bookingRows.filter(value => !value.isReserve && value.tentative).map(value => value.row) }, byDay: perDay(input.from, input.to, availability.total, reservations).map(day => ({ ...day, promisable: stock.repair === null ? null : day.promisable })) });
+    // A physical unit can remain out or reserved after its booking ended, or
+    // be issued without a matching booking. Until unit state is reconciled
+    // against the requested interval, do not promise a quantity for the model.
+    const uncertain = stock.repair === null || (stock.onProjects ?? 0) > 0 || (stock.reservedUnits ?? 0) > 0;
+    details.set(id, { modelId: id, promisable: uncertain ? null : availability.free, breakdown: { catalog: stock.catalog, repair: stock.repair, onProjects: stock.onProjects, reservedUnits: stock.reservedUnits, reserves: bookingRows.filter(value => value.isReserve).map(value => value.row), bookings: bookingRows.filter(value => !value.isReserve && !value.tentative).map(value => value.row), tentative: bookingRows.filter(value => !value.isReserve && value.tentative).map(value => value.row) }, byDay: perDay(input.from, input.to, availability.total, reservations).map(day => ({ ...day, promisable: uncertain ? null : day.promisable })) });
   }
   return { lines: input.lines.map(line => {
     const models = line.models.map(model => details.get(model.modelId)!);
@@ -68,14 +72,14 @@ export async function queryAvailability(input: Projects.AvailabilitySelectionInp
     return { ...match, models };
   }) };
 }
-export type StockBreakdownLoader = (modelId: string) => Promise<{ catalog: number; repair: number | null }>;
+export type StockBreakdownLoader = (modelId: string) => Promise<{ catalog: number; repair: number | null; onProjects?: number; reservedUnits?: number }>;
 export function stockBreakdownLoader(equipment: Equipment.EquipmentService): StockBreakdownLoader {
   return async modelId => {
     const model = await equipment.getModel(modelId);
     if (!model || model.archivedAt) throw NotFound("model", modelId);
     if (model.trackingMode === "serial") {
       const units = await equipment.listUnits({ modelId });
-      return { catalog: units.length, repair: units.filter(unit => unit.status === "in_repair").length };
+      return { catalog: units.length, repair: units.filter(unit => unit.status === "in_repair").length, onProjects: units.filter(unit => unit.status === "on_project").length, reservedUnits: units.filter(unit => unit.status === "reserved").length };
     }
     const stock = await equipment.modelStock(modelId);
     return { catalog: stock.total, repair: null };

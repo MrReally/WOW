@@ -14,6 +14,25 @@ beforeAll(async () => { await runMigrations(); });
 afterAll(async () => { await closePool(); });
 
 describe("availability selection against PostgreSQL", () => {
+  it("does not promise a serial unit still out on a project after its planned return", async () => {
+    const suffix = randomUUID().slice(0, 8);
+    const type = await wiring.equipment.service.createType({ name: `Overdue ${suffix}`, trackingMode: "serial" });
+    const model = await wiring.equipment.service.createModel({ typeId: type.id, name: `Unit ${suffix}`, unitCostEUR: 1, dailyPriceEUR: 1, initialUnits: { count: 1, assetTagPrefix: `OUT-${suffix}` } });
+    const client = await wiring.projects.service.createClient({ name: `Client ${suffix}` });
+    const project = await wiring.projects.service.createProject({ name: `Past ${suffix}`, clientId: client.id, startsAt: "2025-01-01T08:00:00Z", endsAt: "2025-01-02T08:00:00Z" });
+    await pool.query("UPDATE equipment.units SET status='on_project', current_project_id=$1 WHERE model_id=$2", [project.id, model.id]);
+    const app = Fastify();
+    app.setErrorHandler((error, _req, reply) => reply.code((error as { status?: number }).status ?? 400).send({ message: error.message }));
+    registerProjectsRoutes(app, { auth: async () => ({ userId: randomUUID(), permissions: ["projects.view"] } as AuthContext) }, wiring.projects.service, stockBreakdownLoader(wiring.equipment.service));
+    const response = await app.inject({ method: "POST", url: "/api/reservations/availability/query", payload: { from: "2040-01-01T08:00:00Z", to: "2040-01-02T08:00:00Z", lines: [{ mode: "any", qty: 1, models: [{ modelId: model.id }] }] } });
+    await pool.query("UPDATE equipment.units SET status='reserved', current_project_id=NULL WHERE model_id=$1", [model.id]);
+    const reserved = await app.inject({ method: "POST", url: "/api/reservations/availability/query", payload: { from: "2040-01-01T08:00:00Z", to: "2040-01-02T08:00:00Z", lines: [{ mode: "any", qty: 1, models: [{ modelId: model.id }] }] } });
+    await app.close();
+    expect(response.statusCode).toBe(200);
+    expect(response.json().lines[0]).toMatchObject({ ok: null, models: [{ promisable: null, breakdown: { onProjects: 1 } }] });
+    expect(reserved.statusCode).toBe(200);
+    expect(reserved.json().lines[0]).toMatchObject({ ok: null, models: [{ promisable: null, breakdown: { reservedUnits: 1 } }] });
+  });
   it("paginates a read-only project search without exposing unassigned projects", async () => {
     const marker = `Page-${randomUUID()}`;
     const client = await wiring.projects.service.createClient({ name: marker });
