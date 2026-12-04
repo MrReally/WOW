@@ -101,6 +101,23 @@ test("projects list and card use project data", async ({ page }, testInfo) => {
   await expect(page.getByRole("heading", { name: "Тестовый проект" })).toBeVisible();
 });
 
+test("projects schedule shows dated projects and opens their cards", async ({ page }, testInfo) => {
+  const now = new Date();
+  const monday = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() - (now.getDay() + 6) % 7));
+  const date = (offset: number) => new Date(monday.getTime() + offset * 86_400_000).toISOString();
+  const project = { id: "schedule-project", name: "Форум Север-Энерго", clientId: "client-1", venueId: "venue-1", status: "confirmed", startsAt: date(2), endsAt: date(5) };
+  await page.route("**/api/backoffice/projects", route => route.fulfill({ json: [project] }));
+  await page.route("**/api/clients", route => route.fulfill({ json: [{ id: "client-1", name: "Клиент" }] }));
+  await page.route("**/api/venues", route => route.fulfill({ json: [{ id: "venue-1", name: "Белэкспоцентр" }] }));
+  await page.goto("/backoffice-v2/projects?tab=schedule");
+  await expect(page.locator(".bo2-schedule-row")).toHaveCount(1);
+  await expect(page.locator(".bo2-schedule-row")).toContainText("Белэкспоцентр");
+  await expect(page.locator(".bo2-schedule-bar")).toContainText("Подтверждён");
+  await page.screenshot({ path: testInfo.outputPath("project-schedule.png") });
+  await page.locator(".bo2-schedule-bar").click();
+  await expect(page).toHaveURL(/\/projects\/schedule-project/);
+});
+
 test("project search includes venue matches and loads another page", async ({ page }) => {
   const venue = "22222222-2222-4222-8222-222222222222";
   const row = (id: string, name: string) => ({ id, name, clientId: "c1", venueId: venue, status: "draft", operationStage: "prep", startsAt: null, endsAt: null, note: null });
