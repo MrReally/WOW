@@ -59,3 +59,16 @@
 .bo2-booking-details { position: relative; padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid var(--line); }
 .bo2-booking-details h3 { margin-top: 0; }
 .bo2-booking-details > button { position: absolute; right: 0; top: 0; border: 0; background: transparent; color: var(--text-3); font-size: 18px; cursor: pointer; }
+.bo2-resource-views { margin-left: auto; display: flex; }
+.bo2-resource-views button { padding: 7px 10px; color: var(--text-3); background: var(--surface); border: 1px solid var(--line); cursor: pointer; font: inherit; }
+.bo2-resource-views button[aria-pressed=true] { color: var(--text); border-color: var(--accent); background: #201b36; }
+.bo2-resource-views button:disabled { opacity: .45; cursor: default; }
+.bo2-resource-calendar { margin-top: 16px; min-width: 0; }
+.bo2-calendar-toolbar { display: flex; gap: 16px; align-items: center; margin-bottom: 10px; color: var(--text-3); font-size: 12px; }
+.bo2-calendar-toolbar input { color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 5px; padding: 6px; }
+.bo2-calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.bo2-calendar-weekday { color: var(--text-4); padding: 6px; font-size: 11px; }
+.bo2-calendar-grid button { display: grid; gap: 4px; min-height: 74px; text-align: left; padding: 8px; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.bo2-calendar-grid button[aria-pressed=true] { border-color: var(--accent); background: #201b36; }
+.bo2-calendar-grid button span { font-size: 18px; font-weight: 700; }
+.bo2-calendar-grid button small { color: var(--text-4); }

@@ -299,6 +299,50 @@ test("resource duration follows the Belgrade daylight-saving transition", async 
   await expect(page.getByLabel("Длительность")).toHaveText("23 ч");
 });
 
+test("resource calendar shows actual daily availability and selects a period", async ({ page }, testInfo) => {
+  await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "projects.view"], isOwner: false } }));
+  await page.route("**/api/equipment/models", route => route.fulfill({ json: [{ id: "a", name: "A", manufacturer: null, trackingMode: "serial" }] }));
+  await page.route("**/api/reservations/availability/query", route => route.fulfill({ json: { lines: [{ ok: true, fits: ["a"], blocking: [], models: [{ modelId: "a", promisable: 3, breakdown: { catalog: 5, repair: 0, reserves: [], bookings: [], tentative: [] }, byDay: [{ from: "2026-06-11T22:00:00Z", to: "2026-06-12T22:00:00Z", promisable: 3 }, { from: "2026-06-12T22:00:00Z", to: "2026-06-13T22:00:00Z", promisable: 0 }] }] }] } }));
+  await page.goto("/backoffice-v2/resources");
+  await page.getByRole("combobox", { name: "Добавить модель" }).selectOption("a");
+  await page.getByRole("button", { name: "Календарь", exact: true }).click();
+  await page.getByLabel("Месяц").fill("");
+  await expect(page.getByLabel("Месяц")).toBeVisible();
+  await page.getByLabel("Месяц").fill("2026-06");
+  await expect(page.getByRole("button", { name: "2026-06-12" })).toContainText("3");
+  await expect(page.getByRole("button", { name: "2026-06-13" })).toContainText("0");
+  await expect(page.getByRole("button", { name: "2026-06-14" })).toContainText("—");
+  await page.screenshot({ path: testInfo.outputPath("resource-calendar.png") });
+  await page.getByRole("button", { name: "2026-06-12" }).click();
+  await expect(page.getByText("Выберите день окончания")).toBeVisible();
+  await page.getByRole("button", { name: "2026-06-13" }).click();
+  await expect(page.locator('input[type="datetime-local"]').nth(0)).toHaveValue("2026-06-12T10:00");
+  await expect(page.locator('input[type="datetime-local"]').nth(1)).toHaveValue("2026-06-13T18:00");
+  await expect(page.getByRole("button", { name: "Карта скоро" })).toBeDisabled();
+});
+
+test("resource calendar combines models conservatively and preserves unknown values", async ({ page }) => {
+  await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "projects.view"], isOwner: false } }));
+  await page.route("**/api/equipment/models", route => route.fulfill({ json: [{ id: "a", name: "A", manufacturer: null, trackingMode: "serial" }, { id: "b", name: "B", manufacturer: null, trackingMode: "serial" }] }));
+  let unknown = false;
+  await page.route("**/api/reservations/availability/query", route => { const input = route.request().postDataJSON(); return route.fulfill({ json: { lines: input.lines.map((line: { models: { modelId: string }[] }) => ({ ok: true, fits: [], blocking: [], models: line.models.map(model => ({ modelId: model.modelId, promisable: model.modelId === "a" ? 3 : unknown ? null : 2, breakdown: { catalog: 5, repair: 0, reserves: [], bookings: [], tentative: [] }, byDay: [{ from: "2026-06-11T22:00:00Z", to: "2026-06-12T22:00:00Z", promisable: model.modelId === "a" ? 3 : unknown ? null : 2 }] })) })) } }); });
+  await page.goto("/backoffice-v2/resources");
+  await page.getByRole("combobox", { name: "Добавить модель" }).selectOption("a");
+  await page.getByRole("combobox", { name: "Добавить модель" }).selectOption("b");
+  await page.getByRole("button", { name: "Календарь", exact: true }).click();
+  await page.getByLabel("Месяц").fill("2026-06");
+  const day = page.getByRole("button", { name: "2026-06-12" });
+  await expect(day.locator("span")).toHaveText("3");
+  await page.getByLabel("Можно смешивать модели").check();
+  await expect(day.locator("span")).toHaveText("5");
+  await page.getByRole("button", { name: "Все вместе" }).click();
+  await page.getByLabel("Нужно A").fill("2");
+  await expect(day.locator("span")).toHaveText("1");
+  unknown = true;
+  await page.getByLabel("Нужно A").fill("3");
+  await expect(day.locator("span")).toHaveText("—");
+});
+
 test("dragging the resource timeline narrows the selected period", async ({ page }) => {
   await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "projects.view"], isOwner: false } }));
   await page.route("**/api/equipment/models", route => route.fulfill({ json: [{ id: "a", name: "A", manufacturer: null, trackingMode: "serial" }] }));
