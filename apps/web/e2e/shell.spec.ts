@@ -267,6 +267,24 @@ test("resource timeline displays visible and redacted bookings without leaking p
   expect(projectListRequests).toBe(0);
 });
 
+test("resource timelines scroll together for long periods", async ({ page }) => {
+  await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "projects.view"], isOwner: false } }));
+  await page.route("**/api/equipment/models", route => route.fulfill({ json: [{ id: "a", name: "A", manufacturer: null, trackingMode: "serial" }, { id: "b", name: "B", manufacturer: null, trackingMode: "serial" }] }));
+  await page.route("**/api/reservations/availability/query", route => { const input = route.request().postDataJSON(); const base = Date.parse("2026-05-31T22:00:00Z"); const byDay = Array.from({ length: 14 }, (_, index) => ({ from: new Date(base + index * 86400000).toISOString(), to: new Date(base + (index + 1) * 86400000).toISOString(), promisable: 5 })); return route.fulfill({ json: { lines: input.lines.map((line: { models: { modelId: string }[] }) => ({ ok: true, fits: [], blocking: [], models: line.models.map(model => ({ modelId: model.modelId, promisable: 5, breakdown: { catalog: 5, repair: 0, reserves: [], bookings: [], tentative: [] }, byDay })) })) } }); });
+  await page.goto("/backoffice-v2/resources");
+  await page.locator('input[type="datetime-local"]').nth(0).fill("2026-06-01T00:00");
+  await page.locator('input[type="datetime-local"]').nth(1).fill("2026-06-15T00:00");
+  await page.getByRole("combobox", { name: "Добавить модель" }).selectOption("a");
+  await page.getByRole("combobox", { name: "Добавить модель" }).selectOption("b");
+  const tracks = page.locator(".bo2-resource-track-scroll");
+  await expect(tracks).toHaveCount(2);
+  await expect(tracks.nth(0).locator(".bo2-resource-days > div")).toHaveCount(14);
+  await tracks.nth(0).hover();
+  await page.mouse.wheel(500, 0);
+  await expect.poll(() => tracks.nth(0).evaluate(element => element.scrollLeft)).toBeGreaterThan(100);
+  await expect.poll(async () => Math.abs(await tracks.nth(0).evaluate(element => element.scrollLeft) - await tracks.nth(1).evaluate(element => element.scrollLeft))).toBeLessThanOrEqual(1);
+});
+
 
 test("selection sends Belgrade times and fixed mixed quantities", async ({ page }) => {
   await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "projects.view"], isOwner: false } }));

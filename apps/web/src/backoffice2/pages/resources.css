@@ -74,3 +74,4 @@
 .bo2-calendar-grid button small { color: var(--text-4); }
 .bo2-calendar-toolbar > button { padding: 5px 10px; color: var(--text); border: 1px solid var(--line); border-radius: 5px; background: var(--surface); cursor: pointer; }
 .bo2-calendar-grid button.is-shortage span { color: var(--risk-text, #ffae73); }
+.bo2-resource-list, .bo2-resource { min-width: 0; }
