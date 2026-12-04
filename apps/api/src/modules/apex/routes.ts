@@ -8,6 +8,11 @@ export function registerApexRoutes(
   ctx: RouteContext,
   service: ApexService
 ): void {
+  app.get("/api/backoffice/today", async req => {
+    const auth = await ctx.auth(req);
+    requirePermission(auth, "apex.view");
+    return service.dashboard(true);
+  });
   // Management dashboard — owners / top management only.
   app.get("/api/apex/dashboard", async (req) => {
     const auth = await ctx.auth(req);

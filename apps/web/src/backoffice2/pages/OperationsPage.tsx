@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { StageBar } from "../ui/StageBar.tsx";
 import { useI18n } from "../../app/i18n.tsx";
-import { useMyProjects } from "../../features/operations/hooks.ts";
+import { useReadOnlyProjects } from "../hooks/projects.ts";
 import "./today.css";
 
 export function OperationsPage() {
   const { t, dateRange, projectStatusLabel } = useI18n();
-  const query = useMyProjects();
+  const query = useReadOnlyProjects(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   if (query.isLoading) return <p>{t("bo2.loading")}…</p>;
   if (query.isError) return <p>{t("bo2.requestFailed")} <button type="button" onClick={() => void query.refetch()}>{t("bo2.retry")}</button></p>;

@@ -214,6 +214,14 @@ export function registerProjectsRoutes(
   });
 
   // ── Projects ──
+  app.get<{ Querystring: { mine?: string } }>("/api/backoffice/projects", async req => {
+    const auth = await ctx.auth(req);
+    requirePermission(auth, "projects.view", "operations.view");
+    const seesAll = auth.permissions.includes("projects.manage") || auth.permissions.includes("projects.reservation.manage");
+    const allMine = req.query.mine === "true" && auth.isOwner && auth.operationsShowAllProjects;
+    const scoped = !allMine && (req.query.mine === "true" || !seesAll);
+    return visibleProjectNotes(await service.listProjectsReadOnly(scoped ? auth.userId : undefined), auth.permissions.includes("projects.note.view"));
+  });
   app.get<{ Querystring: { status?: Projects.ProjectStatus; mine?: string } }>(
     "/api/projects",
     async (req) => {

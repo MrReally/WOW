@@ -31,3 +31,19 @@ describe("availability query permission and validation", () => {
     expect((await request(["projects.view"], { ...body, to: body.from })).response.statusCode).toBe(400);
   });
 });
+
+it("read-only project listing requires permission and scopes non-managers", async () => {
+  const app = Fastify();
+  app.setErrorHandler((error, _req, reply) => reply.code((error as { status?: number }).status ?? 400).send({ message: error.message }));
+  const listProjectsReadOnly = vi.fn(async () => [{ id: "p1", note: "private" }]);
+  const service = { listProjectsReadOnly } as unknown as Projects.ProjectsService;
+  let permissions: Permission[] = [];
+  registerProjectsRoutes(app, { auth: async () => ({ userId: "u1", permissions } as AuthContext) }, service);
+  expect((await app.inject({ method: "GET", url: "/api/backoffice/projects" })).statusCode).toBe(403);
+  permissions = ["projects.view"];
+  const response = await app.inject({ method: "GET", url: "/api/backoffice/projects" });
+  expect(response.statusCode).toBe(200);
+  expect(listProjectsReadOnly).toHaveBeenCalledWith("u1");
+  expect(response.json()[0].note).toBeNull();
+  await app.close();
+});

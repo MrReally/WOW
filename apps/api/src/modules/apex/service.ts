@@ -21,15 +21,15 @@ export interface ApexDeps {
 }
 
 export interface ApexService {
-  dashboard(): Promise<ApexDashboardDTO>;
+  dashboard(readOnly?: boolean): Promise<ApexDashboardDTO>;
 }
 
 export function createApexService(deps: ApexDeps): ApexService {
   return {
-    async dashboard(): Promise<ApexDashboardDTO> {
+    async dashboard(readOnly = false): Promise<ApexDashboardDTO> {
       const now = Date.now();
       const [allProjects, clients] = await Promise.all([
-        deps.projects.listProjects(),
+        readOnly ? deps.projects.listProjectsReadOnly() : deps.projects.listProjects(),
         deps.projects.listClients(),
       ]);
       const clientName = (id: string) => clients.find((c) => c.id === id)?.name ?? "—";
@@ -61,7 +61,7 @@ export function createApexService(deps: ApexDeps): ApexService {
 
       const [equipProblems, projProblems, debts, openContractorItems, contractorDebts, accounts] = await Promise.all([
         deps.equipment.listProblems(),
-        deps.projects.listProblems(),
+        readOnly ? deps.projects.listProblemsReadOnly() : deps.projects.listProblems(),
         deps.finance.outstandingDebts(),
         deps.projects.listOpenContractorItems(),
         deps.projects.contractorDebts(),

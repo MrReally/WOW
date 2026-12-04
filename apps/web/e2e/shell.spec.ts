@@ -65,7 +65,7 @@ test("warehouse documents hide deleted entries and open a document", async ({ pa
 });
 
 test("projects list and card use project data", async ({ page }, testInfo) => {
-  await page.route("**/api/projects", route => route.fulfill({ json: [{ id: "p1", name: "Тестовый проект", clientId: "c1", venueId: null, status: "draft", operationStage: "prep", startsAt: null, endsAt: null, note: null }] }));
+  await page.route("**/api/backoffice/projects", route => route.fulfill({ json: [{ id: "p1", name: "Тестовый проект", clientId: "c1", venueId: null, status: "draft", operationStage: "prep", startsAt: null, endsAt: null, note: null }] }));
   await page.route("**/api/clients", route => route.fulfill({ json: [{ id: "c1", name: "Клиент" }] }));
   await page.route("**/api/venues", route => route.fulfill({ json: [] }));
   await page.goto("/backoffice/projects");
@@ -81,7 +81,7 @@ test("projects list and card use project data", async ({ page }, testInfo) => {
 });
 
 test("today shows actual problems and upcoming projects", async ({ page }, testInfo) => {
-  await page.route("**/api/apex/dashboard", route => route.fulfill({ json: { problems: [{ id: "problem-1", title: "Проблема", detail: "Нужно проверить", resolved: false }], current: [], upcoming: [{ project: { id: "p1", name: "Следующий проект", startsAt: null, endsAt: null }, clientName: "Клиент" }], debts: [], financeSummary: {} } }));
+  await page.route("**/api/backoffice/today", route => route.fulfill({ json: { problems: [{ id: "problem-1", title: "Проблема", detail: "Нужно проверить", resolved: false }], current: [], upcoming: [{ project: { id: "p1", name: "Следующий проект", startsAt: null, endsAt: null }, clientName: "Клиент" }], debts: [], financeSummary: {} } }));
   await page.goto("/backoffice");
   await expect(page.getByText("Нужно проверить")).toBeVisible();
   await expect(page.getByRole("link", { name: "Следующий проект" })).toBeVisible();
@@ -90,7 +90,7 @@ test("today shows actual problems and upcoming projects", async ({ page }, testI
 
 test("operations lists assigned projects and opens one", async ({ page }, testInfo) => {
   await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "operations.view"], isOwner: false } }));
-  await page.route("**/api/projects?mine=true", route => route.fulfill({ json: [{ id: "p1", name: "Монтаж", status: "in_progress", operationStage: "pickup", startsAt: null, endsAt: null }] }));
+  await page.route("**/api/backoffice/projects?mine=true", route => route.fulfill({ json: [{ id: "p1", name: "Монтаж", status: "in_progress", operationStage: "pickup", startsAt: null, endsAt: null }] }));
   await page.goto("/backoffice/operations");
   await page.getByRole("button", { name: "Монтаж" }).click();
   await expect(page.getByRole("heading", { name: "Монтаж" })).toBeVisible();
@@ -162,3 +162,4 @@ test("resources does not invent an unknown quantity", async ({ page }) => {
   await expect(page.getByText("Нет данных")).toBeVisible();
   await expect(page.getByText("Можно обещать на весь срок")).toHaveCount(0);
 });
+

@@ -28,6 +28,8 @@ describe("availability selection against PostgreSQL", () => {
     const response = await app.inject({ method: "POST", url: "/api/reservations/availability/query", payload: { from, to, lines: [{ mode: "any", qty: 4, models: [{ modelId: model.id }] }] } });
     await pool.query("UPDATE projects.projects SET status='confirmed' WHERE id=$1", [project.id]);
     const repeat = await app.inject({ method: "POST", url: "/api/reservations/availability/query", payload: { from, to, lines: [{ mode: "any", qty: 4, models: [{ modelId: model.id }] }] } });
+    await wiring.projects.service.listProjectsReadOnly();
+    await wiring.projects.service.listProjectsReadOnly(randomUUID());
     const current = await pool.query("SELECT status FROM projects.projects WHERE id=$1", [project.id]);
     await app.close();
     expect(repeat.statusCode).toBe(200);

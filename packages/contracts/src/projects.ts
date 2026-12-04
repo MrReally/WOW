@@ -700,6 +700,10 @@ export interface ProjectsService {
   // Projects
   listProjects(filter?: { status?: ProjectStatus }): Promise<ProjectDTO[]>;
   getProject(id: ID): Promise<ProjectDTO | null>;
+  /** Read-only list: never advances status or generates recurring projects. */
+  listProjectsReadOnly(userId?: ID): Promise<ProjectDTO[]>;
+  /** Reads stored problems without synchronizing reservation state. */
+  listProblemsReadOnly(): Promise<Problem[]>;
   /** Read-only context for availability; does not advance projects or generate a series. */
   getAvailabilityProjectContext(id: ID, userId: ID): Promise<{ status: ProjectStatus; assigned: boolean } | null>;
   createProject(input: CreateProjectInput): Promise<ProjectDTO>;

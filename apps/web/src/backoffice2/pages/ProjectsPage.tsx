@@ -1,13 +1,14 @@
 import { Link } from "react-router-dom";
 import { StageBar } from "../ui/StageBar.tsx";
+import { useReadOnlyProjects } from "../hooks/projects.ts";
 import { useProjectSearch } from "../../lib/useProjectSearch.ts";
 import { useI18n } from "../../app/i18n.tsx";
-import { useClients, useProjects, useProjectVenues } from "../../features/projects/hooks.ts";
+import { useClients, useProjectVenues } from "../../features/projects/hooks.ts";
 import "./documents.css";
 
 export function ProjectsPage({ id }: { id?: string }) {
   const { t, dateRange, projectStatusLabel } = useI18n();
-  const projects = useProjects();
+  const projects = useReadOnlyProjects();
   const clients = useClients();
   const venues = useProjectVenues();
   const search = useProjectSearch(projects.data ?? [], venues.data ?? [], clients.data ?? []);
