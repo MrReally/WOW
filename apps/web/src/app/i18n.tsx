@@ -100,6 +100,9 @@ const dictionaries = {
     "bo2.noAccounts": "Нет счетов",
     "bo2.allAccounts": "Все счета",
     "bo2.noTransactions": "Нет операций",
+    "bo2.dateFrom": "С даты",
+    "bo2.dateTo": "По дату",
+    "bo2.invalidPeriod": "Проверьте период",
     "bo2.loadMore": "Показать ещё",
     "bo2.category": "Категория",
     "bo2.amount": "Сумма",
@@ -340,6 +343,9 @@ const dictionaries = {
     "bo2.noAccounts": "Нет счетов",
     "bo2.allAccounts": "All accounts",
     "bo2.noTransactions": "No transactions",
+    "bo2.dateFrom": "From",
+    "bo2.dateTo": "To",
+    "bo2.invalidPeriod": "Check the date range",
     "bo2.loadMore": "Load more",
     "bo2.category": "Category",
     "bo2.amount": "Amount",
@@ -580,6 +586,9 @@ const dictionaries = {
     "bo2.noAccounts": "Нет счетов",
     "bo2.allAccounts": "Svi računi",
     "bo2.noTransactions": "Nema transakcija",
+    "bo2.dateFrom": "Od datuma",
+    "bo2.dateTo": "Do datuma",
+    "bo2.invalidPeriod": "Proverite period",
     "bo2.loadMore": "Prikaži još",
     "bo2.category": "Kategorija",
     "bo2.amount": "Iznos",
@@ -840,4 +849,5 @@ export function useI18n() {
   if (!ctx) throw new Error("useI18n must be used inside I18nProvider");
   return ctx;
 }
+
 

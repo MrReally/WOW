@@ -238,3 +238,18 @@ test("finance register loads additional pages and includes deleted only on reque
   await page.getByLabel(/Показать удалённые/).check();
   await expect(page.getByText("Удалённая запись")).toBeVisible();
 });
+
+test("finance date filters use Belgrade day boundaries across daylight saving", async ({ page }) => {
+  await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "finance.view"], isOwner: false } }));
+  await page.route("**/api/finance/accounts", route => route.fulfill({ json: [] }));
+  await page.route("**/api/backoffice/finance/transactions?**", route => route.fulfill({ json: { items: [], total: 0, deletedCount: 0, nextCursor: null } }));
+  await page.goto("/backoffice/finance?tab=operations");
+  await page.getByLabel("С даты").fill("2026-03-29");
+  const request = page.waitForRequest(req => req.url().includes("/api/backoffice/finance/transactions?") && new URL(req.url()).searchParams.has("to"));
+  await page.getByLabel("По дату").fill("2026-03-29");
+  const params = new URL((await request).url()).searchParams;
+  expect(params.get("from")).toBe("2026-03-28T23:00:00.000Z");
+  expect(params.get("to")).toBe("2026-03-29T22:00:00.000Z");
+  await page.getByLabel("По дату").fill("2026-03-28");
+  await expect(page.getByText("Проверьте период")).toBeVisible();
+});
