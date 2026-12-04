@@ -33,6 +33,10 @@ export function ResourceTimeline({ model, from, to, onRangeChange }: { model: Pr
     if (Date.parse(isoFromLocal(localA)) !== a || Date.parse(isoFromLocal(localB)) !== b) { setAmbiguous(true); return; }
     onRangeChange(localA, localB);
   }} onPointerCancel={() => { anchor.current = null; setSelection(null); }}>
+    {model.byDay.slice(1).map(day => {
+      const at = Date.parse(day.from);
+      return at > start && at < end ? <div key={day.from} className="bo2-timeline-day-line" style={{ left: `${(at - start) / span * 100}%` }} /> : null;
+    })}
     {selection && <div className="bo2-timeline-selection" style={{ left: `${Math.min(...selection) * 100}%`, width: `${Math.abs(selection[1] - selection[0]) * 100}%` }} />}
     {entries.map((entry, index) => {
       const left = Math.max(0, (Date.parse(entry.row.startsAt) - start) / span * 100);
