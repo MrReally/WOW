@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Operations } from "@sever/contracts";
 import type { RouteContext } from "../../core/module.js";
 import { requirePermission } from "../../core/auth.js";
+import { NotFound } from "../../core/errors.js";
 const uuid=z.string().uuid();
 const quantityLine=z.object({modelId:uuid,warehouseId:uuid.nullable().optional(),qty:z.number().int().positive()});
 const issuePayload=z.object({kind:z.literal("issue"),projectId:uuid,unitIds:z.array(uuid),reservationId:uuid.nullable().optional(),quantityLines:z.array(quantityLine).optional(),note:z.string().nullable().optional()});
@@ -40,6 +41,7 @@ export function registerOperationsRoutes(app:FastifyInstance,ctx:RouteContext,se
  app.get("/api/operations/inventory-schedules",async req=>{const auth=await ctx.auth(req);requirePermission(auth,"warehouse.inventory.manage");return service.listInventorySchedules();});
  app.post("/api/operations/inventory-schedules",async req=>{const auth=await ctx.auth(req);requirePermission(auth,"warehouse.inventory.manage");return service.createInventorySchedule(schedule.parse(req.body),auth.userId);});
  app.get("/api/operations/documents",async req=>{const auth=await ctx.auth(req);requirePermission(auth,"warehouse.view");return service.list();});
+ app.get<{Params:{id:string}}>("/api/operations/documents/:id",async req=>{const auth=await ctx.auth(req);requirePermission(auth,"warehouse.view");const document=await service.get(req.params.id);if(!document)throw NotFound("operation document",req.params.id);return document;});
  app.get<{Params:{id:string}}>("/api/operations/documents/:id/history",async req=>{const auth=await ctx.auth(req);requirePermission(auth,"warehouse.view");return service.history(req.params.id);});
  app.post("/api/operations/documents",async req=>{const auth=await ctx.auth(req);requirePermission(auth,"warehouse.issue","warehouse.catalog.manage");const {documentAt,...body}=documentInput.parse(req.body);return service.create(body as Operations.OperationPayload,auth.userId,documentAt);});
  app.post("/api/operations/issue",async req=>{const auth=await ctx.auth(req);requirePermission(auth,"warehouse.issue");const body=payload.parse({kind:"issue",...quickIssue.parse(req.body)});const document=await service.create(body,auth.userId);return service.post(document.id,auth.userId);});

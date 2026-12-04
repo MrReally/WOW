@@ -18,3 +18,16 @@ describe("document restore permission", () => {
     await app.close();
   });
 });
+
+it("document detail requires warehouse access and reports missing IDs", async () => {
+  const app = Fastify();
+  app.setErrorHandler((error, _req, reply) => reply.code((error as { status?: number }).status ?? 400).send({ message: error.message }));
+  let permissions: Permission[] = [];
+  const get = vi.fn(async () => null);
+  registerOperationsRoutes(app, { auth: async () => ({ userId: "actor", permissions } as AuthContext) }, { get } as unknown as Operations.OperationsService);
+  expect((await app.inject({ method: "GET", url: "/api/operations/documents/missing" })).statusCode).toBe(403);
+  expect(get).not.toHaveBeenCalled();
+  permissions = ["warehouse.view"];
+  expect((await app.inject({ method: "GET", url: "/api/operations/documents/missing" })).statusCode).toBe(404);
+  await app.close();
+});

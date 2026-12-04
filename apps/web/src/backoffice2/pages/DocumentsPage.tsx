@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useSession } from "../../app/session.ts";
 import type { Operations } from "@sever/contracts";
 import { useI18n } from "../../app/i18n.tsx";
-import { useDeleteDraftDocument, useRestoreDocument, useWarehouseDocuments } from "../hooks/documents.ts";
+import { useDeleteDraftDocument, useRestoreDocument, useWarehouseDocument, useWarehouseDocuments } from "../hooks/documents.ts";
 import "./documents.css";
 
 export function DocumentsPage({ id }: { id?: string }) {
@@ -14,13 +14,14 @@ export function DocumentsPage({ id }: { id?: string }) {
   const navigate = useNavigate();
   const remove = useDeleteDraftDocument();
   const restore = useRestoreDocument();
-  const query = useWarehouseDocuments();
+  const query = useWarehouseDocuments(!id);
+  const detail = useWarehouseDocument(id);
   const kind = (value: Operations.OperationDocumentKind) => t(({ issue: "bo2.issue", return: "bo2.returnDoc", transfer: "bo2.transfer", inventory: "bo2.inventoryDoc" } as const)[value]);
   const status = (value: Operations.OperationDocumentStatus) => t(({ draft: "bo2.draft", posted: "bo2.posted", reversed: "bo2.deletedDoc" } as const)[value]);
-  if (query.isLoading) return <p>{t("bo2.loading")}…</p>;
-  if (query.isError) return <p>{t("bo2.requestFailed")} <button type="button" onClick={() => void query.refetch()}>{t("bo2.retry")}</button></p>;
+  if (id ? detail.isLoading : query.isLoading) return <p>{t("bo2.loading")}…</p>;
+  if (id ? detail.isError : query.isError) return <p>{t("bo2.requestFailed")} <button type="button" onClick={() => void (id ? detail.refetch() : query.refetch())}>{t("bo2.retry")}</button></p>;
   const docs = query.data ?? [];
-  const selected = id ? docs.find(doc => doc.id === id) : undefined;
+  const selected = id ? detail.data : undefined;
   if (id) return <section className="bo2-documents"><Link to="/backoffice/warehouse?tab=documents">← {t("bo2.back")}</Link>{selected ? <><h1>{selected.number}</h1><p>{kind(selected.kind)} · {status(selected.status)} · {t("bo2.version")} {selected.version}</p><p>{dateTime(selected.documentAt)}</p>{selected.payload.note && <p>{selected.payload.note}</p>}{can("warehouse.issue", "warehouse.catalog.manage") && selected.status === "draft" && (!confirmDelete ? <button type="button" onClick={() => setConfirmDelete(true)}>{t("bo2.delete")}</button> : <div className="bo2-confirm"><span>{t("bo2.deleteDraftConfirm")}</span><button type="button" onClick={() => setConfirmDelete(false)}>{t("bo2.cancel")}</button><button type="button" disabled={remove.isPending} onClick={() => remove.mutate(selected.id, { onSuccess: () => navigate("/backoffice/warehouse?tab=documents") })}>{t("bo2.delete")}</button></div>)}{can("warehouse.issue", "warehouse.catalog.manage") && selected.status === "reversed" && (selected.kind === "issue" || selected.kind === "return") && <button type="button" disabled={restore.isPending} onClick={() => restore.mutate(selected.id, { onSuccess: document => navigate(`/backoffice/warehouse/documents/${document.id}`) })}>{t("bo2.restore")}</button>}</> : <p>{t("bo2.noDocuments")}</p>}</section>;
   const shown = docs.filter(doc => showDeleted || doc.status !== "reversed");
   return <section className="bo2-documents"><h1>{t("bo2.documents")}</h1><label><input type="checkbox" checked={showDeleted} onChange={event => setShowDeleted(event.target.checked)} /> {t("bo2.showDeleted")} · {docs.filter(doc => doc.status === "reversed").length}</label>
