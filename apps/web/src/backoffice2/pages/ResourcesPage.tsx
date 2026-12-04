@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useEquipmentModels } from "../../features/projects/hooks.ts";
 import { useSelectionAvailability, validSelection } from "../hooks/availability.ts";
-import { ResourceTimeline } from "./ResourceTimeline.tsx";
+import { ResourceTrack } from "./ResourceTrack.tsx";
 import { ResourceDetails } from "./ResourceDetails.tsx";
 import { isoFromLocal, toLocalInput } from "../../lib/datetime.ts";
 import { useI18n } from "../../app/i18n.tsx";
@@ -14,7 +14,7 @@ function asIso(value: string) {
   catch { return ""; }
 }
 export function ResourcesPage() {
-  const { t, dateRange } = useI18n();
+  const { t } = useI18n();
   const [from, setFrom] = useState(() => toLocalInput(new Date().toISOString()));
   const [to, setTo] = useState(() => toLocalInput(new Date(Date.now() + 86400_000).toISOString()));
   const [lines, setLines] = useState<Selection[]>(() => [newSelection(1, "any")]);
@@ -53,10 +53,11 @@ export function ResourcesPage() {
     <div className="bo2-selection"><label>{t("bo2.selectionName")} <input type="text" maxLength={100} value={active.name} onChange={event => { const name = event.target.value; update(line => ({ ...line, name })); }} /></label><div role="group" aria-label={t("bo2.selection")}><button type="button" aria-pressed={active.mode === "any"} onClick={() => update(line => ({ ...line, mode: "any" }))}>{t("bo2.anyModel")}</button><button type="button" aria-pressed={active.mode === "all"} onClick={() => update(line => ({ ...line, mode: "all" }))}>{t("bo2.allModels")}</button></div>{active.mode === "any" && <><label>{t("bo2.required")} <input type="number" min="1" value={active.quantity} onChange={event => { const quantity = Number(event.target.value); update(line => ({ ...line, quantity })); }} /></label><label><input type="checkbox" checked={active.mix} onChange={event => { const mix = event.target.checked; update(line => ({ ...line, mix })); }} /> {t("bo2.mix")}</label></>}{selectionResult && <span>{selectionResult.ok === null ? t("bo2.noData") : selectionResult.ok ? t("bo2.fits") : t("bo2.notEnough")}</span>}</div>
     {!validQuantity ? <p>{t("bo2.amountInvalid")}</p> : !valid ? <p>{t("bo2.periodInvalid")}</p> : models.isLoading ? <p>{t("bo2.loading")}…</p> : models.isError || availability.isError ? <p>{t("bo2.requestFailed")}</p> : choices.length === 0 ? <p>{t("bo2.noModels")}</p> : <div className="bo2-resource-layout"><div className="bo2-resource-list">{choices.map(model => {
       const row = selectionResult?.models.find(value => value.modelId === model.id);
-      return <article className="bo2-resource" key={model.id}><div><button className="bo2-resource-model" type="button" aria-pressed={selectedModel?.id === model.id} onClick={() => setSelectedModelId(model.id)}>{[model.manufacturer, model.name].filter(Boolean).join(" ")}</button><button type="button" aria-label={`${t("bo2.remove")} ${model.name}`} onClick={() => update(line => ({ ...line, selected: line.selected.filter(id => id !== model.id) }))}>×</button></div>{active.mode === "all" && <label>{t("bo2.required")} <input type="number" min="1" aria-label={`${t("bo2.required")} ${model.name}`} value={active.quantities[model.id] ?? 1} onChange={event => { const quantity = Number(event.target.value); update(line => ({ ...line, quantities: { ...line.quantities, [model.id]: quantity } })); }} /></label>}{row ? <>{row.promisable === null ? <p>{t("bo2.noData")}</p> : <p><b>{row.promisable}</b> {t("bo2.available")}</p>}<small>{t("bo2.total")}: {row.breakdown.catalog} · {t("bo2.repair")}: {row.breakdown.repair ?? "—"}</small><ResourceTimeline model={row} from={fromIso} to={toIso} onRangeChange={(nextFrom, nextTo) => { setFrom(nextFrom); setTo(nextTo); }} /><div className="bo2-resource-days">{row.byDay.map(day => <div key={day.from} title={dateRange(day.from, day.to)}><span>{dateRange(day.from, day.to)}</span><b>{day.promisable ?? "—"}</b></div>)}</div></> : <p>{t("bo2.loading")}…</p>}</article>;
+      return <article className="bo2-resource" key={model.id}><div><button className="bo2-resource-model" type="button" aria-pressed={selectedModel?.id === model.id} onClick={() => setSelectedModelId(model.id)}>{[model.manufacturer, model.name].filter(Boolean).join(" ")}</button><button type="button" aria-label={`${t("bo2.remove")} ${model.name}`} onClick={() => update(line => ({ ...line, selected: line.selected.filter(id => id !== model.id) }))}>×</button></div>{active.mode === "all" && <label>{t("bo2.required")} <input type="number" min="1" aria-label={`${t("bo2.required")} ${model.name}`} value={active.quantities[model.id] ?? 1} onChange={event => { const quantity = Number(event.target.value); update(line => ({ ...line, quantities: { ...line.quantities, [model.id]: quantity } })); }} /></label>}{row ? <>{row.promisable === null ? <p>{t("bo2.noData")}</p> : <p><b>{row.promisable}</b> {t("bo2.available")}</p>}<small>{t("bo2.total")}: {row.breakdown.catalog} · {t("bo2.repair")}: {row.breakdown.repair ?? "—"}</small><ResourceTrack model={row} from={fromIso} to={toIso} onRangeChange={(nextFrom, nextTo) => { setFrom(nextFrom); setTo(nextTo); }} /></> : <p>{t("bo2.loading")}…</p>}</article>;
     })}</div>{selectedModel && <ResourceDetails model={selectedModel} availability={selectedAvailability} from={fromIso} to={toIso} />}</div>}
   </div>;
 }
+
 
 
 

@@ -50,3 +50,8 @@
 
 .bo2-resource .bo2-timeline-day-line { position: absolute; display: block; top: 0; bottom: 0; width: 1px; background: var(--line); pointer-events: none; }
 
+.bo2-resource .bo2-resource-track-scroll { display: block; overflow-x: auto; }
+.bo2-resource .bo2-resource-track { display: block; width: 100%; }
+.bo2-resource .bo2-resource-days { width: 100%; gap: 0; overflow: visible; }
+.bo2-resource .bo2-resource-days > div { flex-grow: 0; flex-shrink: 0; min-width: 0; overflow: hidden; border-radius: 0; }
+.bo2-resource .bo2-resource-days > div span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

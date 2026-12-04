@@ -249,6 +249,10 @@ test("resource timeline displays visible and redacted bookings without leaking p
   expect(dayBoundaries).toHaveLength(2);
   expect(dayBoundaries[0]).toBeCloseTo(25, 1);
   expect(dayBoundaries[1]).toBeCloseTo(67.857, 1);
+  const dayWidths = await page.locator(".bo2-resource-days > div").evaluateAll(elements => elements.map(element => parseFloat((element as HTMLElement).style.flexBasis)));
+  expect(dayWidths).toHaveLength(3);
+  expect(dayWidths[0]).toBeCloseTo(25, 1);
+  expect(dayWidths[0]! + dayWidths[1]!).toBeCloseTo(dayBoundaries[1]!, 1);
   expect(projectListRequests).toBe(0);
 });
 
