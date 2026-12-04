@@ -35,6 +35,7 @@ type StepId = "name" | "client" | "venue" | "time" | "reservations" | "crew" | "
 interface Props {
   open: boolean;
   onClose: () => void;
+  detailsBase?: string;
 }
 
 interface ReservationDraft {
@@ -78,7 +79,7 @@ const steps: { id: StepId; label: string; skip?: boolean }[] = [
   { id: "finish", label: "Готово" },
 ];
 
-export function ProjectWizardSheet({ open, onClose }: Props) {
+export function ProjectWizardSheet({ open, onClose, detailsBase = "/projects" }: Props) {
   const { can } = useSession();
   const canViewNote = can("projects.note.view");
   const navigate = useNavigate();
@@ -461,7 +462,7 @@ export function ProjectWizardSheet({ open, onClose }: Props) {
         {step.skip && step.id !== "finish" && <Button variant="ghost" onClick={skip}>Пропустить</Button>}
         {step.id === "finish" ? (
           project ? <>
-            <Button block variant="secondary" disabled={!project} onClick={() => project && navigate(`/projects/${project.id}`)}>Открыть проект</Button>
+            <Button block variant="secondary" disabled={!project} onClick={() => project && navigate(`${detailsBase}/${project.id}`)}>Открыть проект</Button>
             <Button block disabled={!project} onClick={() => project && navigate(`/projects/${project.id}/invoice`)}>Смета</Button>
           </> : <Button block disabled={busy} onClick={() => void createEverything()}>{busy ? "Создаём…" : "Создать проект"}</Button>
         ) : (

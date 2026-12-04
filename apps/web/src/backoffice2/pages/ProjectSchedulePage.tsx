@@ -4,6 +4,7 @@ import { useI18n } from "../../app/i18n.tsx";
 import { useClients, useProjectVenues } from "../../features/projects/hooks.ts";
 import { useReadOnlyProjects } from "../hooks/projects.ts";
 import { useSession } from "../../app/session.ts";
+import { ProjectCreationActions } from "../ui/ProjectCreationActions.tsx";
 import "./project-schedule.css";
 
 const dayMs = 86_400_000;
@@ -50,6 +51,7 @@ export function ProjectSchedulePage({ view = "schedule" }: { view?: "schedule" |
       <div className="bo2-schedule-segment" role="group" aria-label={t("bo2.status")}>{([{ id: "working", label: "bo2.working" }, { id: "drafts", label: "bo2.drafts" }, { id: "payment", label: "bo2.awaitingPayment" }, { id: "archive", label: "bo2.archive" }] as const).map(item => <button key={item.id} type="button" aria-pressed={group === item.id} onClick={() => setGroup(item.id)}>{t(item.label)}</button>)}</div>
       <input type="search" aria-label={t("bo2.search")} placeholder="Название, клиент, площадка, дата" value={search} onChange={event => setSearch(event.target.value)} />
       {view === "calendar" && <div className="bo2-project-month"><button type="button" aria-label="Предыдущий месяц" onClick={() => setMonthOffset(value => value - 1)}>‹</button><span>{new Intl.DateTimeFormat("ru-RU", { month: "long", year: "numeric" }).format(month)}</span><button type="button" aria-label="Следующий месяц" onClick={() => setMonthOffset(value => value + 1)}>›</button></div>}
+      <ProjectCreationActions />
     </div>
     {projects.isLoading ? <p>{t("bo2.loading")}…</p> : projects.isError ? <p>{t("bo2.requestFailed")} <button type="button" onClick={() => void projects.refetch()}>{t("bo2.retry")}</button></p> : view === "calendar" ? <div className="bo2-project-calendar">
       <div className="bo2-project-calendar-days">{["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"].map(label => <span key={label}>{label}</span>)}</div>

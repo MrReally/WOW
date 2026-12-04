@@ -12,4 +12,5 @@
 .bo2-project-filters button { padding: 8px 12px; border: 1px solid var(--line); background: var(--surface); color: var(--text-3); cursor: pointer; }
 .bo2-project-filters button[aria-pressed="true"] { color: var(--text); border-color: var(--accent); background: #201b36; }
 .bo2-project-filters input[type=search] { margin-left: 10px; min-width: 240px; }
+.bo2-project-list-head { display: flex; align-items: center; }
 

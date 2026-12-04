@@ -4,6 +4,7 @@ import type { Problem } from "@sever/contracts";
 import { useI18n } from "../../app/i18n.tsx";
 import { useReadOnlyToday } from "../hooks/today.ts";
 import { useReadOnlyProjects } from "../hooks/projects.ts";
+import { ProjectCreationActions } from "../ui/ProjectCreationActions.tsx";
 import "./project-problems.css";
 
 const categories = [
@@ -33,7 +34,7 @@ export function ProjectProblemsPage() {
   const query = search.trim().toLocaleLowerCase();
   const rows = problems.filter(problem => (category === "all" || (selected.kinds as readonly string[]).includes(problem.kind)) && (!query || `${problem.title} ${problem.detail} ${projectName(problem)}`.toLocaleLowerCase().includes(query)));
   return <section className="bo2-problems">
-    <div className="bo2-problems-toolbar"><div className="bo2-schedule-segment">{(["list", "schedule", "calendar", "problems"] as const).map(item => <Link key={item} className={item === "problems" ? "is-active" : ""} to={`/backoffice-v2/projects?tab=${item}`}>{t(`bo2.${item}`)}{item === "problems" ? ` · ${problems.length}` : ""}</Link>)}</div><input type="search" aria-label={t("bo2.search")} placeholder="Название, клиент, площадка, дата" value={search} onChange={event => setSearch(event.target.value)} /></div>
+    <div className="bo2-problems-toolbar"><div className="bo2-schedule-segment">{(["list", "schedule", "calendar", "problems"] as const).map(item => <Link key={item} className={item === "problems" ? "is-active" : ""} to={`/backoffice-v2/projects?tab=${item}`}>{t(`bo2.${item}`)}{item === "problems" ? ` · ${problems.length}` : ""}</Link>)}</div><input type="search" aria-label={t("bo2.search")} placeholder="Название, клиент, площадка, дата" value={search} onChange={event => setSearch(event.target.value)} /><ProjectCreationActions /></div>
     <div className="bo2-problems-categories" role="group" aria-label="Тип проблемы">{categories.map(item => <button key={item.id} type="button" aria-pressed={category === item.id} onClick={() => setCategory(item.id)}>{item.label} · {item.id === "all" ? problems.length : problems.filter(problem => (item.kinds as readonly string[]).includes(problem.kind)).length}</button>)}</div>
     <table><thead><tr><th>Тип</th><th>Проект</th><th>Что случилось</th><th>Срок</th></tr></thead><tbody>{rows.map(problem => {
       const project = (projects.data ?? []).find(item => item.id === problem.refs.projectId);

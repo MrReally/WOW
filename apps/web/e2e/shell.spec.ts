@@ -51,6 +51,23 @@ test("project problems stay hidden without Apex permission", async ({ page }) =>
   await expect(page.locator(".bo2-problems")).toHaveCount(0);
 });
 
+test("project creation actions open the existing forms only for managers", async ({ page }) => {
+  await page.route("**/api/app-settings/date-time", route => route.fulfill({ json: { dateFormat: "DD.MM.YYYY", timeFormat: "24h" } }));
+  await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "manager", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "projects.view", "projects.manage"], isOwner: false } }));
+  await page.route("**/api/backoffice/projects", route => route.fulfill({ json: [] }));
+  await page.route("**/api/clients", route => route.fulfill({ json: [] }));
+  await page.route("**/api/venues", route => route.fulfill({ json: [] }));
+  for (const path of ["equipment/models", "equipment/types", "equipment/storage-zones", "equipment/units", "equipment/contractors", "contractors/equipment", "app-settings/dress-codes"]) {
+    await page.route(`**/api/${path}`, route => route.fulfill({ json: [] }));
+  }
+  await page.goto("/backoffice-v2/projects?tab=calendar");
+  await page.getByRole("button", { name: "Быстрый проект" }).click();
+  await expect(page.getByRole("dialog", { name: "Новый проект" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "+ Новый проект" }).click();
+  await expect(page.getByRole("dialog", { name: "Мастер проекта" })).toBeVisible();
+});
+
 test("narrow viewport keeps the previous backoffice", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access"], isOwner: false } }));
