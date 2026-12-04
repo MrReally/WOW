@@ -5,7 +5,7 @@ import { queryAvailability, type StockBreakdownLoader } from "./availabilityQuer
 import { OPERATION_UNIT_MARK_STATUSES, PROJECT_CHECKLIST_GROUPS, PROJECT_STATUSES, PROJECT_TASK_STATUSES } from "@sever/contracts";
 import type { RouteContext } from "../../core/module.js";
 import { requirePermission } from "../../core/auth.js";
-import { BadRequest } from "../../core/errors.js";
+import { BadRequest, NotFound } from "../../core/errors.js";
 
 const clientSchema = z.object({
   name: z.string().min(1),
@@ -217,13 +217,22 @@ export function registerProjectsRoutes(
     app.get("/api/backoffice/projects/page", async req => {
       const auth = await ctx.auth(req);
       requirePermission(auth, "projects.view", "operations.view");
-      const filter = z.object({ limit: z.coerce.number().int().min(1).max(100).default(30), cursor: z.string().uuid().optional(), status: z.enum(PROJECT_STATUSES as [string, ...string[]]).optional(), from: z.string().datetime({ offset: true }).optional(), to: z.string().datetime({ offset: true }).optional(), q: z.string().trim().max(200).optional(), mine: z.enum(["true", "false"]).optional() }).parse(req.query);
+      const filter = z.object({ limit: z.coerce.number().int().min(1).max(100).default(30), cursor: z.string().uuid().optional(), status: z.enum(PROJECT_STATUSES as [string, ...string[]]).optional(), from: z.string().datetime({ offset: true }).optional(), to: z.string().datetime({ offset: true }).optional(), q: z.string().trim().max(200).optional(), venueIds: z.string().max(3700).transform(value => value.split(",")).pipe(z.array(z.string().uuid()).max(100)).optional(), mine: z.enum(["true", "false"]).optional() }).parse(req.query);
       if (filter.from && filter.to && Date.parse(filter.from) >= Date.parse(filter.to)) throw BadRequest("неверный период");
       const seesAll = auth.permissions.includes("projects.manage") || auth.permissions.includes("projects.reservation.manage");
       const allMine = filter.mine === "true" && auth.isOwner && auth.operationsShowAllProjects;
       const scoped = !allMine && (filter.mine === "true" || !seesAll);
       const result = await service.listProjectsPageReadOnly({ ...filter, ...(scoped ? { userId: auth.userId } : {}) } as Parameters<typeof service.listProjectsPageReadOnly>[0]);
       return { ...result, items: visibleProjectNotes(result.items, auth.permissions.includes("projects.note.view")) };
+    });
+    app.get<{ Params: { id: string } }>("/api/backoffice/projects/:id", async req => {
+      const auth = await ctx.auth(req);
+      requirePermission(auth, "projects.view", "operations.view");
+      const id = z.string().uuid().parse(req.params.id);
+      const seesAll = auth.permissions.includes("projects.manage") || auth.permissions.includes("projects.reservation.manage");
+      const project = await service.getProjectReadOnly(id, seesAll ? undefined : auth.userId);
+      if (!project) throw NotFound("project", id);
+      return visibleProjectNotes([project], auth.permissions.includes("projects.note.view"))[0];
     });
     app.get<{ Querystring: { mine?: string } }>("/api/backoffice/projects", async req => {
     const auth = await ctx.auth(req);

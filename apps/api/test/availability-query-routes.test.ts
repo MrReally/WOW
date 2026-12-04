@@ -37,7 +37,8 @@ it("read-only project listing requires permission and scopes non-managers", asyn
   app.setErrorHandler((error, _req, reply) => reply.code((error as { status?: number }).status ?? 400).send({ message: error.message }));
   const listProjectsReadOnly = vi.fn(async () => [{ id: "p1", note: "private" }]);
   const listProjectsPageReadOnly = vi.fn(async () => ({ items: [{ id: "p1", note: "private" }], nextCursor: null, total: 1 }));
-  const service = { listProjectsReadOnly, listProjectsPageReadOnly } as unknown as Projects.ProjectsService;
+  const getProjectReadOnly = vi.fn(async () => ({ id: modelId, note: "private" }));
+  const service = { listProjectsReadOnly, listProjectsPageReadOnly, getProjectReadOnly } as unknown as Projects.ProjectsService;
   let permissions: Permission[] = [];
   registerProjectsRoutes(app, { auth: async () => ({ userId: "u1", permissions } as AuthContext) }, service);
   expect((await app.inject({ method: "GET", url: "/api/backoffice/projects" })).statusCode).toBe(403);
@@ -51,6 +52,10 @@ it("read-only project listing requires permission and scopes non-managers", asyn
   expect(page.statusCode).toBe(200);
   expect(listProjectsPageReadOnly).toHaveBeenCalledWith(expect.objectContaining({ userId: "u1", limit: 10 }));
   expect(page.json().items[0].note).toBeNull();
+  const detail = await app.inject({ method: "GET", url: `/api/backoffice/projects/${modelId}` });
+  expect(detail.statusCode).toBe(200);
+  expect(getProjectReadOnly).toHaveBeenCalledWith(modelId, "u1");
+  expect(detail.json().note).toBeNull();
   expect((await app.inject({ method: "GET", url: "/api/backoffice/projects/page?limit=101" })).statusCode).toBe(400);
   await app.close();
 });

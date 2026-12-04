@@ -79,7 +79,9 @@ test("warehouse documents hide deleted entries and open a document", async ({ pa
 });
 
 test("projects list and card use project data", async ({ page }, testInfo) => {
-  await page.route("**/api/backoffice/projects", route => route.fulfill({ json: [{ id: "p1", name: "Тестовый проект", clientId: "c1", venueId: null, status: "draft", operationStage: "prep", startsAt: null, endsAt: null, note: null }] }));
+  const project = { id: "11111111-1111-4111-8111-111111111111", name: "Тестовый проект", clientId: "c1", venueId: null, status: "draft", operationStage: "prep", startsAt: null, endsAt: null, note: null };
+  await page.route("**/api/backoffice/projects/page?**", route => { const q = new URL(route.request().url()).searchParams.get("q"); return route.fulfill({ json: { items: q === "не найдено" ? [] : [project], nextCursor: null, total: q === "не найдено" ? 0 : 1 } }); });
+  await page.route(`**/api/backoffice/projects/${project.id}`, route => route.fulfill({ json: project }));
   await page.route("**/api/clients", route => route.fulfill({ json: [{ id: "c1", name: "Клиент" }] }));
   await page.route("**/api/venues", route => route.fulfill({ json: [] }));
   await page.goto("/backoffice-v2/projects");
@@ -92,6 +94,24 @@ test("projects list and card use project data", async ({ page }, testInfo) => {
   await page.screenshot({ path: testInfo.outputPath("projects.png") });
   await page.getByRole("link", { name: "Тестовый проект" }).click();
   await expect(page.getByRole("heading", { name: "Тестовый проект" })).toBeVisible();
+});
+
+test("project search includes venue matches and loads another page", async ({ page }) => {
+  const venue = "22222222-2222-4222-8222-222222222222";
+  const row = (id: string, name: string) => ({ id, name, clientId: "c1", venueId: venue, status: "draft", operationStage: "prep", startsAt: null, endsAt: null, note: null });
+  await page.route("**/api/clients", route => route.fulfill({ json: [] }));
+  await page.route("**/api/venues", route => route.fulfill({ json: [{ id: venue, name: "Тестовая площадка", address: "Адрес" }] }));
+  await page.route("**/api/backoffice/projects/page?**", route => {
+    const params = new URL(route.request().url()).searchParams;
+    const hasVenue = params.get("venueIds") === venue;
+    const next = params.has("cursor");
+    return route.fulfill({ json: { items: hasVenue ? [next ? row("p2", "Второй") : row("p1", "Первый")] : [], nextCursor: hasVenue && !next ? "11111111-1111-4111-8111-111111111111" : null, total: hasVenue ? 2 : 0 } });
+  });
+  await page.goto("/backoffice-v2/projects");
+  await page.getByRole("searchbox", { name: "Поиск" }).fill("площадка");
+  await expect(page.getByRole("link", { name: "Первый" })).toBeVisible();
+  await page.getByRole("button", { name: "Показать ещё" }).click();
+  await expect(page.getByRole("link", { name: "Второй" })).toBeVisible();
 });
 
 test("today shows actual problems and upcoming projects", async ({ page }, testInfo) => {

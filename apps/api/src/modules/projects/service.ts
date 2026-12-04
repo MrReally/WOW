@@ -772,7 +772,12 @@ export function createProjectsService(
       if (filter.status) add(n => `p.status=$${n}`, filter.status);
       if (filter.from) add(n => `p.ends_at >= $${n}::timestamptz`, filter.from);
       if (filter.to) add(n => `p.starts_at < $${n}::timestamptz`, filter.to);
-      if (filter.q) add(n => `(p.name ILIKE '%' || $${n} || '%' OR EXISTS (SELECT 1 FROM projects.clients c WHERE c.id=p.client_id AND c.name ILIKE '%' || $${n} || '%'))`, filter.q);
+      if (filter.q) {
+        params.push(filter.q);
+        const searchIndex = params.length;
+        params.push(filter.venueIds ?? []);
+        conditions.push(`(p.name ILIKE '%' || $${searchIndex} || '%' OR EXISTS (SELECT 1 FROM projects.clients c WHERE c.id=p.client_id AND c.name ILIKE '%' || $${searchIndex} || '%') OR p.venue_id=ANY($${params.length}::uuid[]))`);
+      }
       const base = conditions.length ? conditions.join(" AND ") : "TRUE";
       const total = await one<{ count: string }>(db, `SELECT count(*)::text AS count FROM projects.projects p WHERE ${base}`, params);
       if (filter.cursor) {
@@ -789,6 +794,12 @@ export function createProjectsService(
       return one<{ status: Projects.ProjectStatus; assigned: boolean }>(db,
         `SELECT p.status, EXISTS (SELECT 1 FROM projects.assignments a WHERE a.project_id=p.id AND a.user_id=$2 AND a.status IN ('added','accepted')) AS assigned FROM projects.projects p WHERE p.id=$1`,
         [id, userId]);
+    },
+    async getProjectReadOnly(id, userId) {
+      const row = userId
+        ? await one<ProjectRow>(db, `SELECT p.* FROM projects.projects p WHERE p.id=$1 AND EXISTS (SELECT 1 FROM projects.assignments a WHERE a.project_id=p.id AND a.user_id=$2 AND a.status IN ('added','accepted'))`, [id, userId])
+        : await one<ProjectRow>(db, `SELECT * FROM projects.projects WHERE id=$1`, [id]);
+      return row ? projectDTO(row) : null;
     },
     async getProject(id) {
       await activateDueProjects();

@@ -28,6 +28,8 @@ describe("availability selection against PostgreSQL", () => {
     expect(page2.items.map(p => p.id)).toEqual([first.id]);
     expect(page2.nextCursor).toBeNull();
     expect((await wiring.projects.service.listProjectsPageReadOnly({ q: marker, limit: 10, userId: randomUUID() })).total).toBe(0);
+    expect(await wiring.projects.service.getProjectReadOnly(first.id, randomUUID())).toBeNull();
+    expect((await wiring.projects.service.getProjectReadOnly(first.id))?.id).toBe(first.id);
     await expect(wiring.projects.service.listProjectsPageReadOnly({ q: marker, limit: 10, cursor: first.id, userId: randomUUID() })).rejects.toThrow();
   });
   it("uses real stock and reservations and hides an unassigned project ID", async () => {

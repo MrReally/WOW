@@ -1,25 +1,27 @@
 import { Link } from "react-router-dom";
 import { StageBar } from "../ui/StageBar.tsx";
-import { useReadOnlyProjects } from "../hooks/projects.ts";
-import { useProjectSearch } from "../../lib/useProjectSearch.ts";
+import { useState } from "react";
+import { useProjectPageSearch, useProjectReadOnly } from "../hooks/projects.ts";
 import { useI18n } from "../../app/i18n.tsx";
 import { useClients, useProjectVenues } from "../../features/projects/hooks.ts";
 import "./documents.css";
 
 export function ProjectsPage({ id }: { id?: string }) {
   const { t, dateRange, projectStatusLabel } = useI18n();
-  const projects = useReadOnlyProjects();
+  const [search, setSearch] = useState("");
   const clients = useClients();
   const venues = useProjectVenues();
-  const search = useProjectSearch(projects.data ?? [], venues.data ?? [], clients.data ?? []);
-  if (projects.isLoading) return <p>{t("bo2.loading")}…</p>;
-  if (projects.isError) return <p>{t("bo2.requestFailed")} <button type="button" onClick={() => void projects.refetch()}>{t("bo2.retry")}</button></p>;
-  const rows = projects.data ?? [];
+  const matchedVenueIds = search.trim() ? (venues.data ?? []).filter(venue => `${venue.name} ${venue.address ?? ""}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())).map(venue => venue.id).filter(id => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)).slice(0, 100) : [];
+  const projects = useProjectPageSearch(search, matchedVenueIds, !id);
+  const detail = useProjectReadOnly(id);
+  if (id ? detail.isLoading : projects.isLoading) return <p>{t("bo2.loading")}…</p>;
+  if (id ? detail.isError : projects.isError && !projects.data) return <p>{t("bo2.requestFailed")} <button type="button" onClick={() => void (id ? detail.refetch() : projects.refetch())}>{t("bo2.retry")}</button></p>;
+  const rows = projects.data?.pages.flatMap(page => page.items) ?? [];
   const clientName = (clientId: string) => clients.data?.find(client => client.id === clientId)?.name ?? "";
   const venueName = (venueId: string | null) => venueId ? (venues.data?.find(venue => venue.id === venueId)?.name ?? "—") : t("bo2.noVenue");
-  const selected = id ? rows.find(project => project.id === id) : undefined;
+  const selected = id ? detail.data : undefined;
   if (id) return <section className="bo2-documents"><Link to="/backoffice-v2/projects">← {t("bo2.back")}</Link>{selected ? <><h1>{selected.name}</h1><p>{clientName(selected.clientId)} · {venueName(selected.venueId)} · {dateRange(selected.startsAt, selected.endsAt)}</p><p>{projectStatusLabel[selected.status]}</p>{selected.note && <p>{selected.note}</p>}</> : <p>{t("bo2.noProjects")}</p>}</section>;
-  return <section className="bo2-documents"><h1>{t("bo2.projects")}</h1><input type="search" aria-label={t("bo2.search")} placeholder={t("bo2.search")} value={search.query} onChange={event => search.setQuery(event.target.value)} /><table><thead><tr><th>{t("bo2.projectName")}</th><th>{t("bo2.projectDates")}</th><th>{t("bo2.venue")}</th><th>{t("bo2.status")}</th><th>{t("bo2.stage")}</th></tr></thead><tbody>{search.filteredProjects.map(project => <tr key={project.id}><td><Link to={`/backoffice-v2/projects/${project.id}`}>{project.name}</Link><br /><small>{clientName(project.clientId)}</small></td><td>{dateRange(project.startsAt, project.endsAt)}</td><td>{venueName(project.venueId)}</td><td>{projectStatusLabel[project.status]}</td><td><StageBar stage={project.operationStage} draft={project.status === "draft"} /></td></tr>)}</tbody></table>{search.filteredProjects.length === 0 && <p>{t("bo2.noProjects")}</p>}</section>;
+  return <section className="bo2-documents"><h1>{t("bo2.projects")}</h1><input type="search" aria-label={t("bo2.search")} placeholder={t("bo2.search")} value={search} onChange={event => setSearch(event.target.value)} /><table><thead><tr><th>{t("bo2.projectName")}</th><th>{t("bo2.projectDates")}</th><th>{t("bo2.venue")}</th><th>{t("bo2.status")}</th><th>{t("bo2.stage")}</th></tr></thead><tbody>{rows.map(project => <tr key={project.id}><td><Link to={`/backoffice-v2/projects/${project.id}`}>{project.name}</Link><br /><small>{clientName(project.clientId)}</small></td><td>{dateRange(project.startsAt, project.endsAt)}</td><td>{venueName(project.venueId)}</td><td>{projectStatusLabel[project.status]}</td><td><StageBar stage={project.operationStage} draft={project.status === "draft"} /></td></tr>)}</tbody></table>{rows.length === 0 && <p>{t("bo2.noProjects")}</p>}{projects.isFetchNextPageError && <p>{t("bo2.requestFailed")}</p>}{projects.hasNextPage && <button type="button" disabled={projects.isFetchingNextPage} onClick={() => void projects.fetchNextPage()}>{projects.isFetchingNextPage ? t("bo2.loading") : t("bo2.loadMore")}</button>}</section>;
 }
 
 

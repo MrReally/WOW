@@ -702,7 +702,8 @@ export interface ProjectsService {
   getProject(id: ID): Promise<ProjectDTO | null>;
   /** Read-only list: never advances status or generates recurring projects. */
   listProjectsReadOnly(userId?: ID): Promise<ProjectDTO[]>;
-  listProjectsPageReadOnly(filter: { userId?: ID; limit: number; cursor?: ID; status?: ProjectStatus; from?: ISODateTime; to?: ISODateTime; q?: string }): Promise<{ items: ProjectDTO[]; nextCursor: ID | null; total: number }>;
+  listProjectsPageReadOnly(filter: { userId?: ID; limit: number; cursor?: ID; status?: ProjectStatus; from?: ISODateTime; to?: ISODateTime; q?: string; venueIds?: ID[] }): Promise<{ items: ProjectDTO[]; nextCursor: ID | null; total: number }>;
+  getProjectReadOnly(id: ID, userId?: ID): Promise<ProjectDTO | null>;
   /** Reads stored problems without synchronizing reservation state. */
   listProblemsReadOnly(): Promise<Problem[]>;
   /** Read-only context for availability; does not advance projects or generate a series. */
