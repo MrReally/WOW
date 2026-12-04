@@ -21,7 +21,7 @@ export function ResourcesPage() {
   const models = useEquipmentModels();
   const choices = (models.data ?? []).filter(model => selected.includes(model.id));
   const fromIso = asIso(from), toIso = asIso(to);
-  const valid = !!fromIso && !!toIso && Date.parse(fromIso) < Date.parse(toIso);
+  const valid = !!fromIso && !!toIso && Date.parse(fromIso) < Date.parse(toIso) && Date.parse(toIso) - Date.parse(fromIso) <= 366 * 86400_000;
   const validQuantity = mode === "any" ? Number.isInteger(quantity) && quantity > 0 : choices.every(model => Number.isInteger(quantities[model.id] ?? 1) && (quantities[model.id] ?? 1) > 0);
   const availability = useSelectionAvailability(valid ? choices.map(model => model.id) : [], valid ? fromIso : "", valid ? toIso : "", mode, quantity, mix, quantities);
   const selectionResult = availability.data?.lines[0];
@@ -35,5 +35,6 @@ export function ResourcesPage() {
     })}</div>}
   </div>;
 }
+
 
 
