@@ -189,3 +189,24 @@ test("selection sends Belgrade times and fixed mixed quantities", async ({ page 
 
 
 
+
+test("draft deletion requires confirmation and restores a copy", async ({ page }) => {
+  await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "warehouse.view", "warehouse.issue"], isOwner: false } }));
+  let documents = [{ id: "draft", number: "В-001", kind: "issue", status: "draft", version: 1, documentAt: "2026-06-10T10:00:00Z", payload: { kind: "issue", projectId: "p", unitIds: [] } }];
+  let deletes = 0;
+  await page.route("**/api/operations/documents", route => route.fulfill({ json: documents }));
+  await page.route("**/api/operations/documents/draft/reverse", route => { deletes++; documents[0]!.status = "reversed"; return route.fulfill({ json: documents[0] }); });
+  await page.route("**/api/operations/documents/draft/restore", route => { const copy = { ...documents[0]!, id: "copy", number: "В-002", status: "draft" }; documents = [...documents, copy]; return route.fulfill({ json: copy }); });
+  await page.goto("/backoffice/warehouse/documents/draft");
+  await page.getByRole("button", { name: "Удалить" }).click();
+  await expect(page.getByText("Удалить черновик? Остатки не менялись.")).toBeVisible();
+  expect(deletes).toBe(0);
+  await page.getByRole("button", { name: "Удалить", exact: true }).click();
+  await expect(page).toHaveURL(/tab=documents/);
+  expect(deletes).toBe(1);
+  await page.getByRole("checkbox").check();
+  await page.getByRole("link", { name: "В-001" }).click();
+  await page.getByRole("button", { name: "Восстановить" }).click();
+  await expect(page).toHaveURL(/documents\/copy/);
+  await expect(page.getByRole("heading", { name: "В-002" })).toBeVisible();
+});
