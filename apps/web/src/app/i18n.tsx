@@ -150,6 +150,7 @@ const dictionaries = {
     "bo2.note": "Примечание",
     "bo2.pickup": "Забор",
     "bo2.duration": "Длительность",
+    "bo2.ambiguousPeriod": "Неоднозначное время. Выберите другое время.",
     "bo2.durationDays": "сут",
     "bo2.durationHours": "ч",
     "bo2.durationMinutes": "мин",
@@ -409,6 +410,7 @@ const dictionaries = {
     "bo2.note": "Примечание",
     "bo2.pickup": "Забор",
     "bo2.duration": "Duration",
+    "bo2.ambiguousPeriod": "Ambiguous time. Choose another time.",
     "bo2.durationDays": "d",
     "bo2.durationHours": "h",
     "bo2.durationMinutes": "min",
@@ -668,6 +670,7 @@ const dictionaries = {
     "bo2.note": "Примечание",
     "bo2.pickup": "Забор",
     "bo2.duration": "Trajanje",
+    "bo2.ambiguousPeriod": "Dvosmisleno vreme. Izaberite drugo vreme.",
     "bo2.durationDays": "d",
     "bo2.durationHours": "č",
     "bo2.durationMinutes": "min",
@@ -897,6 +900,8 @@ export function useI18n() {
   if (!ctx) throw new Error("useI18n must be used inside I18nProvider");
   return ctx;
 }
+
+
 
 
 

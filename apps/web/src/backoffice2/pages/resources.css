@@ -45,3 +45,5 @@
 .bo2-resource-details li span { color: var(--text-4); }
 .bo2-duration { color: var(--text-4); font-size: 12px; white-space: nowrap; }
 .bo2-selection input[type=text] { height: 28px; width: 190px; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--bg-nav); color: var(--text); font: inherit; }
+.bo2-resource .bo2-timeline { cursor: crosshair; touch-action: none; user-select: none; }
+.bo2-resource .bo2-timeline-selection { position: absolute; display: block; top: 0; bottom: 0; z-index: 2; background: #9d8cff44; border-left: 1px solid var(--accent); border-right: 1px solid var(--accent); pointer-events: none; }

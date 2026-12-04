@@ -280,6 +280,37 @@ test("resource duration follows the Belgrade daylight-saving transition", async 
   await expect(page.getByLabel("Длительность")).toHaveText("23 ч");
 });
 
+test("dragging the resource timeline narrows the selected period", async ({ page }) => {
+  await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "projects.view"], isOwner: false } }));
+  await page.route("**/api/equipment/models", route => route.fulfill({ json: [{ id: "a", name: "A", manufacturer: null, trackingMode: "serial" }] }));
+  await page.route("**/api/reservations/availability/query", route => route.fulfill({ json: { lines: [{ ok: true, fits: ["a"], blocking: [], models: [{ modelId: "a", promisable: 5, breakdown: { catalog: 5, repair: 0, reserves: [], bookings: [], tentative: [] }, byDay: [] }] }] } }));
+  await page.goto("/backoffice-v2/resources");
+  const inputs = page.locator('input[type="datetime-local"]');
+  await inputs.nth(0).fill("2026-06-12T10:00");
+  await inputs.nth(1).fill("2026-06-13T10:00");
+  await page.getByRole("combobox", { name: "Добавить модель" }).selectOption("a");
+  const timeline = page.getByLabel("Бронирования");
+  await expect(timeline).toBeVisible();
+  const box = (await timeline.boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.25, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.75, box.y + box.height / 2, { steps: 4 });
+  await page.mouse.up();
+  await expect(inputs.nth(0)).toHaveValue("2026-06-12T16:00");
+  await expect(inputs.nth(1)).toHaveValue("2026-06-13T04:00");
+  await inputs.nth(0).fill("2026-10-25T00:00");
+  await inputs.nth(1).fill("2026-10-25T05:00");
+  await expect(timeline).toBeVisible();
+  const autumnBox = (await timeline.boundingBox())!;
+  await page.mouse.move(autumnBox.x + autumnBox.width * 0.42, autumnBox.y + autumnBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(autumnBox.x + autumnBox.width * 0.75, autumnBox.y + autumnBox.height / 2, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.getByRole("alert")).toContainText("Неоднозначное время");
+  await expect(inputs.nth(0)).toHaveValue("2026-10-25T00:00");
+  await expect(inputs.nth(1)).toHaveValue("2026-10-25T05:00");
+});
+
 
 
 
