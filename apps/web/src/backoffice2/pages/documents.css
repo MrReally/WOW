@@ -14,3 +14,4 @@
 .bo2-project-filters input[type=search] { margin-left: 10px; min-width: 240px; }
 .bo2-project-list-head { display: flex; align-items: center; }
 
+.bo2-link-button { border: 0; background: transparent; color: var(--accent-2); font: inherit; cursor: pointer; }
