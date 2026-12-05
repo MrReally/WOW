@@ -1,0 +1,14 @@
+.bo2-timing-chart { margin-bottom: 14px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-3); }
+.bo2-timing-row { margin-bottom: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-3); display: flex; flex-direction: column; gap: 8px; }
+.bo2-timing-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.bo2-timing-head > div:first-child { display: flex; flex-direction: column; min-width: 0; }
+.bo2-timing-head span { color: var(--text-4); font-size: 12px; }
+.bo2-timing-head > div:last-child { display: flex; gap: 6px; }
+.bo2-timing-chips { display: flex; gap: 6px; flex-wrap: wrap; color: var(--text-4); }
+.bo2-timing-chips button { padding: 3px 9px; border: 1px solid var(--line-strong); border-radius: 12px; background: transparent; color: var(--text-2); font: inherit; cursor: pointer; }
+.bo2-timing-pickers, .bo2-timing-edit, .bo2-timing-dates, .bo2-timing-remind { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.bo2-timing input:not([type="checkbox"]), .bo2-timing select { height: 32px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--bg); color: var(--text); font: inherit; }
+.bo2-timing-add { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.bo2-timing-add h3 { margin: 0; font-size: 13px; }
+.bo2-timing-add > input { width: 360px; max-width: 100%; }
+.bo2-timing-bad { margin: 0; color: var(--risk, #f08a4b); }

@@ -1,12 +1,13 @@
 .bo2-project-detail { margin: -24px; }
-.bo2-project-detail-head { display: flex; align-items: center; gap: 16px; padding: 12px 16px; background: var(--surface-2); }
-.bo2-project-detail-head > a { color: var(--text-3); }
-.bo2-project-detail-head > div { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
-.bo2-project-detail-head h1 { margin: 0; font: 500 17px var(--font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bo2-project-detail-head span { color: var(--text-3); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.bo2-project-detail-tabs { display: flex; gap: 0; overflow-x: auto; padding: 0 16px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
-.bo2-project-detail-tabs a { flex: none; padding: 10px 12px; color: var(--text-4); white-space: nowrap; }
-.bo2-project-detail-tabs a.is-active { color: var(--text); border-bottom: 2px solid var(--accent-2); }
+.bo2-project-detail-head { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 12px 16px 0; background: #0F1117; }
+.bo2-project-detail-head h1 { margin: 0; font: 600 18px var(--font-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bo2-project-detail-head > span { color: var(--text-3); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
+.bo2-project-detail-head > .bo2-project-chip { margin-left: auto; display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: 4px; background: #0F2A23; color: #7FE0C2; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.bo2-project-detail-crumb { display: flex; align-items: center; padding: 8px 16px 0; background: #0F1117; font-size: 12px; }
+.bo2-project-detail-crumb a { color: var(--text-4); }
+.bo2-project-detail-tabs { display: flex; gap: 2px; overflow-x: auto; padding: 8px 16px 0; border-bottom: 1px solid #1E222B; background: #0F1117; }
+.bo2-project-detail-tabs a { flex: none; padding: 8px 12px; color: #8C92A0; white-space: nowrap; border-bottom: 2px solid transparent; font-size: 13px; }
+.bo2-project-detail-tabs a.is-active { color: #ECEDF1; font-weight: 600; border-bottom-color: #ECEDF1; }
 .bo2-project-overview { display: grid; grid-template-columns: minmax(0, 7fr) minmax(300px, 5fr); gap: 14px; padding: 16px; }
 .bo2-project-overview-left, .bo2-project-overview-right { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .bo2-project-overview article { padding: 16px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface-3); }

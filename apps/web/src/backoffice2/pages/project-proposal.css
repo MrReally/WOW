@@ -16,3 +16,22 @@
 .bo2-proposal-paper td.price { width: 110px; text-align: right; font-variant-numeric: tabular-nums; }
 .bo2-proposal-discount { margin: 0 0 8px; text-align: right; color: #4b4f5a; }
 .bo2-proposal-paper footer { display: flex; justify-content: space-between; padding-top: 12px; border-top: 2px solid #141519; font-size: 16px; }
+.bo2-proposal-spacer { flex: 1; }
+.bo2-proposal-create { margin-bottom: 14px; padding: 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface-3); display: flex; flex-direction: column; gap: 10px; width: 100%; }
+.bo2-proposal-create h3 { margin: 0; font-size: 13px; }
+.bo2-proposal-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; }
+.bo2-proposal-form label { display: flex; flex-direction: column; gap: 3px; color: var(--text-4); font-size: 11px; }
+.bo2-proposal-form input, .bo2-proposal-form select, .bo2-proposal-form textarea { padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--bg); color: var(--text); font: inherit; }
+.bo2-proposal-wide { grid-column: 1 / -1; }
+.bo2-proposal-problem { margin: 0; color: var(--risk, #f08a4b); }
+.bo2-proposal-actions { display: flex; gap: 8px; }
+.bo2-proposal-bar { flex-wrap: wrap; gap: 8px; }
+.bo2-proposal-spacer { flex: 1; }
+.bo2-proposal-create { margin-bottom: 14px; padding: 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface-3); display: flex; flex-direction: column; gap: 10px; width: 100%; }
+.bo2-proposal-create h3 { margin: 0; font-size: 13px; }
+.bo2-proposal-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; }
+.bo2-proposal-form label { display: flex; flex-direction: column; gap: 3px; color: var(--text-4); font-size: 11px; }
+.bo2-proposal-form input, .bo2-proposal-form select, .bo2-proposal-form textarea { padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--bg); color: var(--text); font: inherit; }
+.bo2-proposal-wide { grid-column: 1 / -1; }
+.bo2-proposal-problem { margin: 0; color: var(--risk, #f08a4b); }
+.bo2-proposal-actions { display: flex; gap: 8px; }
