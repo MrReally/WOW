@@ -15,3 +15,24 @@
 .bo2-today-actions { display: flex; gap: 12px; align-items: center; }
 .bo2-today dl { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; margin: 0; }
 .bo2-today dd { margin: 0; font-weight: 600; text-align: right; }
+
+.bo2-today-directions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }
+.bo2-today-direction { display: grid; gap: 2px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); text-align: left; font: inherit; cursor: pointer; }
+.bo2-today-direction b { font: 500 24px var(--font-display); }
+.bo2-today-direction small { color: var(--text-4); }
+.bo2-today-direction.is-risk b, .bo2-today-direction.is-risk small { color: var(--risk); }
+.bo2-today-direction:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+.bo2-today-direction[aria-expanded="true"] { border-color: var(--accent-2); }
+.bo2-today-next { display: grid; gap: 4px; margin-top: 8px; padding: 12px 14px; border: 1px solid var(--line-soft); border-radius: 12px; }
+.bo2-today-ready { display: flex; flex-wrap: wrap; gap: 8px; }
+.bo2-today-quick { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.bo2-today-quick a { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; color: var(--text); overflow-wrap: anywhere; }
+.bo2-today-quick a span { color: var(--text-4); }
+.bo2-today-profit-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.bo2-today-profit-total { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; margin: 10px 0; color: var(--text-4); }
+.bo2-today-profit-total b { font: 500 24px var(--font-display); color: var(--text); }
+.bo2-today-bars { display: flex; align-items: flex-end; gap: 2px; height: 96px; }
+.bo2-today-bars i { flex: 1 1 0; min-width: 2px; background: var(--accent-2); border-radius: 2px 2px 0 0; }
+.bo2-today-bars i.is-neg { background: var(--risk); }
+.bo2-today-event-problem { color: var(--risk); }
+.bo2-today li { overflow-wrap: anywhere; }
