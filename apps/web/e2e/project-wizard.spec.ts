@@ -17,7 +17,7 @@ test("wizard creates the client, project, reservation, role and estimate line on
     if (path === "/api/notifications/unread-count") return route.fulfill({ json: { count: 0 } });
     if (path === "/api/clients" && method === "POST") return route.fulfill({ json: { id: "c-new", name: "Belgrade Tech Week" } });
     if (path === "/api/projects" && method === "POST") return route.fulfill({ json: created });
-    if (path === `/api/projects/${created.id}/invoice`) return route.fulfill({ json: { projectId: created.id, days: 1, rentalLines: [], laborLines: [{ refId: "role-1", section: "Crew", label: "Шеф", qty: 1, amountEUR: 150, costEUR: 100, detail: "" }] } });
+    if (path === `/api/projects/${created.id}/invoice`) return route.fulfill({ json: { projectId: created.id, days: 1, rentalLines: [{ refId: "role-1", section: "Crew", label: "Шеф", qty: 1, amountEUR: 150, costEUR: 100, detail: "" }] } });
     if (path === "/api/equipment/models") return route.fulfill({ json: [{ id: "m1", name: "Chauvet Batten", typeId: "t", trackingMode: "quantity" }] });
     if (path === "/api/backoffice/projects" || path === "/api/clients" || path === "/api/venues" || path.startsWith("/api/equipment/") || path.startsWith("/api/app-settings/dress-codes") || path === "/api/contractors/equipment") return route.fulfill({ json: [] });
     return route.fulfill({ json: {} });

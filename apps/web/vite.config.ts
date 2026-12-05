@@ -36,8 +36,13 @@ export default defineConfig({
     // Same-origin in dev: the app calls /api and Vite forwards to the API, so
     // there's no CORS and no chance of running the frontend without a backend.
     proxy: {
-      "/api": { target: "http://localhost:4000", changeOrigin: true },
-      "/health": { target: "http://localhost:4000", changeOrigin: true },
+      "/api": {
+        target: process.env.API_PROXY ?? "http://localhost:4000",
+        changeOrigin: true,
+        // The proxy adds `Content-Length: 0` to body-less requests; Fastify rejects that combined with a JSON content type.
+        configure: proxy => proxy.on("proxyReq", (proxyReq, req) => { if (!req.headers["content-length"] || req.headers["content-length"] === "0") { proxyReq.removeHeader("content-type"); proxyReq.removeHeader("content-length"); } }),
+      },
+      "/health": { target: process.env.API_PROXY ?? "http://localhost:4000", changeOrigin: true },
     },
   },
 });

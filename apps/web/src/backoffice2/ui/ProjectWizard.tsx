@@ -65,7 +65,6 @@ export function ProjectWizard({ onClose }: { onClose: () => void }) {
         dressCodeUniform: draft.dressCodeUniform, serviceMode: draft.serviceMode, ...(can("projects.note.view") ? { note: draft.note.trim() || null } : {}),
         ...(validRange(draft.starts, draft.ends) ? { startsAt: isoFromLocal(draft.starts), endsAt: isoFromLocal(draft.ends) } : {}),
       });
-      setCreated(project);
       try {
         let newContractorId = "";
         if (draft.newContractorName.trim()) newContractorId = (await createContractor.mutateAsync({ name: draft.newContractorName.trim(), contacts: draft.newContractorContacts.trim() || null })).id;
@@ -76,10 +75,11 @@ export function ProjectWizard({ onClose }: { onClose: () => void }) {
           if (contractorId && item.name.trim()) await addContractorItem.mutateAsync({ projectId: project.id, contractorId, kind: item.kind, name: item.name.trim(), qty: Number(item.qty) || 1, priceEUR: Number(item.price) || 0, costEUR: Number(item.cost) || 0 });
         }
         const derived = await api.get<Finance.ProjectInvoiceDTO>(`/api/projects/${project.id}/invoice`);
-        const lines: Finance.SaveProjectEstimateLineInput[] = [...derived.rentalLines, ...derived.laborLines].map(line => ({ source: line.section === "Crew" ? "labor" as const : "equipment" as const, sourceRefId: line.refId, section: line.section, name: line.label, qty: line.qty, priceEUR: line.amountEUR, costEUR: line.costEUR, comment: line.detail }));
+        const lines: Finance.SaveProjectEstimateLineInput[] = derived.rentalLines.map(line => ({ source: line.section === "Crew" ? "labor" as const : "equipment" as const, sourceRefId: line.refId, section: line.section, name: line.label, qty: line.qty, priceEUR: line.amountEUR, costEUR: line.costEUR, comment: line.detail }));
         lines.push(...extraEstimateLines(draft.extras));
         if (lines.length > 0) await api.put(`/api/projects/${project.id}/estimate-lines`, { lines });
       } catch { setIncomplete(true); }
+      setCreated(project);
     } catch (reason) { if (!project) setError(reason instanceof Error ? reason.message : "Не удалось создать проект"); } finally { inFlight.current = false; setBusy(false); }
   };
   const open = () => { if (created) { onClose(); navigate(`/backoffice-v2/projects/${created.id}`); } };
