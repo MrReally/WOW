@@ -54,6 +54,9 @@ describe("finance permission boundaries", () => {
     expect((await call(["finance.manage"], { ...body, expectedLines: [{ id: "bad", updatedAt: "x" }] })).statusCode).toBe(400);
     expect((await call(["finance.manage"], body)).statusCode).toBe(200);
     expect(replaceProjectEstimateLines).toHaveBeenCalledWith(projectId, expect.any(Array), undefined, body.expectedLines);
+    const scheduled = { section: "Работы", zone: "Зал 2", dayKeys: ["2027-07-02"], isShared: true, name: "Работа", qty: 1, priceEUR: 200, costEUR: 80 };
+    expect((await call(["finance.manage"], { lines: [scheduled] })).statusCode).toBe(200);
+    expect(replaceProjectEstimateLines).toHaveBeenLastCalledWith(projectId, [scheduled], undefined, undefined);
   });
   it("restricts the paginated register and validates its filters", async () => {
     const denied = await request(["operations.finance.view"], "GET", "/api/backoffice/finance/transactions");
