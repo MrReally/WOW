@@ -28,3 +28,4 @@
 .bo2-project-tab table { width: 100%; border-collapse: collapse; }
 .bo2-project-tab th, .bo2-project-tab td { padding: 10px; border-bottom: 1px solid var(--line); text-align: left; }
 .bo2-project-tab th { color: var(--text-4); background: var(--surface-3); font-size: 11px; text-transform: uppercase; }
+.bo2-project-links { display: flex; gap: 14px; flex-wrap: wrap; margin: 0; }

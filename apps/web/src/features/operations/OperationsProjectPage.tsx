@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
+import { useLegacyNavigate } from "../../lib/legacyNav.tsx";
 import { projectRentalDays, type Equipment, type Finance, type People, type Projects } from "@sever/contracts";
 import { ActionIcon, Avatar, Button, Card, Chip, EmptyState, ErrorState, Input, Loading, SectionHead, Select, WSGlyph } from "../../ui-kit/index.ts";
 import { dateRange, dateTime, projectStatusLabel, projectStatusTone } from "../../lib/labels.ts";
@@ -119,9 +120,10 @@ function currentTiming(list: Projects.TimingDTO[]) {
   return list.find((t) => Date.parse(t.startsAt) <= now && Date.parse(t.endsAt) >= now) ?? list.find((t) => Date.parse(t.startsAt) > now) ?? null;
 }
 
-export function OperationsProjectPage() {
-  const { id = "" } = useParams();
-  const navigate = useNavigate();
+export function OperationsProjectPage({ projectId: projectIdOverride }: { projectId?: string } = {}) {
+  const params = useParams();
+  const id = projectIdOverride ?? params.id ?? "";
+  const navigate = useLegacyNavigate();
   const { can, user } = useSession();
   const project = useProject(id);
   const venues = useProjectVenues();
@@ -334,7 +336,7 @@ function OperationsTimingPanel({
 
 function OperationsFinancePanel({ project, canClientView, canClientManage, canPayrollView, canPayrollManage }: { project: Projects.ProjectDTO; canClientView: boolean; canClientManage: boolean; canPayrollView: boolean; canPayrollManage: boolean }) {
   const projectId = project.id;
-  const navigate = useNavigate();
+  const navigate = useLegacyNavigate();
   const { can } = useSession();
   const invoice = useProjectInvoice(projectId, canClientView && project.financeTracked), accounts = useAccounts(canClientView || canPayrollView), createTransaction = useCreateTransaction(), assignments = useAssignments(projectId), people = usePeople(canPayrollView || canClientView), transactions = useTransactions(projectId, true), setFinanceTracking = useSetProjectFinanceTracking();
   const activeTransactions = (transactions.data ?? []).filter(transaction => !transaction.voidedAt);
@@ -455,7 +457,7 @@ function StageHistory({
 }
 
 function StageEquipmentPanel({ projectId, venueId, stage }: { projectId: string; venueId: string | null; stage: Projects.ProjectChecklistGroup }) {
-  const navigate = useNavigate();
+  const navigate = useLegacyNavigate();
   const { can } = useSession();
   const reservations = useReservations(projectId);
   const models = useEquipmentModels();

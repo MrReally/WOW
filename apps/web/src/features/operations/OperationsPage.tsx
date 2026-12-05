@@ -1,4 +1,4 @@
-import { useNavigate } from "react-router-dom";
+import { useLegacyNavigate } from "../../lib/legacyNav.tsx";
 import type { Projects } from "@sever/contracts";
 import { Card, Button, SectionHead, Chip, Loading, ErrorState, EmptyState, ProjectSearch } from "../../ui-kit/index.ts";
 import { dateRange, projectStatusLabel, projectStatusTone } from "../../lib/labels.ts";
@@ -23,7 +23,7 @@ function operationsProjectSort(a: Projects.ProjectDTO, b: Projects.ProjectDTO): 
 }
 
 export function OperationsPage() {
-  const navigate = useNavigate();
+  const navigate = useLegacyNavigate();
   const projects = useMyProjects();
   const venues = useOperationVenues();
   const clients = useOperationClients();

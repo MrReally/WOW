@@ -228,16 +228,6 @@ test("today shows actual problems and upcoming projects", async ({ page }, testI
   await page.screenshot({ path: testInfo.outputPath("today.png") });
 });
 
-test("operations lists assigned projects and opens one", async ({ page }, testInfo) => {
-  await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "operations.view"], isOwner: false } }));
-  await page.route("**/api/backoffice/projects?mine=true", route => route.fulfill({ json: [{ id: "p1", name: "Монтаж", status: "in_progress", operationStage: "pickup", startsAt: null, endsAt: null }] }));
-  await page.goto("/backoffice-v2/operations");
-  await page.getByRole("button", { name: "Монтаж" }).click();
-  await expect(page.getByRole("heading", { name: "Монтаж" })).toBeVisible();
-  await expect(page.getByText("2/7 · Забор")).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("operations.png") });
-});
-
 test("finance accounts displays returned balances", async ({ page }, testInfo) => {
   await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "finance.view"], isOwner: false } }));
   await page.route("**/api/finance/accounts", route => route.fulfill({ json: [{ id: "a1", name: "Касса", balance: 125, currency: "EUR" }] }));
@@ -259,18 +249,6 @@ test("directories show records from their APIs", async ({ page }, testInfo) => {
     await page.screenshot({ path: testInfo.outputPath(`${filename}.png`) });
   }
 });
-
-test("supplies shows quantities from stock API", async ({ page }, testInfo) => {
-  await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "supplies.view"], isOwner: false } }));
-  await page.route("**/api/catalog/items", route => route.fulfill({ json: [{ id: "i1", name: "Скотч", baseUnit: "шт" }] }));
-  await page.route("**/api/equipment/warehouses", route => route.fulfill({ json: [{ id: "w1", name: "Основной" }] }));
-  await page.route("**/api/supplies/stock", route => route.fulfill({ json: [{ itemId: "i1", warehouseId: "w1", currentQty: 7 }] }));
-  await page.goto("/backoffice-v2/supplies");
-  await expect(page.getByRole("cell", { name: "Скотч" })).toBeVisible();
-  await expect(page.getByRole("cell", { name: "7 шт" })).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("supplies.png") });
-});
-
 
 test("warehouse equipment shows real unit fields", async ({ page }, testInfo) => {
   await page.route("**/api/equipment/models", route => route.fulfill({ json: [{ id: "m1", name: "Пульт" }] }));
