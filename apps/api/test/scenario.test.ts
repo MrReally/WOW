@@ -1592,7 +1592,7 @@ describe("Tech pickup/return → некомплект", () => {
     await expect(wiring.projects.service.setOperationStage(project.id, "show", actor.id)).resolves.toMatchObject({ operationStage: "show" });
   });
 
-  it("persists units selected for an Operations-assigned reserve reservation", async () => {
+  it("persists units selected during prep for an Operations-assigned reserve reservation", async () => {
     const actor = await makeTech("Reserve Pickup");
     const type = await wiring.equipment.service.createType({ name: `RESERVE-OPS-${Date.now()}`, trackingMode: "serial", reservationAssignmentMode: "operations" });
     const model = await wiring.equipment.service.createModel({ typeId: type.id, name: "Reserve Pickup Fixture", unitCostEUR: 100, dailyPriceEUR: 10 });
@@ -1602,11 +1602,12 @@ describe("Tech pickup/return → некомплект", () => {
     const endsAt = new Date(Date.now() + 86_400_000).toISOString();
     const project = await wiring.projects.service.createProject({ name: "Reserve Pickup Project", clientId: client.id, startsAt, endsAt });
     const spare = await wiring.projects.service.createReservation({ projectId: project.id, modelId: model.id, qty: 1, isReserve: true, startsAt, endsAt });
-    await wiring.projects.service.setOperationStage(project.id, "pickup", actor.id);
-
     const issue = await wiring.operations.service.create({ kind: "issue", projectId: project.id, reservationId: spare.id, unitIds: [unit.id] }, actor.id);
     await wiring.operations.service.post(issue.id, actor.id);
     expect((await wiring.projects.service.listReservations(project.id)).find(item => item.id === spare.id)?.resolvedUnitIds).toEqual([unit.id]);
+    await wiring.projects.service.setOperationStage(project.id, "pickup", actor.id);
+    const lateIssue = await wiring.operations.service.create({ kind: "issue", projectId: project.id, reservationId: spare.id, unitIds: [unit.id] }, actor.id);
+    await expect(wiring.operations.service.post(lateIssue.id, actor.id)).rejects.toThrow(/«Сбор»/);
 
     await wiring.operations.service.reverse(issue.id, actor.id);
     expect((await wiring.projects.service.listReservations(project.id)).find(item => item.id === spare.id)?.resolvedUnitIds).toEqual([]);

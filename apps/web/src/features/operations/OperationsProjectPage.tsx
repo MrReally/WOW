@@ -686,7 +686,7 @@ function StageEquipmentPanel({ projectId, venueId, stage }: { projectId: string;
             {operationsReservations.length > 0 && (
               <Card>
                 <div className="row row--between">
-                  <p className="card__title">По факту при заборе</p>
+                  <p className="card__title">По факту при сборе</p>
                   <Chip label={`${operationsReservations.length}`} tone="info" />
                 </div>
                 <div className="stack" style={{ marginTop: 10 }}>
@@ -699,10 +699,10 @@ function StageEquipmentPanel({ projectId, venueId, stage }: { projectId: string;
                     }).length;
                     const toggle = (unitId: string) => setActualUnitIdsByReservation(current => ({ ...current, [reservation.id]: selected.has(unitId) ? [...selected].filter(id => id !== unitId) : [...selected, unitId] }));
                     return <div key={reservation.id} className="stack" style={{ gap: 8 }}>
-                      <div className="row row--between"><div><p className="card__title" style={{ fontSize: 16 }}>{modelName(reservation.modelId)}</p><p className="card__subtitle">{reservation.isReserve ? "ЭКСПЛУАТАЦИОННЫЙ ЗАПАС · " : ""}план {reservation.qty} · уже взято {issuedCount} · выбрано {selected.size}</p></div>{reservation.isReserve ? <Chip label="НЕ ПОДКЛЮЧАТЬ" tone="warn" /> : stage !== "pickup" && <Chip label="выбор на заборе" tone="neutral" />}</div>
-                      {stage === "pickup" && <>
+                      <div className="row row--between"><div><p className="card__title" style={{ fontSize: 16 }}>{modelName(reservation.modelId)}</p><p className="card__subtitle">{reservation.isReserve ? "ЭКСПЛУАТАЦИОННЫЙ ЗАПАС · " : ""}план {reservation.qty} · уже собрано {issuedCount} · выбрано {selected.size}</p></div>{reservation.isReserve ? <Chip label="НЕ ПОДКЛЮЧАТЬ" tone="warn" /> : stage !== "prep" && <Chip label="выбор на сборе" tone="neutral" />}</div>
+                      {stage === "prep" && <>
                         <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>{available.map(unit => <label key={unit.id} className={`chip ${selected.has(unit.id) ? "chip--info chip--solid" : "chip--neutral"}`}><input type="checkbox" checked={selected.has(unit.id)} onChange={() => toggle(unit.id)} /> {unit.assetTag}{unit.status === "installed" ? " · инсталлировано" : ""}</label>)}</div>
-                        {available.length === 0 ? <p className="card__subtitle">Нет свободных единиц на складе.</p> : <Button disabled={selected.size === 0 || selected.size + issuedCount > reservation.qty || issueUnits.isPending} onClick={() => issueUnits.mutate({ projectId, unitIds: [...selected], reservationId: reservation.id }, { onSuccess: () => { for (const unitId of selected) setMark.mutate({ stage: "pickup", unitId, status: "picked" }); setActualUnitIdsByReservation(current => ({ ...current, [reservation.id]: [] })); } })}>Выдать по факту · {selected.size}</Button>}
+                        {available.length === 0 ? <p className="card__subtitle">Нет свободных единиц на складе.</p> : <Button disabled={selected.size === 0 || selected.size + issuedCount > reservation.qty || issueUnits.isPending} onClick={() => issueUnits.mutate({ projectId, unitIds: [...selected], reservationId: reservation.id }, { onSuccess: () => { for (const unitId of selected) setMark.mutate({ stage: "prep", unitId, status: "ready" }); setActualUnitIdsByReservation(current => ({ ...current, [reservation.id]: [] })); } })}>Собрать по факту · {selected.size}</Button>}
                       </>}
                     </div>;
                   })}

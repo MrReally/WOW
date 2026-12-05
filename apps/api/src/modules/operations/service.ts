@@ -18,11 +18,12 @@ export function createOperationsService(db:Sql,equipment:Equipment.EquipmentServ
  const apply=async(payload:Operations.OperationPayload,actorId:string,reverse=false)=>{
   if(payload.kind==="issue") {
    const project=await projects.getProject(payload.projectId);
-   if(!reverse&&project?.operationStage!=="pickup")throw BadRequest("выдача доступна только на этапе «Забор»");
+   if(!reverse&&project?.operationStage!==(payload.reservationId?"prep":"pickup"))throw BadRequest(payload.reservationId?"выбор единиц доступен только на этапе «Сбор»":"выдача доступна только на этапе «Забор»");
    const units=await Promise.all(payload.unitIds.map(unitId=>equipment.getUnit(unitId)));
    if(payload.reservationId){
     const reservation=(await projects.listReservations(payload.projectId)).find(item=>item.id===payload.reservationId);
     if(!reservation)throw BadRequest("позиция брони не относится к этому проекту");
+    if(!reverse){const model=await equipment.getModel(reservation.modelId);if(model?.effectiveReservationAssignmentMode!=="operations")throw BadRequest("эта модель распределяется заранее в Planning");}
     if(units.some(unit=>unit?.modelId!==reservation.modelId))throw BadRequest("выбрана единица другой модели");
     if(new Set([...reservation.resolvedUnitIds,...payload.unitIds]).size>reservation.qty)throw BadRequest("выбрано больше единиц, чем запланировано");
    }

@@ -1528,7 +1528,7 @@ export function createProjectsService(
       if (!project) throw NotFound("project", res.project_id);
       const [model] = await loadEquipmentModels([res.model_id]);
       if (model?.effectiveReservationAssignmentMode === "operations") {
-        throw BadRequest("эта модель отмечается по факту на этапе «Забор» в Operations");
+        throw BadRequest("эта модель отмечается по факту на этапе «Сбор» в Operations");
       }
       if (!res.starts_at || !res.ends_at) throw BadRequest("сначала укажите даты проекта и отдельно подтвердите наличие");
       // No duplicates within the selection.
