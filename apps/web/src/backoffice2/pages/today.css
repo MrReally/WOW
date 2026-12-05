@@ -7,3 +7,11 @@
 .bo2-today li span { color: var(--text-4); } .bo2-today a { color: var(--accent-2); }
 .bo2-today li button { padding: 0; border: 0; background: transparent; color: var(--text); text-align: left; font: inherit; cursor: pointer; }
 .bo2-today li button:hover { color: var(--accent-2); }
+.bo2-today-main, .bo2-today-side { display: grid; gap: 14px; align-content: start; }
+.bo2-today:not(:has(.bo2-today-side)) { grid-template-columns: minmax(0,1fr); }
+.bo2-today-stats { display: flex; gap: 28px; margin: 12px 0 18px; color: var(--text-4); }
+.bo2-today-stats b { display: block; font: 500 24px var(--font-display); color: var(--text); }
+.bo2-today-stats b.is-risk { color: var(--risk); }
+.bo2-today-actions { display: flex; gap: 12px; align-items: center; }
+.bo2-today dl { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; margin: 0; }
+.bo2-today dd { margin: 0; font-weight: 600; text-align: right; }
