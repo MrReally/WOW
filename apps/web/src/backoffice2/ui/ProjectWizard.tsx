@@ -13,10 +13,12 @@ import { isoFromLocal } from "../../lib/datetime.ts";
 import { eur } from "../../lib/labels.ts";
 import { emptyDraft, extraEstimateLines, stepIssue, validRange, WIZARD_LABELS, WIZARD_STEPS, wizardTotals, type WizardDraft } from "../hooks/wizard.ts";
 import { Button } from "./index.tsx";
+import { useEscape } from "./useEscape.ts";
 import "./project-wizard.css";
 
 /** Eight-step project wizard. Nothing is written until "Создать проект"; steps live in local state. */
 export function ProjectWizard({ onClose }: { onClose: () => void }) {
+  useEscape(onClose);
   const { can } = useSession();
   const navigate = useNavigate();
   const clients = useClients();

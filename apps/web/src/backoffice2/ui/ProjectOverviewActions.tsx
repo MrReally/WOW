@@ -1,3 +1,4 @@
+import { useEscape } from "./useEscape.ts";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { PROJECT_STATUSES, type Projects } from "@sever/contracts";
@@ -34,6 +35,7 @@ export function ProjectOverviewActions({ project }: { project: Projects.ProjectD
   const [edit, setEdit] = useState(false);
   const [duplicate, setDuplicate] = useState(false);
   const [check, setCheck] = useState<CompletionCheck | null>(null);
+  useEscape(() => setCheck(null), check !== null);
   const [accountId, setAccountId] = useState("");
   const [busy, setBusy] = useState(false);
   if (!canManage) return null;
