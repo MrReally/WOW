@@ -55,6 +55,12 @@ export function AddModelSheet({ open, onClose, types, models, units = [], zones 
   const [modelId, setModelId] = useState("");
   const [modelSearch, setModelSearch] = useState("");
   const [assetTag, setAssetTag] = useState("");
+  const [prefixCounts, setPrefixCounts] = useState<Record<string, string>>({});
+  const [customPrefix, setCustomPrefix] = useState("");
+  const [rangeStart, setRangeStart] = useState("");
+  const [rangeEnd, setRangeEnd] = useState("");
+  const [creatingUnits, setCreatingUnits] = useState(false);
+  const [unitError, setUnitError] = useState("");
   const [warehouseId, setWarehouseId] = useState("");
   const [stockQty, setStockQty] = useState("");
 
@@ -83,6 +89,33 @@ export function AddModelSheet({ open, onClose, types, models, units = [], zones 
     return `${base}${mode}`;
   };
   const selectedModel = models.find((m) => m.id === effModelId);
+  const modelTags = units.filter((unit) => unit.modelId === effModelId).map((unit) => unit.assetTag);
+  const existingTags = new Set(units.map((unit) => unit.assetTag));
+  const prefixGroups = new Map<string, { max: number; width: number }>();
+  for (const tag of modelTags) {
+    const match = /^(.*?)(\d+)$/.exec(tag);
+    if (!match || !match[1]) continue;
+    const current = prefixGroups.get(match[1]);
+    prefixGroups.set(match[1], { max: Math.max(current?.max ?? 0, Number(match[2])), width: Math.max(current?.width ?? 0, match[2].length) });
+  }
+  const formatTag = (prefix: string, number: number, width: number) => `${prefix}${String(number).padStart(width, "0")}`;
+  const createTags = async (tags: string[]) => {
+    if (!effModelId || creatingUnits || tags.length === 0) return;
+    setUnitError("");
+    setCreatingUnits(true);
+    try {
+      for (const tag of tags) await createUnit.mutateAsync({ modelId: effModelId, assetTag: tag });
+      setAssetTag("");
+      setPrefixCounts({});
+      setCustomPrefix("");
+      setRangeStart("");
+      setRangeEnd("");
+    } catch {
+      setUnitError("Не все единицы созданы. Проверьте список и повторите оставшиеся номера.");
+    } finally {
+      setCreatingUnits(false);
+    }
+  };
   const matchingModels = modelSearch.trim()
     ? models.filter((model) => equipmentModelMatches(model, modelSearch, { models, types, units, zones }))
     : models;
@@ -172,6 +205,8 @@ export function AddModelSheet({ open, onClose, types, models, units = [], zones 
     const nextModel = exactByLabel ?? (exactByName.length === 1 ? exactByName[0] : null);
     setModelId(nextModel?.id ?? "");
     setAssetTag("");
+    setPrefixCounts({});
+    setUnitError("");
     setStockQty("");
   };
 
@@ -383,11 +418,49 @@ export function AddModelSheet({ open, onClose, types, models, units = [], zones 
               </Field>
               <Button
                 block
-                disabled={!assetTag || !effModelId || createUnit.isPending}
-                onClick={() => createUnit.mutate({ modelId: effModelId, assetTag }, { onSuccess: () => setAssetTag("") })}
+                disabled={!assetTag.trim() || !effModelId || creatingUnits || createUnit.isPending}
+                onClick={() => void createTags([assetTag.trim()])}
               >
                 Создать единицу
               </Button>
+              {effModelId && prefixGroups.size > 0 && (
+                <div style={{ marginTop: "var(--space-4)" }}>
+                  <p className="card__subtitle">Продолжить существующую маркировку</p>
+                  {[...prefixGroups].map(([prefix, group]) => {
+                    const count = Number(prefixCounts[prefix]);
+                    const valid = /^\d+$/.test(prefixCounts[prefix] ?? "") && count >= 1 && count <= 999;
+                    const tags = valid ? Array.from({ length: count }, (_, index) => formatTag(prefix, group.max + index + 1, group.width)) : [];
+                    return <div key={prefix} style={{ marginBottom: "var(--space-3)" }}>
+                      <div className="row">
+                        <span style={{ flex: 1, alignSelf: "center", overflowWrap: "anywhere" }}>{prefix}…</span>
+                        <Input aria-label={`Количество для ${prefix}`} type="number" min="1" max="999" placeholder="Кол-во" value={prefixCounts[prefix] ?? ""} onChange={(event) => setPrefixCounts((previous) => ({ ...previous, [prefix]: event.target.value }))} style={{ width: 100 }} />
+                        <Button disabled={!valid || creatingUnits || tags.some((tag) => existingTags.has(tag))} onClick={() => void createTags(tags)}>Создать</Button>
+                      </div>
+                      {valid && <p className="card__subtitle">Создадутся {tags[0]} — {tags[tags.length - 1]}</p>}
+                    </div>;
+                  })}
+                </div>
+              )}
+              {effModelId && <div style={{ marginTop: "var(--space-4)" }}>
+                <p className="card__subtitle">Своя маркировка и диапазон</p>
+                <div className="row">
+                  <Input aria-label="Маркировка до номера" value={customPrefix} onChange={(event) => setCustomPrefix(event.target.value)} placeholder="PAR-RGBW-" style={{ flex: 1, minWidth: 0 }} />
+                  <Input aria-label="С номера" type="number" min="0" value={rangeStart} onChange={(event) => setRangeStart(event.target.value)} placeholder="С" style={{ width: 70 }} />
+                  <Input aria-label="По номер" type="number" min="0" value={rangeEnd} onChange={(event) => setRangeEnd(event.target.value)} placeholder="По" style={{ width: 70 }} />
+                </div>
+                {(() => {
+                  const start = Number(rangeStart);
+                  const end = Number(rangeEnd);
+                  const valid = !!customPrefix.trim() && /^\d+$/.test(rangeStart) && /^\d+$/.test(rangeEnd) && end >= start && end - start < 999;
+                  const width = Math.max(3, rangeStart.length, rangeEnd.length);
+                  const tags = valid ? Array.from({ length: end - start + 1 }, (_, index) => formatTag(customPrefix.trim(), start + index, width)) : [];
+                  return <>
+                    {valid && <p className="card__subtitle">Создадутся {tags[0]} — {tags[tags.length - 1]} ({tags.length} шт.)</p>}
+                    <Button block disabled={!valid || creatingUnits || tags.some((tag) => existingTags.has(tag))} onClick={() => void createTags(tags)}>Создать диапазон</Button>
+                  </>;
+                })()}
+              </div>}
+              {unitError && <p role="alert" className="card__subtitle">{unitError}</p>}
             </>
           )}
         </>
