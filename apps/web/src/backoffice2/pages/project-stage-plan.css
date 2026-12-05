@@ -1,0 +1,29 @@
+.bo2-plan { display: flex; flex-direction: column; min-height: calc(100vh - 150px); }
+.bo2-plan-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.bo2-plan-spacer { flex: 1; }
+.bo2-plan-bar--layers { padding-top: 8px; padding-bottom: 8px; }
+.bo2-plan-label { color: var(--text-4); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+.bo2-plan-versions, .bo2-plan-presets { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 8px; overflow: hidden; }
+.bo2-plan-versions button, .bo2-plan-presets button { padding: 6px 11px; border: 0; background: transparent; color: var(--text-4); font: inherit; cursor: pointer; }
+.bo2-plan-versions button[aria-selected="true"], .bo2-plan-presets button[aria-pressed="true"] { background: var(--select-bg); color: var(--accent-3); box-shadow: inset 0 0 0 1px var(--accent-deep); }
+.bo2-plan-versions button:disabled { cursor: default; }
+.bo2-plan-layers { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.bo2-plan-layers button { padding: 5px 11px; border: 1px solid var(--layer); border-radius: 7px; background: transparent; color: var(--layer); font: inherit; cursor: pointer; opacity: .45; }
+.bo2-plan-layers button[aria-pressed="true"] { opacity: 1; background: color-mix(in srgb, var(--layer) 14%, transparent); }
+.bo2-plan-body { display: grid; grid-template-columns: minmax(0, 1fr) 380px; flex: 1; min-height: 0; }
+.bo2-plan-canvas { padding: 16px; min-width: 0; display: flex; flex-direction: column; gap: 14px; overflow: auto; }
+.bo2-plan-canvas svg { max-width: 100%; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.bo2-plan-side { padding: 16px; border-left: 1px solid var(--line); background: var(--surface-2); overflow: auto; display: flex; flex-direction: column; gap: 18px; }
+.bo2-plan-side h3 { margin: 0 0 10px; color: var(--text-4); font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: .04em; }
+.bo2-plan-name { display: block; font: 500 17px var(--font-display); }
+.bo2-plan-layer { color: var(--text-4); font-size: 12px; }
+.bo2-plan-side dl { display: grid; grid-template-columns: 90px 1fr; gap: 6px 10px; margin: 12px 0; }
+.bo2-plan-side dt { color: var(--text-4); } .bo2-plan-side dd { margin: 0; font-weight: 600; }
+.bo2-plan-actions { margin-bottom: 12px; }
+.bo2-plan-hint { color: var(--text-5); }
+.bo2-plan-empty { padding: 32px; display: flex; flex-direction: column; gap: 12px; }
+.bo2-plan-empty h2 { margin: 0; font: 500 15px var(--font-display); }
+.bo2-plan-empty div { display: flex; gap: 8px; }
+.bo2-plan-empty input { height: 32px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--bg); color: var(--text); font: inherit; }
+/* Reused editor panels come from the shared kit; keep them inside the dark v2 surface. */
+.bo2-plan-side .card, .bo2-plan-canvas .card { background: var(--surface-3); border: 1px solid var(--line); color: var(--text-2); }

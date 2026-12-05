@@ -195,7 +195,7 @@ export function StagePlanPage() {
   );
 }
 
-function PlanHealth({ elements, models, power, conflicts, onSelect }: {
+export function PlanHealth({ elements, models, power, conflicts, onSelect }: {
   elements: Plans.PlanElementDTO[];
   models: Equipment.EquipmentModelDTO[];
   power: ReturnType<typeof calculatePower>;
@@ -246,7 +246,8 @@ function Metric({ value, label, warn = false }: { value: string; label: string; 
   return <div className={warn ? "is-warning" : ""}><strong>{value}</strong><span>{label}</span></div>;
 }
 
-function ElementInspector({ element, elements, models, units, editable, saving, onSave, onDelete }: {
+export function ElementInspector({ element, elements, models, units, editable, saving, onSave, onDelete, unitLabel = (unit) => unit.assetTag }: {
+  unitLabel?: (unit: Equipment.EquipmentUnitDTO) => string;
   element: Plans.PlanElementDTO;
   elements: Plans.PlanElementDTO[];
   models: Equipment.EquipmentModelDTO[];
@@ -279,7 +280,7 @@ function ElementInspector({ element, elements, models, units, editable, saving, 
         <div className="stage-plan__inspector-head"><div><Chip label={LAYER_LABEL[element.layer]} tone="neutral" /><h3>{elementLabel(element, model)}</h3></div></div>
         <dl className="stage-plan__details">
           <dt>Модель</dt><dd>{model?.name ?? "Не привязана"}</dd>
-          <dt>Единица</dt><dd>{unit?.assetTag ?? "Не привязана"}</dd>
+          <dt>Единица</dt><dd>{unit ? unitLabel(unit) : "Не привязана"}</dd>
           <dt>Координаты</dt><dd>{Math.round(element.x)}, {Math.round(element.y)} · {element.rotation}°</dd>
           {numberAttr(element, "dmxAddress") && <><dt>DMX</dt><dd>U{numberAttr(element, "dmxUniverse") ?? 1} · {numberAttr(element, "dmxAddress")}{dmxEnd ? `–${dmxEnd}` : ""}</dd></>}
           {numberAttr(element, "powerW") != null && <><dt>Потребление</dt><dd>{numberAttr(element, "powerW")} Вт · {numberAttr(element, "requiredOutlets") ?? 1} роз.</dd></>}
@@ -309,7 +310,7 @@ function ElementInspector({ element, elements, models, units, editable, saving, 
       <div className="stage-plan__form-grid">
         <Field label="Подпись"><Input value={label} maxLength={120} onChange={(event) => setLabel(event.target.value)} /></Field>
         <Field label="Модель"><Select value={modelId} onChange={(event) => setModelId(event.target.value)} options={[{ value: "", label: "— без модели —" }, ...models.filter((item) => isCable ? (item.id===modelId||isCableCompatible(element.layer,item)) : item.trackingMode !== "cable").map((item) => ({ value: item.id, label: item.name }))]} /></Field>
-        {!isCable && element.kind !== "power" && <Field label="Физическая единица"><Select value={unitId} onChange={(event) => setUnitId(event.target.value)} options={[{ value: "", label: "— без единицы —" }, ...units.filter((item) => !modelId || item.modelId === modelId).map((item) => ({ value: item.id, label: item.assetTag }))]} /></Field>}
+        {!isCable && element.kind !== "power" && <Field label="Физическая единица"><Select value={unitId} onChange={(event) => setUnitId(event.target.value)} options={[{ value: "", label: "— без единицы —" }, ...units.filter((item) => !modelId || item.modelId === modelId).map((item) => ({ value: item.id, label: unitLabel(item) }))]} /></Field>}
         <Field label="Поворот, °"><Input type="number" value={rotation} onChange={(event) => setRotation(event.target.value)} /></Field>
         {!isCable && <><Field label="Ширина (пусто = модель)"><Input type="number" min="1" value={width} onChange={(event) => setWidth(event.target.value)} /></Field><Field label="Высота (пусто = модель)"><Input type="number" min="1" value={height} onChange={(event) => setHeight(event.target.value)} /></Field></>}
         {isCable && <><Field label="От"><Select value={fromId} onChange={(event) => setFromId(event.target.value)} options={devices.map((item) => ({ value: item.id, label: item.label || item.id.slice(0, 6) }))} /></Field><Field label="К"><Select value={toId} onChange={(event) => setToId(event.target.value)} options={devices.map((item) => ({ value: item.id, label: item.label || item.id.slice(0, 6) }))} /></Field><NumberField label="Требуемая длина, м" value={attrs.cableLengthM ?? ""} onChange={(value) => setAttr("cableLengthM", value)} /><NumberField label="Количество кабелей" value={attrs.cableQuantity ?? "1"} onChange={(value) => setAttr("cableQuantity", value)} /></>}
@@ -323,7 +324,8 @@ function ElementInspector({ element, elements, models, units, editable, saving, 
   );
 }
 
-function AddElementPanel({ plan, elements, models, units, pending, onAdd }: {
+export function AddElementPanel({ plan, elements, models, units, pending, onAdd, unitLabel = (unit) => unit.assetTag }: {
+  unitLabel?: (unit: Equipment.EquipmentUnitDTO) => string;
   plan: Plans.PlanDTO;
   elements: Plans.PlanElementDTO[];
   models: Equipment.EquipmentModelDTO[];
@@ -391,7 +393,7 @@ function AddElementPanel({ plan, elements, models, units, pending, onAdd }: {
       <div className="stage-plan__form-grid">
         {mode !== "power" && <Field label="Слой"><Select value={layer} onChange={(event) => { setLayer(event.target.value as PlanLayer); setModelId(""); }} options={(mode === "device" ? DEVICE_LAYERS : CABLE_LAYERS).map((item) => ({ value: item, label: LAYER_LABEL[item] }))} /></Field>}
         <Field label="Подпись"><Input value={label} maxLength={120} onChange={(event) => setLabel(event.target.value)} placeholder={mode === "power" ? "Розетки SL" : "MH1, LED BAR…"} /></Field>
-        {mode === "device" && <><Field label="Модель"><Select value={modelId} onChange={(event) => { setModelId(event.target.value); setUnitId(""); }} options={[{ value: "", label: "— без модели —" }, ...deviceModels.map((model) => ({ value: model.id, label: model.name }))]} /></Field><Field label="Единица проекта"><Select value={unitId} onChange={(event) => setUnitId(event.target.value)} options={[{ value: "", label: "— без единицы —" }, ...units.filter((unit) => !modelId || unit.modelId === modelId).map((unit) => ({ value: unit.id, label: unit.assetTag }))]} /></Field></>}
+        {mode === "device" && <><Field label="Модель"><Select value={modelId} onChange={(event) => { setModelId(event.target.value); setUnitId(""); }} options={[{ value: "", label: "— без модели —" }, ...deviceModels.map((model) => ({ value: model.id, label: model.name }))]} /></Field><Field label="Единица проекта"><Select value={unitId} onChange={(event) => setUnitId(event.target.value)} options={[{ value: "", label: "— без единицы —" }, ...units.filter((unit) => !modelId || unit.modelId === modelId).map((unit) => ({ value: unit.id, label: unitLabel(unit) }))]} /></Field></>}
         {mode === "power" && <><NumberField label="Количество розеток" value={sourceOutlets} onChange={setSourceOutlets} /><NumberField label="Макс. мощность, Вт" value={sourcePower} onChange={setSourcePower} /><Field label="Линия / автомат"><Input value={sourceCircuit} onChange={(event) => setSourceCircuit(event.target.value)} /></Field></>}
         {mode === "cable" && <><Field label="От"><Select value={fromId} onChange={(event) => setFromId(event.target.value)} options={[{ value: "", label: "Выберите…" }, ...devices.map((element) => ({ value: element.id, label: element.label || element.id.slice(0, 6) }))]} /></Field><Field label="К"><Select value={toId} onChange={(event) => setToId(event.target.value)} options={[{ value: "", label: "Выберите…" }, ...devices.map((element) => ({ value: element.id, label: element.label || element.id.slice(0, 6) }))]} /></Field><Field label="Конкретный кабель / удлинитель"><Select value={modelId} onChange={(event) => setModelId(event.target.value)} options={[{ value: "", label: "— указать только линию —" }, ...cableModels.map((model) => { const attrs = cableAttrs(model); return { value: model.id, label: `${model.name}${attrs ? ` · ${attrs.lengthM} м · ${attrs.sideBQty} вых.` : ""}` }; })]} /></Field><NumberField label="Требуемая длина, м" value={lengthM} onChange={setLengthM} /><NumberField label="Количество" value={quantity} onChange={setQuantity} /></>}
       </div>

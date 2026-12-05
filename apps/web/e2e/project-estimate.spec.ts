@@ -5,13 +5,13 @@ const project = { id: projectId, name: "Форум «Север-Энерго»",
 const at = "2026-06-01T10:00:00.000Z";
 const line = (n: number, over: Record<string, unknown> = {}) => ({ id: `00000000-0000-4000-8000-00000000000${n}`, projectId, source: "manual", sourceRefId: null, section: "Свет", zone: "Главная сцена", dayKeys: null, isShared: false, name: `Позиция ${n}`, qty: 2, priceEUR: 100, costEUR: 30, discountType: "percent", discountValue: 0, comment: "", hidden: false, sortOrder: n, createdAt: at, updatedAt: at, ...over });
 
-async function open(page: Page, tab: string, options: { permissions?: string[]; putStatus?: number; patchLog?: unknown[]; putLog?: unknown[]; versions?: unknown[] } = {}) {
+async function open(page: Page, tab: string, options: { permissions?: string[]; putStatus?: number; patchLog?: unknown[]; putLog?: unknown[]; versions?: unknown[]; setup?: (page: Page) => Promise<void> } = {}) {
   const lines = [line(1), line(2, { section: "Звук", zone: "Пленарный зал", dayKeys: ["2026-06-12"], qty: 1, priceEUR: 250, costEUR: 100 }), line(3, { section: "Звук", isShared: true, name: "Пульт", zone: null, dayKeys: null })];
   await page.route("**/api/**", async route => {
     const url = new URL(route.request().url());
     const method = route.request().method();
     const path = url.pathname;
-    if (path === "/api/people/me") return route.fulfill({ json: { user: { id: "u", displayName: "Тест", mustChangePassword: false }, permissions: options.permissions ?? ["backoffice.access", "projects.view", "finance.view", "finance.manage"], isOwner: false } });
+    if (path === "/api/people/me") return route.fulfill({ json: { user: { id: "u", displayName: "Тест", mustChangePassword: false }, permissions: options.permissions ?? ["backoffice.access", "projects.view", "finance.view", "finance.manage", "plans.view", "plans.manage"], isOwner: false } });
     if (path === "/api/notifications") return route.fulfill({ json: [] });
     if (path === "/api/notifications/unread-count") return route.fulfill({ json: { count: 0 } });
     if (path === `/api/backoffice/projects/${projectId}`) return route.fulfill({ json: project });
@@ -29,6 +29,7 @@ async function open(page: Page, tab: string, options: { permissions?: string[]; 
     if (path === "/api/venues" || path === "/api/equipment/models" || path === "/api/equipment/contractors" || path.endsWith("/contractor-items")) return route.fulfill({ json: [] });
     return route.fulfill({ json: {} });
   });
+  await options.setup?.(page);
   await page.goto(`/backoffice-v2/projects/${projectId}?tab=${tab}`);
 }
 
@@ -139,4 +140,63 @@ test("print requests a PDF built from the stored version", async ({ page }) => {
   await expect.poll(() => posted?.number).toBe("v3");
   expect(posted!.rateToEUR).toBe(1);
   expect(posted!.totalDiscountEUR).toBe(72); // lines 432 + 540 = 972 against a stored total of 900
+});
+
+const planId = "aaaaaaaa-0000-4000-8000-000000000001";
+const element = (id: string, over: Record<string, unknown> = {}) => ({ id, planId, layer: "light", kind: "fixture", label: id.toUpperCase(), x: 200, y: 150, rotation: 0, w: null, h: null, fromId: null, toId: null, modelId: "m1", unitId: null, attrs: null, createdAt: at, ...over });
+const unit = (id: string, over: Record<string, unknown> = {}) => ({ id, modelId: "m1", assetTag: "TAG-" + id, currentProjectId: null, archivedAt: null, status: "available", ...over });
+
+async function openPlan(page: Page, permissions?: string[], moves: unknown[] = [], adds: unknown[] = []) {
+  await open(page, "stage", { permissions, setup: async p => {
+    await p.route("**/api/projects/" + projectId + "/plan", r => r.fulfill({ json: { id: planId, projectId, venueId: null, name: "Сцена", version: 2, isCurrent: true, stageW: 800, stageH: 500, createdAt: at, elements: [element("mh1"), element("mh2", { x: 400, y: 250, unitId: "u-issued" })] } }));
+    await p.route("**/api/projects/" + projectId + "/plans", r => r.fulfill({ json: [{ id: "old", projectId, name: "Сцена", version: 1, isCurrent: false, elementCount: 1, createdAt: at }, { id: planId, projectId, name: "Сцена", version: 2, isCurrent: true, elementCount: 2, createdAt: at }] }));
+    await p.route("**/api/projects/" + projectId + "/reservations", r => r.fulfill({ json: [{ id: "r1", projectId, modelId: "m1", qty: 2, isReserve: false, resolvedUnitIds: ["u-distributed", "u-issued"], startsAt: null, endsAt: null }] }));
+    await p.route("**/api/equipment/models", r => r.fulfill({ json: [{ id: "m1", name: "Robe Pointe", typeId: "t", trackingMode: "serial" }] }));
+    await p.route("**/api/equipment/units", r => r.fulfill({ json: [unit("u-distributed"), unit("u-issued", { currentProjectId: projectId }), unit("u-foreign", { currentProjectId: "other" }), unit("u-free")] }));
+    await p.route("**/api/plans/*/move", async r => { moves.push(r.request().postDataJSON()); await r.fulfill({ json: {} }); });
+    await p.route("**/api/plan-elements", async r => { adds.push(r.request().postDataJSON()); await r.fulfill({ json: {} }); });
+  } });
+}
+
+test("stage plan shows versions, all five layers and the element panel for the selected element", async ({ page }, testInfo) => {
+  await openPlan(page);
+  await expect(page.getByRole("tab", { name: /v2 · текущая/ })).toHaveAttribute("aria-selected", "true");
+  for (const layer of ["Свет", "Звук", "DMX", "Питание", "Аудио"]) await expect(page.locator(".bo2-plan-layers").getByRole("button", { name: layer, exact: true })).toBeVisible();
+  await expect(page.getByText("Выберите элемент на схеме")).toBeVisible();
+  await page.locator("svg").getByText("MH2").click();
+  const panel = page.getByRole("region", { name: "Элемент" });
+  await expect(panel).toContainText("MH2");
+  await expect(panel).toContainText("TAG-u-issued · на проекте");
+  await expect(panel).not.toContainText("уже на схеме"); // the element owns this unit; the hint is for choosing another one
+  await page.screenshot({ path: testInfo.outputPath("stage.png") });
+  await page.locator(".bo2-plan-layers").getByRole("button", { name: "Свет", exact: true }).click();
+  await expect(page.locator(".bo2-plan-layers").getByRole("button", { name: "Свет", exact: true })).toHaveAttribute("aria-pressed", "false");
+});
+
+test("stage plan offers units distributed to the project before they are issued", async ({ page }) => {
+  await openPlan(page);
+  await page.getByRole("button", { name: "Редактирование" }).click();
+  const unitSelect = page.getByRole("region", { name: "Добавить" }).getByLabel("Единица проекта");
+  await expect(unitSelect.locator("option", { hasText: "TAG-u-distributed · распределена" })).toHaveCount(1);
+  await expect(unitSelect.locator("option", { hasText: "u-foreign" })).toHaveCount(0);
+  await expect(unitSelect.locator("option", { hasText: "u-free" })).toHaveCount(0);
+  await expect(unitSelect.locator("option", { hasText: "u-issued" })).toHaveCount(0); // already on the plan
+});
+
+test("stage plan rotates by 15 degrees and is read-only without plans.manage", async ({ page }) => {
+  const moves: { items: { id: string; rotation: number }[] }[] = [];
+  await openPlan(page, undefined, moves);
+  await page.getByRole("button", { name: "Редактирование" }).click();
+  await page.locator("svg").getByText("MH1").click();
+  await page.getByRole("button", { name: "Повернуть на 15°" }).click();
+  // a click in edit mode already sends a zero-distance drop, as in the old editor; the rotation is the last request
+  await expect.poll(() => moves.at(-1)?.items[0]?.rotation).toBe(15);
+  expect(moves.at(-1)!.items[0]).toMatchObject({ id: "mh1", rotation: 15 });
+});
+
+test("stage plan has no editing controls without plans.manage", async ({ page }) => {
+  await openPlan(page, ["backoffice.access", "projects.view", "plans.view"]);
+  await expect(page.getByRole("button", { name: "Редактирование" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Сохранить версию" })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: /v1/ })).toBeDisabled();
 });
