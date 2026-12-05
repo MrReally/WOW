@@ -129,7 +129,8 @@ export class ApiError extends Error {
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   if (DEMO) return Promise.resolve(demoResponse<T>(method, path, body));
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  // Fastify rejects a JSON content type with an empty body (500), so only declare JSON when there is one.
+  const headers: Record<string, string> = body === undefined ? {} : { "Content-Type": "application/json" };
   const token = getToken();
   if (token) headers["Authorization"] = `Bearer ${token}`;
 

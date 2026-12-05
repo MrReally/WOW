@@ -2,6 +2,7 @@ import type { AppSettings, Equipment, Operations, Projects, Venues } from "@seve
 import { one, query, type Sql } from "../../core/db.js";
 import { BadRequest, NotFound } from "../../core/errors.js";
 import { createInventoryService } from "./inventoryService.js";
+import { documentDelta } from "./documentDelta.js";
 type Row={id:string;number:string;kind:Operations.OperationDocumentKind;status:Operations.OperationDocumentStatus;payload:Operations.OperationPayload;document_at:Date;version:number;created_by:string;created_at:Date;updated_by:string;updated_at:Date;posted_at:Date|null;reversed_at:Date|null};
 type RevisionRow={id:string;document_id:string;version:number;action:Operations.OperationRevisionAction;payload:Operations.OperationPayload;document_at:Date;actor_id:string;created_at:Date};
 const dto=(r:Row):Operations.OperationDocumentDTO=>({id:r.id,number:r.number,kind:r.kind,status:r.status,payload:r.payload,documentAt:r.document_at.toISOString(),version:r.version,createdBy:r.created_by,createdAt:r.created_at.toISOString(),updatedBy:r.updated_by,updatedAt:r.updated_at.toISOString(),postedAt:r.posted_at?.toISOString()??null,reversedAt:r.reversed_at?.toISOString()??null});
@@ -53,6 +54,27 @@ export function createOperationsService(db:Sql,equipment:Equipment.EquipmentServ
   async create(payload,actorId,documentAt){const enriched=await enrich(payload);const at=dateValue(documentAt);const prefix={issue:"ISS",return:"RET",transfer:"TRN",inventory:"INV"}[payload.kind];const number=`${prefix}-${at.toISOString().slice(0,10).replaceAll("-","")}-${Math.random().toString(36).slice(2,6).toUpperCase()}`;const r=await one<Row>(db,`INSERT INTO operations.documents(number,kind,payload,document_at,created_by,updated_by) VALUES($1,$2,$3,$4,$5,$5) RETURNING *`,[number,payload.kind,JSON.stringify(enriched),at,actorId]);await revision(r!.id,r!.version,"created",enriched,r!.document_at,actorId);return dto(r!);},
   async update(id,payload,actorId,documentAt){const current=await load(id);if(!current)throw NotFound("operation document",id);if(current.status==="reversed")throw BadRequest("сторнированный документ нельзя редактировать");const enriched=current.status==="draft"?await enrich(payload):preservePostedEnrichment(payload,current.payload);if(current.status==="posted"&&JSON.stringify(accountingPayload(enriched))!==JSON.stringify(accountingPayload(current.payload)))throw BadRequest("в проведённом документе можно изменить только дату и комментарий");const at=documentAt?dateValue(documentAt):current.document_at;const updated=await one<Row>(db,`UPDATE operations.documents SET kind=$2,payload=$3,document_at=$4,version=version+1,updated_by=$5,updated_at=now() WHERE id=$1 AND status IN ('draft','posted') RETURNING *`,[id,payload.kind,JSON.stringify(enriched),at,actorId]);await revision(id,updated!.version,"edited",enriched,updated!.document_at,actorId);return dto(updated!);},
   async post(id,actorId){const r=await load(id);if(!r)throw NotFound("operation document",id);if(r.status!=="draft")throw BadRequest("only draft documents can be posted");await apply(r.payload,actorId);const updated=await one<Row>(db,`UPDATE operations.documents SET status='posted',posted_at=now(),version=version+1,updated_by=$2,updated_at=now() WHERE id=$1 AND status='draft' RETURNING *`,[id,actorId]);await revision(id,updated!.version,"posted",updated!.payload,updated!.document_at,actorId);return dto(updated!);},
+  /** New version of a posted issue/return: moves only the difference against the current version. */
+  async revise(id,payload,actorId,documentAt,expectedVersion){
+   const current=await load(id);if(!current)throw NotFound("operation document",id);
+   if(current.status!=="posted")throw BadRequest("новую версию можно создать только для проведённого документа");
+   if(expectedVersion!==undefined&&expectedVersion!==current.version)throw BadRequest("документ изменили, обновите страницу");
+   const previous=current.payload;
+   if(previous.kind!==payload.kind||(payload.kind!=="issue"&&payload.kind!=="return"))throw BadRequest("версии поддерживаются только для выдачи и возврата");
+   let delta;try{delta=documentDelta(previous as never,payload as never);}catch(error){throw BadRequest(error instanceof Error?error.message:"некорректное изменение документа");}
+   const lines=(sign:1|-1)=>delta.quantities.filter(row=>Math.sign(row.delta)===sign).map(row=>({modelId:row.modelId,warehouseId:row.warehouseId,qty:Math.abs(row.delta)}));
+   const part=(base:Operations.OperationPayload,unitIds:string[],quantityLines:{modelId:string;warehouseId:string|null;qty:number}[])=>base.kind==="issue"?{...base,unitIds,quantityLines}:base.kind==="return"?{...base,returnedUnitIds:unitIds,expectedUnitIds:unitIds,quantityLines}:base;
+   const added=part(payload,delta.addedUnitIds,lines(1)),removed=part(previous,delta.removedUnitIds,lines(-1));
+   const has=(item:Operations.OperationPayload)=>item.kind==="issue"?item.unitIds.length>0||(item.quantityLines?.length??0)>0:item.kind==="return"?item.returnedUnitIds.length>0||(item.quantityLines?.length??0)>0:false;
+   const addedDone=has(added),removedDone=has(removed);
+   if(addedDone)await apply(added,actorId);
+   if(removedDone){try{await apply(removed,actorId,true);}catch(error){if(addedDone)await apply(added,actorId,true).catch(()=>undefined);throw error;}}
+   const at=documentAt?dateValue(documentAt):current.document_at;
+   const updated=await one<Row>(db,`UPDATE operations.documents SET payload=$2,document_at=$3,version=version+1,updated_by=$4,updated_at=now() WHERE id=$1 AND status='posted' AND version=$5 RETURNING *`,[id,JSON.stringify(payload),at,actorId,current.version]);
+   if(!updated)throw BadRequest("статус или версия документа изменились");
+   await revision(id,updated.version,"edited",payload,updated.document_at,actorId);
+   return dto(updated);
+  },
   async deleteDraft(id,actorId){
    const updated=await one<Row>(db,`WITH changed AS (UPDATE operations.documents SET status='reversed',reversed_at=now(),version=version+1,updated_by=$2,updated_at=now() WHERE id=$1 AND status='draft' RETURNING *), recorded AS (INSERT INTO operations.document_revisions(document_id,version,action,payload,document_at,actor_id) SELECT id,version,'reversed',payload,document_at,$2 FROM changed RETURNING document_id) SELECT changed.* FROM changed JOIN recorded ON recorded.document_id=changed.id`,[id,actorId]);
    if(!updated)throw BadRequest("статус документа изменился");return dto(updated);
