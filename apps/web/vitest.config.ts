@@ -8,7 +8,7 @@ export default defineConfig({
   // Tests talk to a real API on :4000 (the app itself defaults to same-origin).
   define: { "import.meta.env.VITE_API_URL": JSON.stringify("http://localhost:4000") },
   test: {
-    exclude: [...configDefaults.exclude, "**/e2e/**"],
+    exclude: [...configDefaults.exclude, "**/e2e/**", "**/e2e-live/**"],
     environment: "jsdom",
     globals: true,
     setupFiles: ["./test/setup.ts"],
