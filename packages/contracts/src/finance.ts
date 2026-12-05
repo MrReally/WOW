@@ -175,6 +175,8 @@ export interface ProjectEstimateLineDTO {
   updatedAt: ISODateTime;
 }
 
+export interface ExpectedEstimateLine { id: ID; updatedAt: ISODateTime }
+
 export interface SaveProjectEstimateLineInput {
   id?: ID;
   source?: ProjectEstimateLineSource;
@@ -393,7 +395,9 @@ export interface FinanceService {
 
   // Editable project economics (€ tab is the only writer).
   listProjectEstimateLines(projectId: ID): Promise<ProjectEstimateLineDTO[]>;
-  replaceProjectEstimateLines(projectId: ID, lines: SaveProjectEstimateLineInput[], settings?: SaveProjectEstimateSettingsInput): Promise<ProjectEstimateLineDTO[]>;
+  /** `expectedLines` is the set of rows (id + updatedAt) the caller edited from; when given and the
+   * stored set differs, the replacement is rejected with a conflict instead of overwriting others' edits. */
+  replaceProjectEstimateLines(projectId: ID, lines: SaveProjectEstimateLineInput[], settings?: SaveProjectEstimateSettingsInput, expectedLines?: ExpectedEstimateLine[]): Promise<ProjectEstimateLineDTO[]>;
   updateProjectEstimateLineSchedule(projectId: ID, lineId: ID, input: { zone?: string | null; dayKeys?: string[] | null; isShared?: boolean }): Promise<ProjectEstimateLineDTO>;
   removeProjectEstimateLinesBySourceRef(sourceRefId: ID): Promise<void>;
   /** Drops visible generated snapshots for a changed project source. Hidden

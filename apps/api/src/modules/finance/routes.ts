@@ -261,8 +261,8 @@ export function registerFinanceRoutes(
     const auth = await ctx.auth(req);
     requirePermission(auth, "finance.manage");
     await authorizeProject?.(auth, req.params.id);
-    const body = z.object({ lines: z.array(estimateLineSchema), settings: estimateSettingsSchema.optional() }).parse(req.body);
-    return service.replaceProjectEstimateLines(req.params.id, body.lines as Finance.SaveProjectEstimateLineInput[], body.settings);
+    const body = z.object({ lines: z.array(estimateLineSchema), settings: estimateSettingsSchema.optional(), expectedLines: z.array(z.object({ id: z.string().uuid(), updatedAt: z.string() })).optional() }).parse(req.body);
+    return service.replaceProjectEstimateLines(req.params.id, body.lines as Finance.SaveProjectEstimateLineInput[], body.settings, body.expectedLines);
   });
   app.patch<{ Params: { id: string; lineId: string } }>("/api/projects/:id/estimate-lines/:lineId", async req => {
     const auth = await ctx.auth(req);

@@ -1,0 +1,32 @@
+.bo2-estimate { display: flex; flex-direction: column; height: calc(100vh - 150px); min-height: 420px; }
+.bo2-estimate-bar { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+.bo2-estimate-label { color: var(--text-4); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+.bo2-estimate-spacer { flex: 1; }
+.bo2-estimate-saved { color: var(--text-4); font-size: 12px; }
+.bo2-estimate-error { color: var(--risk-text); font-size: 12px; }
+.bo2-estimate-error button { background: none; border: 0; color: var(--accent-2); cursor: pointer; text-decoration: underline; }
+.bo2-estimate-scroll { flex: 1; overflow: auto; }
+.bo2-estimate-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.bo2-estimate-table th { position: sticky; top: 0; z-index: 1; padding: 8px 10px; background: var(--surface-3); color: var(--text-4); font-size: 11px; font-weight: 500; text-align: left; text-transform: uppercase; letter-spacing: .04em; }
+.bo2-estimate-table td { padding: 0 10px; height: 30px; border-bottom: 1px solid var(--line-soft); }
+.bo2-estimate-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.bo2-estimate-table .muted { color: var(--text-4); }
+.bo2-estimate-table .is-low { color: var(--risk-text); }
+.bo2-estimate-table .has-issue td { background: var(--risk-bg); }
+.bo2-estimate-group td { height: 32px; background: var(--surface-3); border-bottom: 1px solid var(--line); }
+.bo2-estimate-group span { margin-left: 6px; color: var(--text-4); }
+.bo2-estimate-table input { width: 100%; min-width: 0; height: 26px; padding: 0 6px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: inherit; font: inherit; }
+.bo2-estimate-table input:hover { border-color: var(--line-strong); }
+.bo2-estimate-table input:focus { border-color: var(--accent); outline: 0; background: var(--bg); }
+.bo2-estimate-table input[aria-invalid="true"] { border-color: var(--risk); }
+.bo2-estimate-table input.num { text-align: right; width: 84px; }
+.bo2-estimate-table input.strong { font-weight: 600; }
+.bo2-estimate-name { display: flex; align-items: center; gap: 8px; }
+.bo2-estimate-tag { margin-left: 8px; padding: 1px 6px; border-radius: 4px; background: var(--info-bg); color: var(--accent-3); font-size: 11px; white-space: nowrap; }
+.bo2-estimate-remove { margin-left: 6px; border: 0; background: none; color: var(--text-4); cursor: pointer; }
+.bo2-estimate-empty { padding: 24px 10px; color: var(--text-4); }
+.bo2-estimate-footer { display: flex; align-items: center; gap: 22px; padding: 10px 16px; border-top: 1px solid var(--line); background: var(--surface-2); }
+.bo2-estimate-footer strong { margin-left: 4px; font-size: 15px; }
+.bo2-estimate-footer label { display: flex; align-items: center; gap: 6px; color: var(--text-4); }
+.bo2-estimate-footer input, .bo2-estimate-footer select { height: 26px; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 5px; background: var(--bg); color: var(--text); font: inherit; }
+.bo2-estimate-footer input { width: 70px; text-align: right; }

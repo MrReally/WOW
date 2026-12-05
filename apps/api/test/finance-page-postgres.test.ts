@@ -43,4 +43,20 @@ describe("estimate day and zone data", () => {
     const [cleared] = await wiring.finance.service.replaceProjectEstimateLines(projectId, [{ ...line, id: created!.id, zone: null, dayKeys: null, isShared: false }]);
     expect(cleared).toMatchObject({ zone: null, dayKeys: null, isShared: false });
   });
+
+  it("rejects a replacement edited from a stale snapshot instead of dropping a parallel change", async () => {
+    const projectId = randomUUID();
+    const line = { section: "Light", name: "Fixture", qty: 1, priceEUR: 10, costEUR: 2 };
+    const [created] = await wiring.finance.service.replaceProjectEstimateLines(projectId, [line]);
+    const snapshot = [{ id: created!.id, updatedAt: created!.updatedAt }];
+    // Someone else moves the line to another zone after the editor loaded.
+    await new Promise(resolve => setTimeout(resolve, 5));
+    await wiring.finance.service.updateProjectEstimateLineSchedule(projectId, created!.id, { zone: "Hall" });
+    await expect(wiring.finance.service.replaceProjectEstimateLines(projectId, [{ ...line, id: created!.id, qty: 5 }], undefined, snapshot)).rejects.toThrow(/изменена другим/);
+    expect((await wiring.finance.service.listProjectEstimateLines(projectId))[0]).toMatchObject({ qty: 1, zone: "Hall" });
+    const fresh = (await wiring.finance.service.listProjectEstimateLines(projectId)).map(item => ({ id: item.id, updatedAt: item.updatedAt }));
+    const [saved] = await wiring.finance.service.replaceProjectEstimateLines(projectId, [{ ...line, id: created!.id, qty: 5 }], undefined, fresh);
+    expect(saved).toMatchObject({ qty: 5, zone: "Hall" });
+    await expect(wiring.finance.service.replaceProjectEstimateLines(projectId, [], undefined, [])).rejects.toThrow(/изменена другим/);
+  });
 });

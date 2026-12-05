@@ -120,7 +120,7 @@ export function useSetProjectEstimateSettings(projectId: string) {
 export function useReplaceProjectEstimateLines(projectId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: Finance.SaveProjectEstimateLineInput[] | { lines: Finance.SaveProjectEstimateLineInput[]; settings: Finance.SaveProjectEstimateSettingsInput }) =>
+    mutationFn: (input: Finance.SaveProjectEstimateLineInput[] | { lines: Finance.SaveProjectEstimateLineInput[]; settings?: Finance.SaveProjectEstimateSettingsInput; expectedLines?: Finance.ExpectedEstimateLine[] }) =>
       api.put<Finance.ProjectEstimateLineDTO[]>(`/api/projects/${projectId}/estimate-lines`, Array.isArray(input) ? { lines: input } : input),
     meta: { successMessage: "Экономика проекта сохранена" },
     onSuccess: () => {
@@ -130,6 +130,15 @@ export function useReplaceProjectEstimateLines(projectId: string) {
       qc.invalidateQueries({ queryKey: ["finance"] });
       qc.invalidateQueries({ queryKey: ["apex"] });
     },
+  });
+}
+
+export function useUpdateEstimateLineSchedule(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ lineId, ...input }: { lineId: string; zone?: string | null; dayKeys?: string[] | null; isShared?: boolean }) =>
+      api.patch<Finance.ProjectEstimateLineDTO>(`/api/projects/${projectId}/estimate-lines/${lineId}`, input),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["projects", "estimate-lines", projectId] }),
   });
 }
 

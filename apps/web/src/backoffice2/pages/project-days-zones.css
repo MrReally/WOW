@@ -1,0 +1,35 @@
+.bo2-dz { display: grid; grid-template-columns: minmax(0, 1fr) 360px; min-height: calc(100vh - 150px); }
+.bo2-dz-main { padding: 16px; min-width: 0; overflow: auto; }
+.bo2-dz-main h2 { margin: 0 0 10px; font: 500 14px var(--font-text); }
+.bo2-dz-chain { display: flex; gap: 8px; margin-bottom: 16px; }
+.bo2-dz-chain article { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-3); }
+.bo2-dz-chain strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bo2-dz-chain span { color: var(--text-4); font-size: 12px; }
+.bo2-dz-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+.bo2-dz-filters h2 { margin: 0; }
+.bo2-dz-shared { margin-bottom: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-3); display: flex; flex-direction: column; gap: 4px; }
+.bo2-dz-shared > span { color: var(--text-4); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+.bo2-dz-shared em { color: var(--text-4); font-style: normal; }
+.bo2-dz-grid { display: grid; gap: 8px; align-items: stretch; }
+.bo2-dz-head { padding: 4px 2px; color: var(--text-4); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+.bo2-dz-zone { padding-top: 10px; }
+.bo2-dz-cell { display: flex; flex-direction: column; gap: 4px; min-height: 92px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-3); color: var(--text-2); font: inherit; text-align: left; cursor: pointer; }
+.bo2-dz-cell:hover { border-color: var(--line-strong); }
+.bo2-dz-cell.is-active { border-color: var(--accent); background: var(--select-bg); }
+.bo2-dz-cell span { display: flex; gap: 6px; align-items: baseline; font-size: 12px; }
+.bo2-dz-cell i { flex: none; width: 6px; height: 6px; border-radius: 2px; background: var(--accent); }
+.bo2-dz-unused { color: var(--text-5); font-size: 12px; }
+.bo2-dz-empty { color: var(--text-4); }
+.bo2-dz-panel { padding: 16px; border-left: 1px solid var(--line); background: var(--surface-2); overflow: auto; }
+.bo2-dz-panel h3 { margin: 0 0 12px; color: var(--text-4); font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: .04em; }
+.bo2-dz-line { padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
+.bo2-dz-line > div:first-child { display: flex; flex-direction: column; }
+.bo2-dz-line span { color: var(--text-4); font-size: 12px; }
+.bo2-dz-edit { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.bo2-dz-edit input[list] { height: 28px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; }
+.bo2-dz-edit label { display: flex; gap: 6px; align-items: center; color: var(--text-3); font-size: 12px; }
+.bo2-dz-days { display: flex; gap: 4px; }
+.bo2-dz-days button { width: 28px; height: 26px; border: 1px solid var(--line-strong); border-radius: 6px; background: transparent; color: var(--text-4); cursor: pointer; }
+.bo2-dz-days button[aria-pressed="true"] { border-color: var(--accent); background: var(--select-bg); color: var(--accent-3); }
+.bo2-dz-copy { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.bo2-dz-error { color: var(--risk-text); }

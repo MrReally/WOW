@@ -602,7 +602,7 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
       return rows.map(estimateLineDTO);
     },
 
-    async replaceProjectEstimateLines(projectId, lines, settings) {
+    async replaceProjectEstimateLines(projectId, lines, settings, expectedLines) {
       if (lines.some(line => (line.discountType ?? "percent") === "percent" && (line.discountValue ?? 0) > 100)) throw BadRequest("процент скидки не может превышать 100");
       if (settings?.totalDiscountType === "percent" && settings.totalDiscountValue > 100) throw BadRequest("процент скидки не может превышать 100");
       const refs = lines.flatMap(line => line.sourceRefId ? [line.sourceRefId] : []);
@@ -613,6 +613,12 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
         // Serialize complete replacements of the same project's economics.
         await query(client, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [projectId]);
         const existing = await query<ProjectEstimateLineRow>(client, `SELECT * FROM finance.project_estimate_lines WHERE project_id=$1`, [projectId]);
+        if (expectedLines) {
+          const fingerprint = (id: string, at: string | Date) => `${id}@${new Date(at).getTime()}`;
+          const stored = new Set(existing.map(row => fingerprint(row.id, row.updated_at)));
+          const expected = new Set(expectedLines.map(row => fingerprint(row.id, row.updatedAt)));
+          if (stored.size !== expected.size || [...stored].some(item => !expected.has(item))) throw Conflict("смета изменена другим пользователем: обновите данные и повторите");
+        }
         const previousById = new Map(existing.map(row => [row.id, row]));
         await query(client, `DELETE FROM finance.project_estimate_lines WHERE project_id=$1`, [projectId]);
         const saved: ProjectEstimateLineRow[] = [];

@@ -38,6 +38,23 @@ describe("finance permission boundaries", () => {
     expect(authorize).toHaveBeenCalledWith(expect.anything(), projectId);
     expect(allowed.updateProjectEstimateLineSchedule).toHaveBeenCalledWith(projectId, assignmentId, { zone: null, isShared: false });
   });
+  it("allows replacing estimate lines only for finance managers and forwards the editor snapshot", async () => {
+    const replaceProjectEstimateLines = vi.fn(async () => []);
+    const call = async (permissions: Permission[], payload: object) => {
+      const app = Fastify();
+      app.setErrorHandler((error, _req, reply) => reply.code((error as { status?: number }).status ?? 400).send({ message: error.message }));
+      registerFinanceRoutes(app, { auth: async () => ({ permissions, userId: assignmentId } as AuthContext) }, { replaceProjectEstimateLines } as unknown as Finance.FinanceService);
+      const response = await app.inject({ method: "PUT", url: `/api/projects/${projectId}/estimate-lines`, payload });
+      await app.close();
+      return response;
+    };
+    const body = { lines: [{ section: "Свет", name: "Прибор", qty: 2, priceEUR: 20, costEUR: 5 }], expectedLines: [{ id: assignmentId, updatedAt: "2026-06-01T10:00:00.000Z" }] };
+    expect((await call(["finance.view"], body)).statusCode).toBe(403);
+    expect(replaceProjectEstimateLines).not.toHaveBeenCalled();
+    expect((await call(["finance.manage"], { ...body, expectedLines: [{ id: "bad", updatedAt: "x" }] })).statusCode).toBe(400);
+    expect((await call(["finance.manage"], body)).statusCode).toBe(200);
+    expect(replaceProjectEstimateLines).toHaveBeenCalledWith(projectId, expect.any(Array), undefined, body.expectedLines);
+  });
   it("restricts the paginated register and validates its filters", async () => {
     const denied = await request(["operations.finance.view"], "GET", "/api/backoffice/finance/transactions");
     expect(denied.response.statusCode).toBe(403);
