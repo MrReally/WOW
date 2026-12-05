@@ -94,7 +94,7 @@ export function AddModelSheet({ open, onClose, types, models, units = [], zones 
   const prefixGroups = new Map<string, { max: number; width: number }>();
   for (const tag of modelTags) {
     const match = /^(.*?)(\d+)$/.exec(tag);
-    if (!match || !match[1]) continue;
+    if (!match || !match[1] || !match[2]) continue;
     const current = prefixGroups.get(match[1]);
     prefixGroups.set(match[1], { max: Math.max(current?.max ?? 0, Number(match[2])), width: Math.max(current?.width ?? 0, match[2].length) });
   }
