@@ -1605,6 +1605,8 @@ describe("Tech pickup/return → некомплект", () => {
     const issue = await wiring.operations.service.create({ kind: "issue", projectId: project.id, reservationId: spare.id, unitIds: [unit.id] }, actor.id);
     await wiring.operations.service.post(issue.id, actor.id);
     expect((await wiring.projects.service.listReservations(project.id)).find(item => item.id === spare.id)?.resolvedUnitIds).toEqual([unit.id]);
+    await wiring.projects.service.setOperationUnitMark({ projectId: project.id, stage: "prep", unitId: unit.id, status: "ready", actorId: actor.id });
+    await wiring.projects.service.setOperationUnitMark({ projectId: project.id, stage: "prep", unitId: unit.id, status: "packed", actorId: actor.id });
     await wiring.projects.service.setOperationStage(project.id, "pickup", actor.id);
     const lateIssue = await wiring.operations.service.create({ kind: "issue", projectId: project.id, reservationId: spare.id, unitIds: [unit.id] }, actor.id);
     await expect(wiring.operations.service.post(lateIssue.id, actor.id)).rejects.toThrow(/«Сбор»/);
