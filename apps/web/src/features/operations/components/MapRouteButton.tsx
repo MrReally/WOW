@@ -15,7 +15,7 @@ export function mapRouteUrl(provider: MapProvider, venue: Venues.VenueDTO): stri
   if (!target) return null;
   const encoded = encodeURIComponent(target);
   if (provider === "google") return `https://www.google.com/maps/dir/?api=1&destination=${encoded}`;
-  if (provider === "yandex") return `https://yandex.ru/maps/?rtext=~${encoded}&rtt=auto`;
+  if (provider === "yandex") return `https://yandex.ru/maps/?mode=routes&rtext=~${encoded}&rtt=auto`;
   return `https://maps.apple.com/?daddr=${encoded}&dirflg=d`;
 }
 
