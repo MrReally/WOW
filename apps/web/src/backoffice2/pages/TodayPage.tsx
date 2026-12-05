@@ -34,13 +34,14 @@ export function TodayPage() {
   const { upcoming } = data.data;
   const current = data.data.current ?? [], debts = data.data.debts ?? [];
   const financeSummary = data.data.financeSummary ?? { revenueEUR: 0, recordedCostEUR: 0, profitAfterRecordedCostEUR: 0, contractorDebtEUR: 0, accountBalances: [] };
-  const sums = summary.data;
+  // Only trust a well-formed summary; otherwise the page falls back to the dashboard data.
+  const sums = summary.data && summary.data.directions && Array.isArray(summary.data.events) && Array.isArray(summary.data.problems) && Array.isArray(summary.data.readiness) ? summary.data : undefined;
   const problems = sums?.problems ?? data.data.problems.filter(problem => !problem.resolved).map(problem => ({ ...problem, dueAt: null, closable: problem.kind === "unit_lost" }));
   const totalDebt = debts.reduce((sum, debt) => sum + debt.debtEUR, 0);
   const canOperate = can("operations.view");
   const projectLink = (id: string) => canOperate ? `/backoffice-v2/operations/projects/${id}` : `/backoffice-v2/projects/${id}`;
   const itemLink = (item: TodayItemDTO) => todayRefLink(item.ref, canOperate);
-  const series = profit.data;
+  const series = profit.data && Array.isArray(profit.data.points) && profit.data.total ? profit.data : undefined;
   const maxAbs = Math.max(1, ...(series?.points ?? []).map(point => Math.abs(point.profitEUR)));
   const delta = series?.previousTotal && series.previousTotal.profitEUR !== 0 ? Math.round((series.total.profitEUR - series.previousTotal.profitEUR) / Math.abs(series.previousTotal.profitEUR) * 100) : null;
   const opened = openDirection && sums ? sums.directions[openDirection] : null;
@@ -55,9 +56,9 @@ export function TodayPage() {
       </section>
       <section><h2>{t("bo2.today.quick")}</h2><div className="bo2-today-quick">
         <Link to="/backoffice-v2/resources">{t("bo2.today.qa.availability")}</Link><Link to="/backoffice-v2/projects?tab=list">{t("bo2.today.qa.newProject")}</Link>
-        {(quick.data ?? []).map(action => <Link key={`${action.ref.kind}-${action.ref.id}-${action.ref.tab ?? ""}`} to={todayRefLink(action.ref, canOperate)}><strong>{action.title}</strong><span>{action.subtitle}</span></Link>)}</div></section>
+        {(Array.isArray(quick.data) ? quick.data : []).map(action => <Link key={`${action.ref.kind}-${action.ref.id}-${action.ref.tab ?? ""}`} to={todayRefLink(action.ref, canOperate)}><strong>{action.title}</strong><span>{action.subtitle}</span></Link>)}</div></section>
       {can("finance.view") && <section aria-label={t("bo2.today.profit")}><div className="bo2-today-profit-head"><h2>{t("bo2.today.profit")}</h2><Segmented label={t("bo2.today.profit")} value={String(days)} onChange={value => setDays(Number(value))} options={PERIODS.map(period => ({ value: String(period), label: t(`bo2.today.period${period}`) }))} /></div>
-        {profit.isError ? <p>{t("bo2.requestFailed")}</p> : !series ? <p>{t("bo2.loading")}…</p> : <>
+        {profit.isError || (profit.data && !series) ? <p>{t("bo2.requestFailed")}</p> : !series ? <p>{t("bo2.loading")}…</p> : <>
           <div className="bo2-today-profit-total"><b>{eur(series.total.profitEUR)}</b><span>{t("bo2.today.revenueShort")} {eur(series.total.revenueEUR)}</span>{series.previousTotal ? <span>{delta == null ? "" : `${delta > 0 ? "+" : ""}${delta}% `}{t("bo2.today.vsPrev")}</span> : <span>{t("bo2.today.noPrev")}</span>}</div>
           <div className="bo2-today-bars" role="img" aria-label={t("bo2.today.profit")}>{series.points.map(point => <i key={point.start} className={point.profitEUR < 0 ? "is-neg" : ""} style={{ height: `${Math.max(2, Math.abs(point.profitEUR) / maxAbs * 100)}%` }} title={`${dateRange(point.start, point.end)}: ${eur(point.profitEUR)}`} />)}</div></>}
       </section>}
@@ -73,7 +74,7 @@ export function TodayPage() {
     </div>
     <div className="bo2-today-side">
       <section><h2>{t("bo2.today.events")}</h2>{sums?.events.length ? <><ul>{cap("events", sums.events).map(event => <li key={event.projectId}><Link to={`/backoffice-v2/projects/${event.projectId}`}>{event.name}</Link><span>{dateTime(event.startsAt)}</span>{event.problem ? <span className="bo2-today-event-problem">{event.problem}</span> : null}</li>)}</ul>{more("events", sums.events.length)}</> : <p>{t("bo2.today.noEvents")}</p>}</section>
-      <section><h2>{t("bo2.today.activity")}</h2>{activity.data?.length ? <ul>{activity.data.map((item, index) => <li key={`${item.at}-${index}`}><strong>{item.title}</strong><span>{item.context}</span><span>{dateTime(item.at)}{item.actor ? ` · ${item.actor}` : ""}</span></li>)}</ul> : <p>{t("bo2.today.noActivity")}</p>}</section>
+      <section><h2>{t("bo2.today.activity")}</h2>{Array.isArray(activity.data) && activity.data.length ? <ul>{activity.data.map((item, index) => <li key={`${item.at}-${index}`}><strong>{item.title}</strong><span>{item.context}</span><span>{dateTime(item.at)}{item.actor ? ` · ${item.actor}` : ""}</span></li>)}</ul> : <p>{t("bo2.today.noActivity")}</p>}</section>
       {can("finance.view") && <>
         <section><h2>{t("bo2.today.finance")}</h2><dl>
           <dt>{t("bo2.today.revenue")}</dt><dd>{eur(financeSummary.revenueEUR)}</dd>
