@@ -1438,7 +1438,7 @@ function DiscountControl({ type, value, resultEUR, disabled, onType, onValue }: 
   );
 }
 
-function DeliveryCalculator({ open, onClose, venueId, people, rsdRateToEUR, onApply }: { open: boolean; onClose: () => void; venueId: string | null; people: People.UserDTO[]; rsdRateToEUR: number; onApply: (quote: Transport.RouteQuoteDTO | null, vehicle: Transport.VehicleDTO, amountEUR: number) => void }) {
+export function DeliveryCalculator({ open, onClose, venueId, people, rsdRateToEUR, onApply }: { open: boolean; onClose: () => void; venueId: string | null; people: People.UserDTO[]; rsdRateToEUR: number; onApply: (quote: Transport.RouteQuoteDTO | null, vehicle: Transport.VehicleDTO, amountEUR: number) => void }) {
   const venues = useVenues(), warehouses = useWarehouses(), vehicles = useVehicles(), config = useTransportConfig(), quote = useRouteQuote();
   const venue = (venues.data ?? []).find((item) => item.id === venueId);
   const [warehouseId, setWarehouseId] = useState("");

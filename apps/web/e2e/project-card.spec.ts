@@ -32,11 +32,12 @@ async function open(page: Page, tab: string, options: { permissions?: string[]; 
     if (path === `/api/projects/${projectId}/invoice/versions`) return route.fulfill({ json: [] });
     if (path === "/api/finance/fx") return route.fulfill({ json: [{ currency: "RSD", rateToEUR: 0.0085, updatedAt: at }] });
     if (path === "/api/finance/invoice-company") return route.fulfill({ json: { name: "SEVER", requisites: "", phone: "", email: "", telegram: "", website: "", logoDataUrl: null } });
+    if (path === "/api/transport/vehicles") return route.fulfill({ json: [{ id: "car1", plateNumber: "BG-1", model: "Sprinter", requiredLicenseCategory: "B" }] });
     if (path === "/api/clients") return route.fulfill({ json: [{ id: "c1", name: "Клиент" }] });
     if (path === "/api/equipment/models") return route.fulfill({ json: [model] });
     if (path === "/api/people") return route.fulfill({ json: [user] });
     if (path.startsWith("/api/reservations/availability")) return route.fulfill({ json: { total: 5, booked: 1, free: 4, shortage: 0 } });
-    if (["/api/venues", "/api/equipment/contractors", "/api/equipment/units", "/api/equipment/types", "/api/equipment/storage-zones"].includes(path) || path.endsWith("/contractor-items") || path.endsWith("/pings") || path.endsWith("/reminders")) return route.fulfill({ json: [] });
+    if (["/api/venues", "/api/equipment/contractors", "/api/equipment/units", "/api/equipment/types", "/api/equipment/storage-zones", "/api/equipment/warehouses"].includes(path) || path.endsWith("/contractor-items") || path.endsWith("/pings") || path.endsWith("/reminders")) return route.fulfill({ json: [] });
     return route.fulfill({ json: {} });
   });
   await page.goto(`/backoffice-v2/projects/${projectId}?tab=${tab}`);
@@ -122,4 +123,14 @@ test("overview changes the project status", async ({ page }) => {
   await page.getByRole("group", { name: "Статус проекта" }).getByRole("button", { name: "В работе" }).click();
   await expect.poll(() => log.some(item => item.method === "PATCH" && item.path === `/api/projects/${projectId}/status`)).toBe(true);
   expect(log.find(item => item.path === `/api/projects/${projectId}/status`)!.body).toEqual({ status: "in_progress" });
+});
+
+test("estimate adds a manual delivery line from the calculator", async ({ page }) => {
+  await open(page, "estimate");
+  await page.getByRole("button", { name: "+ Доставка" }).click();
+  await page.getByRole("button", { name: "Сумма вручную" }).click();
+  await page.getByPlaceholder("50").fill("80");
+  await page.getByRole("button", { name: "Добавить в €" }).click();
+  await expect(page.getByText("Доставка").first()).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Позиция", exact: true }).first()).toHaveValue("Доставка");
 });

@@ -64,6 +64,7 @@ export function useEstimateEditor(projectId: string, enabled: boolean) {
   const update = (key: string, patch: Partial<EstimateDraftRow>) => setRows(current => current?.map(row => row.key === key ? { ...row, ...patch } : row) ?? current);
   const setAmount = (key: string, amount: number) => setRows(current => current?.map(row => row.key === key ? { ...row, ...priceForFinalAmount(amount, row, rsdRate) } : row) ?? current);
   const addManual = () => setRows(current => [...(current ?? []), { key: `manual-${Date.now()}`, source: "manual", sourceRefId: null, section: "Прочее", zone: null, dayKeys: null, isShared: false, name: "", qty: 1, priceEUR: 0, costEUR: 0, discountType: "percent", discountValue: 0, comment: "", hidden: false }]);
+  const addRow = (row: Partial<EstimateDraftRow>) => setRows(current => [...(current ?? []), { key: `manual-${Date.now()}`, source: "manual", sourceRefId: null, section: "Прочее", zone: null, dayKeys: null, isShared: false, name: "", qty: 1, priceEUR: 0, costEUR: 0, discountType: "percent", discountValue: 0, comment: "", hidden: false, ...row }]);
   const removeManual = (key: string) => setRows(current => current?.filter(row => !(row.key === key && row.source === "manual")) ?? current);
 
   async function save() {
@@ -86,7 +87,7 @@ export function useEstimateEditor(projectId: string, enabled: boolean) {
   return {
     rows, loading: !rows && !(lines.isError || settings.isError || invoice.isError), failed: lines.isError || settings.isError || invoice.isError,
     totals, total, setTotal, dirty, invalid, saving: replace.isPending, saveError: replace.error, savedAt,
-    update, setAmount, addManual, removeManual, save, reload, rsdRate,
+    update, setAmount, addManual, addRow, removeManual, save, reload, rsdRate,
     amountOf: (row: EstimateDraftRow) => lineAmount(row, rsdRate),
     unitOf: (row: EstimateDraftRow) => unitPrice(lineAmount(row, rsdRate), row.qty),
   };

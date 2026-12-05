@@ -1,5 +1,6 @@
 import { Link, useSearchParams } from "react-router-dom";
 import { useState } from "react";
+import { useProjectSeries, useProjectSeriesOccurrences } from "../../features/projects/hooks.ts";
 import { useInvoiceMessageCopy } from "../../features/projects/useInvoiceMessageCopy.ts";
 import type { InvoiceMessageLang } from "../../features/projects/invoiceMessage.ts";
 import type { Projects } from "@sever/contracts";
@@ -48,7 +49,7 @@ export function ProjectDetailV2({ project, client, venue }: { project: Projects.
     <nav className="bo2-project-detail-tabs" aria-label="Вкладки проекта">{tabsVisible.map(([id, label]) => <Link key={id} className={tab === id ? "is-active" : ""} to={`/backoffice-v2/projects/${project.id}?tab=${id}`}>{label}</Link>)}</nav>
     {tab === "overview" ? <div className="bo2-project-overview"><div className="bo2-project-overview-left"><article>
       <div className="bo2-project-status"><span>Статус</span><strong>{projectStatusLabel[project.status]}</strong></div><ProjectOverviewActions project={project} />
-      <dl><dt>Клиент</dt><dd>{client || "—"}</dd><dt>Площадка</dt><dd>{venue || "—"}</dd><dt>Период</dt><dd>{dateRange(project.startsAt, project.endsAt)}</dd><dt>Формат работы</dt><dd>{project.serviceMode === "full_service" ? "Полный сервис" : project.serviceMode === "dry_rental_pickup" ? "Сухая аренда · самовывоз" : "Сухая аренда · доставка"}</dd>{project.note && can("projects.note.view") && <><dt>Заметка</dt><dd>{project.note}</dd></>}</dl>
+      <dl><dt>Клиент</dt><dd>{client || "—"}</dd><dt>Площадка</dt><dd>{venue || "—"}</dd><dt>Период</dt><dd>{dateRange(project.startsAt, project.endsAt)}</dd><dt>Формат работы</dt><dd>{project.serviceMode === "full_service" ? "Полный сервис" : project.serviceMode === "dry_rental_pickup" ? "Сухая аренда · самовывоз" : "Сухая аренда · доставка"}</dd>{(project.dressCodeLabel || project.dressCodeUniform) && <><dt>Дресс-код</dt><dd>{[project.dressCodeLabel, project.dressCodeUniform ? "форма SEVER" : null].filter(Boolean).join(" · ")}</dd></>}{project.note && can("projects.note.view") && <><dt>Заметка</dt><dd>{project.note}</dd></>}</dl>{project.seriesId && <SeriesNav project={project} />}
       <div className="bo2-project-facts"><div><strong>{reservations.data?.length ?? "—"}</strong><span>броней</span></div><div><strong>{timings.data?.length ?? "—"}</strong><span>событий тайминга</span></div><div><strong>{assignments.data?.length ?? "—"} / {roles.data?.reduce((sum, role) => sum + role.requiredCount, 0) ?? "—"}</strong><span>мест в команде занято</span></div></div>
     </article><article><h2>Перед завершением проекта</h2><StageBar stage={project.operationStage} draft={project.status === "draft"} /></article></div>
     <div className="bo2-project-overview-right"><article><h2>Быстрые переходы</h2><p className="bo2-project-links">{can("operations.view") && <Link to={`/backoffice-v2/operations/projects/${project.id}`}>Операции проекта</Link>}{(can("plans.view") || can("plans.manage")) && <Link to={`/backoffice-v2/projects/${project.id}?tab=stage`}>План сцены</Link>}{can("finance.view") && <Link to={`/backoffice-v2/projects/${project.id}?tab=estimate`}>Смета</Link>}</p></article>{can("finance.view") && finance.data && <ClientMessageBlock projectName={project.name} invoice={finance.data} />}<article><h2>Деньги проекта</h2>{can("finance.view") ? finance.data ? <dl><dt>Выручка</dt><dd>{currency(finance.data.invoiceEUR)}</dd><dt>Себестоимость</dt><dd>{currency(finance.data.costEUR)}</dd><dt>Прибыль</dt><dd>{currency(finance.data.profitEUR)}</dd><dt>Долг клиента</dt><dd>{currency(finance.data.dueEUR)}</dd></dl> : <p>{finance.isError ? "Не удалось загрузить" : "Загрузка…"}</p> : <p>Нет доступа</p>}</article></div></div> : tab === "bookings" ? <ProjectBookingsTab project={project} /> : tab === "timing" ? <ProjectTimingTab project={project} /> : tab === "crew" ? <ProjectCrewTab project={project} /> : tab === "contractors" ? <div className="bo2-project-tab bo2-contractors"><h2>Подрядчики</h2>{can("projects.reservation.manage") || (finance.data?.contractorCostEUR ?? 0) > 0 ? <ContractorEquipment projectId={project.id} projectStartsAt={project.startsAt} projectEndsAt={project.endsAt} canManage={can("projects.reservation.manage")} /> : <p>Нет доступа или заказов нет</p>}</div> : tab === "days" ? <ProjectDaysZonesTab project={project} /> : tab === "estimate" ? <ProjectEstimateTab project={project} /> : tab === "proposal" ? <ProjectProposalTab project={project} client={client} venue={venue} /> : tab === "print" ? <ProjectPrintTab project={project} /> : tab === "stage" ? <ProjectStagePlanTab project={project} /> : <div className="bo2-project-tab-pending"><h2>{tabs.find(([id]) => id === tab)?.[1] ?? "Проект"}</h2><p>Раздел в разработке</p></div>}
@@ -59,4 +60,14 @@ function ClientMessageBlock({ projectName, invoice }: { projectName: string; inv
   const copy = useInvoiceMessageCopy();
   const [lang, setLang] = useState<InvoiceMessageLang>("RU");
   return <article><h2>Сообщение клиенту</h2><p className="bo2-project-links">{(["SR", "EN", "RU"] as const).map(item => <button type="button" key={item} className="bo2-link-button" aria-pressed={lang === item} style={{ fontWeight: lang === item ? 700 : 400 }} onClick={() => setLang(item)}>{item}</button>)}</p><button type="button" className="bo2-link-button" onClick={() => void copy(projectName, invoice, lang)}>Скопировать текст</button></article>;
+}
+
+function SeriesNav({ project }: { project: Projects.ProjectDTO }) {
+  const series = useProjectSeries(project.seriesId ?? null);
+  const occurrences = useProjectSeriesOccurrences(project.seriesId ?? null);
+  const list = Array.isArray(occurrences.data) ? occurrences.data : [];
+  const index = list.findIndex(item => item.id === project.id);
+  const previous = index > 0 ? list[index - 1] : null;
+  const next = index >= 0 ? list[index + 1] : null;
+  return <p className="bo2-project-links">Регулярный · {series.data?.name ?? "серия"}{previous && <Link to={`/backoffice-v2/projects/${previous.id}`}>← Предыдущий</Link>}{next && <Link to={`/backoffice-v2/projects/${next.id}`}>Следующий →</Link>}</p>;
 }

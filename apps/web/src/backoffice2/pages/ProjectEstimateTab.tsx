@@ -2,7 +2,8 @@ import { useMemo, useState } from "react";
 import type { Projects } from "@sever/contracts";
 import { useI18n } from "../../app/i18n.tsx";
 import { useSession } from "../../app/session.ts";
-import { useContractorItems, useContractors } from "../../features/projects/hooks.ts";
+import { DeliveryCalculator } from "../../features/projects/ProjectDetailPage.tsx";
+import { useAssignments, usePeople, useContractorItems, useContractors } from "../../features/projects/hooks.ts";
 import { ApiError } from "../../lib/api.ts";
 import { dayList, groupRows } from "../hooks/estimateMath.ts";
 import { rowIssue, useEstimateEditor, type EstimateDraftRow } from "../hooks/estimate.ts";
@@ -28,6 +29,10 @@ export function ProjectEstimateTab({ project }: { project: Projects.ProjectDTO }
   const editor = useEstimateEditor(project.id, can("finance.view"));
   const contractorItems = useContractorItems(project.id);
   const contractors = useContractors();
+  const [deliveryOpen, setDeliveryOpen] = useState(false);
+  const assignments = useAssignments(project.id);
+  const people = usePeople(can("people.view"));
+  const crew = useMemo(() => { const ids = new Set((Array.isArray(assignments.data) ? assignments.data : []).map(item => item.userId)); return (Array.isArray(people.data) ? people.data : []).filter(user => ids.has(user.id)); }, [assignments.data, people.data]);
   const [grouping, setGrouping] = useState<Grouping>("category");
   const projectDays = useMemo(() => dayList(project.startsAt, project.endsAt), [project.startsAt, project.endsAt]);
   const contractorOf = (row: EstimateDraftRow) => {
@@ -55,6 +60,8 @@ export function ProjectEstimateTab({ project }: { project: Projects.ProjectDTO }
       <span className="bo2-estimate-label">{t("bo2.est.group")}</span>
       <Segmented label={t("bo2.est.group")} value={grouping} onChange={value => setGrouping(value as Grouping)} options={[{ value: "category", label: t("bo2.est.categories") }, { value: "day", label: t("bo2.est.days") }, { value: "zone", label: t("bo2.est.zones") }, { value: "contractor", label: t("bo2.est.contractors") }]} />
       {canManage && <Button small onClick={editor.addManual}>{t("bo2.est.add")}</Button>}
+      {canManage && <Button small onClick={() => setDeliveryOpen(true)}>+ Доставка</Button>}
+      {canManage && deliveryOpen && <DeliveryCalculator open={deliveryOpen} onClose={() => setDeliveryOpen(false)} venueId={project.venueId} people={crew} rsdRateToEUR={editor.rsdRate} onApply={(quote, vehicle, amountEUR) => editor.addRow({ section: "Доставка", name: "Доставка", priceEUR: amountEUR, costEUR: amountEUR, comment: `${vehicle.model} ${vehicle.plateNumber}${quote ? ` · ${quote.distanceKm} км · туда и обратно: ${quote.roundTrip ? "да" : "нет"}` : ""}` })} />}
       <span className="bo2-estimate-spacer" />
       {editor.savedAt && !editor.dirty && <span className="bo2-estimate-saved">{t("bo2.est.saved")} {editor.savedAt.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}</span>}
       {conflict && <span className="bo2-estimate-error" role="alert">{t("bo2.est.conflict")} <button type="button" onClick={() => void editor.reload()}>{t("bo2.est.reload")}</button></span>}
