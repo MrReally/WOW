@@ -1,0 +1,18 @@
+.bo2-proposal { max-width: 900px; margin: 0 auto; padding: 16px; }
+.bo2-proposal-bar { display: flex; align-items: center; margin-bottom: 12px; }
+.bo2-proposal-versions { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 8px; overflow: hidden; }
+.bo2-proposal-versions button { padding: 7px 12px; border: 0; background: transparent; color: var(--text-4); font: inherit; cursor: pointer; }
+.bo2-proposal-versions button[aria-selected="true"] { background: var(--select-bg); color: var(--accent-3); box-shadow: inset 0 0 0 1px var(--accent-deep); }
+.bo2-proposal-paper { padding: 40px 48px; border-radius: 6px; background: #fff; color: #141519; font-size: 13px; }
+.bo2-proposal-paper header { display: flex; justify-content: space-between; align-items: flex-start; }
+.bo2-proposal-title { display: flex; flex-direction: column; align-items: flex-end; }
+.bo2-proposal-paper h2 { margin: 28px 0 4px; font: 500 22px var(--font-display); }
+.bo2-proposal-meta { margin: 0 0 24px; color: #4b4f5a; }
+.bo2-proposal-paper section { margin-bottom: 22px; }
+.bo2-proposal-paper h3 { display: flex; justify-content: space-between; margin: 0 0 4px; padding-bottom: 6px; border-bottom: 2px solid #c8cad0; font-size: 13px; }
+.bo2-proposal-paper table { width: 100%; border-collapse: collapse; }
+.bo2-proposal-paper td { padding: 5px 0; border-bottom: 1px solid #e3e4e8; }
+.bo2-proposal-paper td.count { width: 120px; text-align: right; white-space: nowrap; }
+.bo2-proposal-paper td.price { width: 110px; text-align: right; font-variant-numeric: tabular-nums; }
+.bo2-proposal-discount { margin: 0 0 8px; text-align: right; color: #4b4f5a; }
+.bo2-proposal-paper footer { display: flex; justify-content: space-between; padding-top: 12px; border-top: 2px solid #141519; font-size: 16px; }
