@@ -7,7 +7,11 @@ import type {
   Projects,
   Problem,
   Currency,
+  TodayDTO,
+  TodayQuickActionDTO,
+  ActivityItemDTO,
 } from "@sever/contracts";
+import { buildActivity, buildQuickActions, buildToday, type TodayInput } from "./today.js";
 
 // Apex is the dispatcher view. It owns NO data — it composes the public
 // contracts of equipment, projects and finance. This is exactly how a future
@@ -22,11 +26,29 @@ export interface ApexDeps {
 
 export interface ApexService {
   dashboard(readOnly?: boolean): Promise<ApexDashboardDTO>;
+  /** B1: direction chips, next project, readiness, 10-day events and problems with deadlines. */
+  today(): Promise<TodayDTO>;
+  /** B6: up to two contextual actions that are not already shown as problems. */
+  quickActions(): Promise<TodayQuickActionDTO[]>;
+  /** B7: domain activity (equipment journal + money), not the HTTP audit. */
+  activity(limit?: number): Promise<ActivityItemDTO[]>;
 }
 
 export function createApexService(deps: ApexDeps): ApexService {
-  return {
-    async dashboard(readOnly = false): Promise<ApexDashboardDTO> {
+  const todayInput = async (): Promise<TodayInput> => {
+    const now = Date.now();
+    const dashboard = await service.dashboard(true);
+    const rows = [...dashboard.current, ...dashboard.upcoming].filter(row => !row.project.startsAt || Date.parse(row.project.startsAt) <= now + 10 * 86_400_000);
+    const [assignmentList, reservationList] = await Promise.all([
+      Promise.all(rows.map(row => deps.projects.listAssignments(row.project.id).catch(() => []))),
+      Promise.all(rows.map(row => deps.projects.listReservations(row.project.id).catch(() => []))),
+    ]);
+    return { now, dashboard, assignments: new Map(rows.map((row, index) => [row.project.id, assignmentList[index]!])), reservations: new Map(rows.map((row, index) => [row.project.id, reservationList[index]!])) };
+  };
+  const service: ApexService = {
+    async today() { return buildToday(await todayInput()); },
+    async quickActions() { const input = await todayInput(); return buildQuickActions(input, buildToday(input)); },
+    activity(limit = 10) { return buildActivity(deps, limit); },    async dashboard(readOnly = false): Promise<ApexDashboardDTO> {
       const now = Date.now();
       const [allProjects, clients] = await Promise.all([
         readOnly ? deps.projects.listProjectsReadOnly() : deps.projects.listProjects(),
@@ -124,6 +146,7 @@ export function createApexService(deps: ApexDeps): ApexService {
       };
     },
   };
+  return service;
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;

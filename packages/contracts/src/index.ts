@@ -54,3 +54,26 @@ export interface ApexFinanceSummaryDTO {
   profitAfterRecordedCostEUR: number;
   accountBalances: { currency: Currency; balance: number }[];
 }
+
+// ── "Сегодня" (design v2): B1 summary, B6 quick actions, B7 activity ──────────
+import type { ProblemSeverity } from "./common.js";
+
+export type TodayDirectionKey = "projects" | "warehouse" | "people" | "money";
+export type TodayRefKind = "project" | "problem" | "warehouse" | "debt" | "people";
+export interface TodayRef { kind: TodayRefKind; id: ID; tab?: string }
+export interface TodayItemDTO { title: string; detail: string; severity: ProblemSeverity; /** Deadline for fixing it; null when none can be derived. */ dueAt: ISODateTime | null; ref: TodayRef }
+export interface TodayDirectionDTO { state: "risk" | "ok" | "none"; count: number; items: TodayItemDTO[] }
+export interface TodayProblemDTO extends Problem { /** Start of the linked upcoming project, otherwise null. */ dueAt: ISODateTime | null; /** True when the owner may close it from Today (losses only: the existing "hide" action). */ closable: boolean }
+export interface TodayEventDTO { projectId: ID; name: string; startsAt: ISODateTime; endsAt: ISODateTime | null; venueId: ID | null; /** One-line problem, or null. */ problem: string | null }
+export interface TodayReadinessDTO { key: "equipment" | "crew"; done: number; total: number }
+export interface TodayDTO {
+  generatedAt: ISODateTime;
+  directions: Record<TodayDirectionKey, TodayDirectionDTO>;
+  nextProject: { id: ID; name: string; clientName: string; startsAt: ISODateTime } | null;
+  readiness: TodayReadinessDTO[];
+  /** Projects starting within the next 10 days. */
+  events: TodayEventDTO[];
+  problems: TodayProblemDTO[];
+}
+export interface TodayQuickActionDTO { title: string; subtitle: string; ref: TodayRef }
+export interface ActivityItemDTO { at: ISODateTime; actor: string | null; title: string; context: string }
