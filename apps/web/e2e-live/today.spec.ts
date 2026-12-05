@@ -19,9 +19,9 @@ test("Today shows direction chips, deadlines, quick actions, profit, events and 
 
   await expect(page.getByRole("heading", { name: "Быстрые действия" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Проверить доступность" })).toHaveAttribute("href", "/backoffice-v2/resources");
-  await expect(page.locator(".bo2-today-bars i").first()).toBeVisible();
+  await expect(page.locator(".bo2-today-chart circle").first()).toBeVisible();
   await page.getByRole("button", { name: "7 дней" }).click();
-  await expect(page.locator(".bo2-today-bars i")).toHaveCount(7);
+  await expect(page.locator(".bo2-today-chart circle")).toHaveCount(7);
   await expect(page.getByRole("heading", { name: "События на 10 дней" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Последние действия" })).toBeVisible();
   // Problems carry deadlines when a project start gives one.
