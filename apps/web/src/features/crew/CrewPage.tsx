@@ -65,7 +65,7 @@ function contactLine(person: People.UserDTO): string {
   return "без контакта";
 }
 
-type CrewTab = "people" | "applications" | "deleted";
+export type CrewTab = "people" | "applications" | "deleted";
 
 function CrewTabIcon({ type }: { type: CrewTab }) {
   if (type === "applications") {
@@ -200,7 +200,7 @@ function CrewApplicationCard({
   );
 }
 
-export function CrewPage() {
+export function CrewPage({ initialTab = "people" }: { initialTab?: CrewTab } = {}) {
   const { can, isOwner } = useSession();
   const qc = useQueryClient();
   const canReviewApplications = can("people.applications.review", "people.manage");
@@ -225,7 +225,7 @@ export function CrewPage() {
   const [revealedPassword, setRevealedPassword] = useState<{ who: string; pw: string } | null>(null);
   const [historyMode, setHistoryMode] = useState<"projects" | "actions">("projects");
   const [applicationRoleIds, setApplicationRoleIds] = useState<Record<string, string>>({});
-  const [activeTab, setActiveTab] = useState<CrewTab>("people");
+  const [activeTab, setActiveTab] = useState<CrewTab>(initialTab);
   const [crewQuery, setCrewQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
 

@@ -10,7 +10,9 @@ export function legacyPath(path: string): string {
   const suffix = search ? `?${search}` : "";
   const project = /^\/projects\/([^/]+)(?:\/(plan|invoice))?\/?$/.exec(pathname);
   if (project) return `${BASE}/projects/${project[1]}${project[2] === "plan" ? "?tab=stage" : project[2] === "invoice" ? "?tab=proposal" : ""}`;
+  if (pathname.startsWith("/warehouse/units/")) return `${BASE}${pathname}`;
   if (pathname.startsWith("/warehouse")) return `${BASE}/warehouse`;
+  if (pathname === "/crew") return `${BASE}/people`;
   return `${BASE}${pathname}${suffix}`;
 }
 

@@ -5,19 +5,19 @@ import { useSession } from "../../app/session.ts";
 import { LiquidLevelControl } from "./LiquidLevelControl.tsx";
 import { useCreateSupplyCategory,useCreateSupplyContainer,useCreateSupplyItem,useCreateSupplyMovement,useCreateSupplyReceipt,useSetContainerLevel,useSetSupplySettings,useSupplyCategories,useSupplyContainers,useSupplyItems,useSupplyMovements,useSupplyReceipts,useSupplyStock,useSupplyWarehouses } from "./hooks.ts";
 
-type Tab="stock"|"reorder"|"history"|"settings";
+export type Tab="stock"|"reorder"|"history"|"settings";
 const supplyUnitLabels:Record<string,string>={pcs:"шт.",roll:"рул.",m:"м",l:"л"};
 const unitLabel=(unit:string)=>supplyUnitLabels[unit]??unit;
 const fmt=(value:number,unit:string)=>`${value.toLocaleString("ru-RU",{maximumFractionDigits:3})} ${unitLabel(unit)}`;
 const movementLabel:Record<Supplies.SupplyMovementAction,string>={receipt:"Приход",consume:"Расход",adjust:"Корректировка",write_off:"Списание",transfer_in:"Перемещение · приход",transfer_out:"Перемещение · расход"};
 
-export function SuppliesPage(){
+export function SuppliesPage({initialTab="stock"}:{initialTab?:Tab}={}){
   const{can}=useSession(),canCatalog=can("supplies.catalog.manage"),canMove=can("supplies.move"),canPurchase=can("supplies.purchase.manage");
   const warehouses=useSupplyWarehouses(),items=useSupplyItems(),categories=useSupplyCategories();
   const[warehouseId,setWarehouseId]=useState("");
   const selectedWarehouse=warehouseId||warehouses.data?.find(w=>w.isDefault)?.id||warehouses.data?.[0]?.id||"";
   const stock=useSupplyStock(selectedWarehouse||undefined),containers=useSupplyContainers(selectedWarehouse||undefined),movements=useSupplyMovements(selectedWarehouse||undefined),receipts=useSupplyReceipts();
-  const[tab,setTab]=useState<Tab>("stock"),[setupOpen,setSetupOpen]=useState(false),[receiptItem,setReceiptItem]=useState<Catalog.CatalogItemDTO|null>(null),[moveItem,setMoveItem]=useState<Catalog.CatalogItemDTO|null>(null);
+  const[tab,setTab]=useState<Tab>(initialTab),[setupOpen,setSetupOpen]=useState(false),[receiptItem,setReceiptItem]=useState<Catalog.CatalogItemDTO|null>(null),[moveItem,setMoveItem]=useState<Catalog.CatalogItemDTO|null>(null);
   const itemMap=useMemo(()=>new Map((items.data??[]).map(item=>[item.id,item])),[items.data]);
   const visibleStock=(stock.data??[]).filter(row=>itemMap.has(row.itemId));
   const reorderCount=visibleStock.filter(row=>row.needsReorder).length;

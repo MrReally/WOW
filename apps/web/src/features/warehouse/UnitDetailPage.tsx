@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { useLocation, useParams, useNavigate } from "react-router-dom";
+import { useLocation, useParams } from "react-router-dom";
+import { useLegacyNavigate } from "../../lib/legacyNav.tsx";
 import type { Equipment } from "@sever/contracts";
 import { Card, Button, SectionTitle, StatusBadge, Select, Input, Textarea, Loading, ErrorState } from "../../ui-kit/index.ts";
 import { unitStatusLabel, unitStatusTone, dateTime } from "../../lib/labels.ts";
@@ -47,7 +48,7 @@ function InfoRow({ label, value }: { label: string; value: ReactNode }) {
 
 export function UnitDetailPage() {
   const { id = "" } = useParams();
-  const navigate = useNavigate();
+  const navigate = useLegacyNavigate();
   const location = useLocation();
   const { can } = useSession();
   const canEdit = can("warehouse.unit.status");

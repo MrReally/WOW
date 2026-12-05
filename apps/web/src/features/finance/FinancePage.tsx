@@ -13,9 +13,9 @@ import { TransactionActions } from "./components/TransactionActions.tsx";
 import { AdjustAccountSheet } from "./components/AdjustAccountSheet.tsx";
 import { ConfiguredDateInput } from "../../app/ConfiguredDateTimeInput.tsx";
 
-type FinanceTab = "summary" | "transactions" | "debts" | "payback" | "accounts";
+export type FinanceTab = "summary" | "transactions" | "debts" | "payback" | "accounts";
 
-export function FinancePage() {
+export function FinancePage({ initialTab = "summary" }: { initialTab?: FinanceTab } = {}) {
   const accounts = useAccounts();
   const transactions = useTransactions(undefined, true);
   const journal = useFinanceJournal(transactions.data ?? []);
@@ -32,7 +32,7 @@ export function FinancePage() {
   const canManage = can("finance.manage");
   const canAdjustAccounts = can("finance.account.adjust");
   const people = usePeopleNames(can("people.view", "finance.view", "finance.manage"));
-  const [tab, setTab] = useState<FinanceTab>("summary");
+  const [tab, setTab] = useState<FinanceTab>(initialTab);
   const [period, setPeriod] = useState<"week" | "month" | "quarter">("month");
   const [txOpen, setTxOpen] = useState(false);
   const [accountFormOpen, setAccountFormOpen] = useState(false);

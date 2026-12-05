@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLegacyNavigate } from "../../lib/legacyNav.tsx";
 import type { Equipment } from "@sever/contracts";
 import {
   Button,
@@ -229,7 +229,7 @@ function TypeSettingsSheet({ open, type, onClose }: { open: boolean; type: Equip
   </Sheet>;
 }
 
-type WarehouseTab = "dashboard" | "repair" | "stocklist" | "installed" | "cables" | "models";
+export type WarehouseTab = "dashboard" | "repair" | "stocklist" | "installed" | "cables" | "models";
 
 const WAREHOUSE_TABS: { id: WarehouseTab; label: string; shortLabel: string; tone: "accent" | "warn" | "info" | "ok" }[] = [
   { id: "dashboard", label: "Dashboard", shortLabel: "Dash", tone: "accent" },
@@ -265,13 +265,13 @@ function WarehouseGlyph({ type }: { type: WarehouseTab }) {
   }
 }
 
-export function WarehousePage() {
+export function WarehousePage({ initialTab = "dashboard" }: { initialTab?: WarehouseTab } = {}) {
   const { can } = useSession();
   const canCatalog = can("warehouse.catalog.manage");
   const canImport = can("warehouse.import");
   const canIssue = can("warehouse.issue");
   const canEdit = canCatalog || canImport;
-  const navigate = useNavigate();
+  const navigate = useLegacyNavigate();
   const [showArchived, setShowArchived] = useState(false);
   const models = useModels(showArchived);
   const units = useUnits(showArchived ? { includeArchived: true } : undefined);
@@ -310,7 +310,7 @@ export function WarehousePage() {
   const [warehouseZoneDrafts, setWarehouseZoneDrafts] = useState<ZoneDraft[]>([]);
   const [search, setSearch] = useState("");
   const [expandedStockModels, setExpandedStockModels] = useState<Set<string>>(new Set());
-  const [activeTab, setActiveTab] = useState<WarehouseTab>("dashboard");
+  const [activeTab, setActiveTab] = useState<WarehouseTab>(initialTab);
   const [categoryFilter,setCategoryFilter]=useState("all");
 
   useEffect(() => {

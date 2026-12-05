@@ -228,27 +228,7 @@ test("today shows actual problems and upcoming projects", async ({ page }, testI
   await page.screenshot({ path: testInfo.outputPath("today.png") });
 });
 
-test("finance accounts displays returned balances", async ({ page }, testInfo) => {
-  await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "finance.view"], isOwner: false } }));
-  await page.route("**/api/finance/accounts", route => route.fulfill({ json: [{ id: "a1", name: "Касса", balance: 125, currency: "EUR" }] }));
-  await page.goto("/backoffice-v2/finance?tab=accounts");
-  await expect(page.getByRole("cell", { name: "Касса" })).toBeVisible();
-  await expect(page.getByRole("cell", { name: /125/ })).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("finance.png") });
-});
 
-test("directories show records from their APIs", async ({ page }, testInfo) => {
-  await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "venues.view", "projects.reservation.manage", "people.view"], isOwner: false } }));
-  await page.route("**/api/venues", route => route.fulfill({ json: [{ id: "v1", name: "Площадка", isVenue: true, address: "Адрес" }] }));
-  await page.route("**/api/equipment/contractors", route => route.fulfill({ json: [{ id: "c1", name: "Подрядчик", contacts: null }] }));
-  await page.route("**/api/people", route => route.fulfill({ json: [{ id: "u1", displayName: "Имя", roleName: "Роль", isSystem: false }] }));
-  for (const [path, name, filename] of [["venues", "Площадка", "venues"], ["contractors", "Подрядчик", "contractors"], ["people", "Имя", "people"]]) {
-    await page.goto(`/backoffice-v2/${path}`);
-    await page.getByRole("button", { name, exact: true }).click();
-    await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
-    await page.screenshot({ path: testInfo.outputPath(`${filename}.png`) });
-  }
-});
 
 test("warehouse equipment shows real unit fields", async ({ page }, testInfo) => {
   await page.route("**/api/equipment/models", route => route.fulfill({ json: [{ id: "m1", name: "Пульт" }] }));
@@ -260,14 +240,6 @@ test("warehouse equipment shows real unit fields", async ({ page }, testInfo) =>
   await page.screenshot({ path: testInfo.outputPath("equipment.png") });
 });
 
-test("settings displays actual date and time formats", async ({ page }, testInfo) => {
-  await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "roles.manage"], isOwner: false } }));
-  await page.route("**/api/app-settings/date-time", route => route.fulfill({ json: { dateFormat: "DD.MM.YYYY", timeFormat: "24h" } }));
-  await page.goto("/backoffice-v2/settings");
-  await expect(page.getByRole("cell", { name: "DD.MM.YYYY" })).toBeVisible();
-  await expect(page.getByRole("cell", { name: "24h" })).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("settings.png") });
-});
 
 
 
@@ -516,37 +488,7 @@ test("draft deletion requires confirmation and restores a copy", async ({ page }
 });
 
 
-test("finance register loads additional pages and includes deleted only on request", async ({ page }) => {
-  await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "finance.view"], isOwner: false } }));
-  await page.route("**/api/finance/accounts", route => route.fulfill({ json: [{ id: "a1", name: "Касса", balance: 125, currency: "EUR" }] }));
-  await page.route("**/api/backoffice/finance/transactions?**", route => {
-    const params = new URL(route.request().url()).searchParams;
-    const row = (id: string, note: string, voidedAt: string | null = null) => ({ id, note, accountId: "a1", category: "other", amount: 10, currency: "EUR", kind: "income", createdAt: "2026-06-10T10:00:00Z", voidedAt });
-    const items = params.get("includeVoided") === "true" ? [row("3", "Удалённая запись", "2026-06-11T00:00:00Z")] : params.has("cursor") ? [row("2", "Вторая запись")] : [row("1", "Первая запись")];
-    return route.fulfill({ json: { items, total: 2, deletedCount: 1, nextCursor: params.has("cursor") || params.get("includeVoided") === "true" ? null : "1" } });
-  });
-  await page.goto("/backoffice-v2/finance?tab=operations");
-  await expect(page.getByText("Первая запись")).toBeVisible();
-  await page.getByRole("button", { name: "Показать ещё" }).click();
-  await expect(page.getByText("Вторая запись")).toBeVisible();
-  await page.getByLabel(/Показать удалённые/).check();
-  await expect(page.getByText("Удалённая запись")).toBeVisible();
-});
 
-test("finance date filters use Belgrade day boundaries across daylight saving", async ({ page }) => {
-  await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access", "finance.view"], isOwner: false } }));
-  await page.route("**/api/finance/accounts", route => route.fulfill({ json: [] }));
-  await page.route("**/api/backoffice/finance/transactions?**", route => route.fulfill({ json: { items: [], total: 0, deletedCount: 0, nextCursor: null } }));
-  await page.goto("/backoffice-v2/finance?tab=operations");
-  await page.getByLabel("С даты").fill("2026-03-29");
-  const request = page.waitForRequest(req => req.url().includes("/api/backoffice/finance/transactions?") && new URL(req.url()).searchParams.has("to"));
-  await page.getByLabel("По дату").fill("2026-03-29");
-  const params = new URL((await request).url()).searchParams;
-  expect(params.get("from")).toBe("2026-03-28T23:00:00.000Z");
-  expect(params.get("to")).toBe("2026-03-29T22:00:00.000Z");
-  await page.getByLabel("По дату").fill("2026-03-28");
-  await expect(page.getByText("Проверьте период")).toBeVisible();
-});
 
 
 
