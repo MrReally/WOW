@@ -1,0 +1,21 @@
+.bo2-print { padding: 16px 24px; }
+.bo2-print-bar { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; }
+.bo2-print-bar > span:first-child { flex: 1; color: var(--text-2); }
+.bo2-print-error { color: var(--risk-text); }
+.bo2-print-pages { display: flex; flex-wrap: wrap; gap: 24px; justify-content: center; }
+.bo2-print-page, .bo2-print-measure { position: relative; box-sizing: border-box; background: #fff; color: #141519; font-size: 7.5px; line-height: 1.35; }
+.bo2-print-page { overflow: hidden; flex: none; }
+.bo2-print-page > .bo2-print-foot { position: absolute; left: 30px; right: 30px; bottom: 16px; text-align: right; color: #6b6f7a; }
+.bo2-print-measure { position: absolute; visibility: hidden; pointer-events: none; left: -9999px; top: 0; }
+.bo2-print-measure .bo2-print-foot { position: static; }
+.bo2-print-top { display: flex; justify-content: space-between; margin-bottom: 14px; font-size: 7px; }
+.bo2-print-title h4 { margin: 0 0 4px; font: 600 11px var(--font-text); }
+.bo2-print-title p { margin: 0 0 10px; color: #4b4f5a; }
+.bo2-print-cont { margin-bottom: 6px; font-style: italic; color: #4b4f5a; }
+.bo2-print-head, .bo2-print-row, .bo2-print-group { display: grid; grid-template-columns: minmax(0, 1fr) 70px 54px; gap: 6px; }
+.bo2-print-head { padding: 3px 0; border-bottom: 1px solid #141519; font-weight: 700; }
+.bo2-print-head span:nth-child(n+2), .bo2-print-row span:nth-child(n+2), .bo2-print-group span:nth-child(2) { text-align: right; }
+.bo2-print-group { grid-template-columns: minmax(0, 1fr) auto; margin-top: 8px; padding: 3px 0; border-bottom: 1px solid #c8cad0; font-weight: 700; }
+.bo2-print-row { padding: 3px 0; border-bottom: 1px solid #e3e4e8; break-inside: avoid; }
+.bo2-print-row .nowrap { white-space: nowrap; }
+.bo2-print-total { margin-top: 14px; text-align: right; font-weight: 700; font-size: 9px; }

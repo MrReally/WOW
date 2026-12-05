@@ -113,3 +113,30 @@ test("proposal says so when no version exists", async ({ page }) => {
   await open(page, "proposal");
   await expect(page.getByText("Версий пока нет")).toBeVisible();
 });
+
+test("print paginates by measured row height, keeps rows whole and puts the total last", async ({ page }, testInfo) => {
+  const lines = Array.from({ length: 70 }, (_, index) => ({ id: `l${index}`, section: `Раздел ${Math.floor(index / 12) + 1}`, name: index % 7 === 0 ? `Длинное название позиции номер ${index} которое занимает две строки в таблице печати` : `Позиция ${index}`, count: "6 шт · 3 сут", priceEUR: 100 + index, costEUR: 10, comment: "" }));
+  await open(page, "print", { versions: [version("v3", "2026-06-05T10:00:00.000Z", { lines, totalEUR: 9999 })] });
+  const pages = page.getByRole("article");
+  await expect.poll(() => pages.count()).toBeGreaterThan(1);
+  const sheets = page.locator(".bo2-print-pages");
+  await expect(sheets.getByText("Продолжение таблицы").first()).toBeVisible();
+  await expect(sheets.getByText(/Итого: 9\s999 €/)).toHaveCount(1);
+  await expect(pages.last()).toContainText("Итого");
+  await expect(pages.first()).not.toContainText("Итого");
+  // every row is rendered exactly once and ends inside its page
+  await expect(page.locator(".bo2-print-pages .bo2-print-row")).toHaveCount(70);
+  const overflow = await page.evaluate(() => [...document.querySelectorAll(".bo2-print-page")].flatMap(sheet => { const box = sheet.getBoundingClientRect(); return [...sheet.querySelectorAll(".bo2-print-row, .bo2-print-total")].filter(node => node.getBoundingClientRect().bottom > box.bottom - 30).length; }));
+  expect(overflow.reduce((a, b) => a + b, 0)).toBe(0);
+  await page.screenshot({ path: testInfo.outputPath("print.png") });
+});
+
+test("print requests a PDF built from the stored version", async ({ page }) => {
+  let posted: { number: string; totalDiscountEUR: number; rateToEUR: number } | null = null;
+  await open(page, "print", { versions: [version("v3", "2026-06-05T10:00:00.000Z", { totalEUR: 900 })] });
+  await page.route("**/api/projects/*/invoice/pdf", async route => { posted = route.request().postDataJSON(); await route.fulfill({ status: 200, headers: { "Content-Type": "application/pdf", "Content-Disposition": 'attachment; filename="v3.pdf"' }, body: "%PDF-1.4" }); });
+  await page.getByRole("button", { name: "Скачать PDF" }).click();
+  await expect.poll(() => posted?.number).toBe("v3");
+  expect(posted!.rateToEUR).toBe(1);
+  expect(posted!.totalDiscountEUR).toBe(72); // lines 432 + 540 = 972 against a stored total of 900
+});
