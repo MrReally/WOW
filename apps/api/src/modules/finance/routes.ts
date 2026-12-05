@@ -250,6 +250,12 @@ export function registerFinanceRoutes(
     await authorizeProject?.(auth, req.params.id);
     return service.projectFinance(req.params.id);
   });
+  app.get("/api/finance/profit-series", async (req) => {
+    const auth = await ctx.auth(req);
+    requirePermission(auth, "finance.view", "finance.manage");
+    const query = z.object({ from: z.string().datetime({ offset: true }), to: z.string().datetime({ offset: true }), bucket: z.enum(["day", "week", "month"]).default("day") }).parse(req.query);
+    return service.profitSeries(query);
+  });
   app.get("/api/finance/debts", async (req) => {
     const auth = await ctx.auth(req);
     requirePermission(auth, "finance.view", "finance.manage");

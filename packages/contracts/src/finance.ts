@@ -365,7 +365,21 @@ export interface CreateInvoiceVersionInput {
 
 // ── Public service contract ──────────────────────────────────────────────────
 
+export type ProfitBucket = "day" | "week" | "month";
+export interface ProfitSeriesPointDTO { start: ISODateTime; end: ISODateTime; projects: number; revenueEUR: number; profitEUR: number; partial: boolean }
+export interface ProfitSeriesDTO {
+  from: ISODateTime;
+  to: ISODateTime;
+  bucket: ProfitBucket;
+  points: ProfitSeriesPointDTO[];
+  total: { projects: number; revenueEUR: number; costEUR: number; profitEUR: number };
+  /** Same-length period right before rom; null when it has no transactions. */
+  previousTotal: { projects: number; revenueEUR: number; costEUR: number; profitEUR: number } | null;
+}
+
 export interface FinanceService {
+  /** B2: revenue (rental revenue) and profit (revenue − non-voided expenses, frozen EUR) per bucket in Europe/Belgrade. */
+  profitSeries(input: { from: ISODateTime; to: ISODateTime; bucket: ProfitBucket }): Promise<ProfitSeriesDTO>;
   // FX
   listFxRates(): Promise<FxRateDTO[]>;
   setFxRate(currency: Currency, rateToEUR: number): Promise<FxRateDTO>;

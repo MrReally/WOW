@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS finance.transactions (
   created_at     timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS tx_project_idx ON finance.transactions(project_id);
+CREATE INDEX IF NOT EXISTS tx_created_idx ON finance.transactions(created_at);
 CREATE INDEX IF NOT EXISTS tx_unit_idx ON finance.transactions(unit_id);
 
 -- Who recorded the transaction (opaque people id).
