@@ -4,13 +4,17 @@ import { Button, Card, Chip, EmptyState, Field, Input, Loading, Sheet } from "..
 import { useSession } from "../../app/session.ts";
 import { AddressInput } from "../places/AddressInput.tsx";
 import { useArchiveVenue, useCreateVenue, useDeleteVenue, useUpdateVenue, useVenues } from "../plans/hooks.ts";
+import { FleetManager } from "../settings/components/FleetManager.tsx";
+import { useI18n } from "../../app/i18n.tsx";
+import "./venues-v2.css";
 
 type Draft = Pick<Venues.CreateVenueInput, "name" | "address" | "notes" | "contacts" | "workingHours" | "widthM" | "depthM" | "isVenue" | "isWarehouse">;
 const emptyDraft = (): Draft => ({ name: "", address: "", notes: "", contacts: "", workingHours: "", widthM: null, depthM: null, isVenue: true, isWarehouse: false });
 
-export function VenuesPage() {
+export function VenuesPage({ tab = "places" }: { tab?: "places" | "fleet" | "archive" }) {
+  const { t } = useI18n();
   const { can } = useSession();
-  const [showArchive, setShowArchive] = useState(false);
+  const showArchive = tab === "archive";
   const venues = useVenues(showArchive);
   const create = useCreateVenue();
   const update = useUpdateVenue();
@@ -23,17 +27,16 @@ export function VenuesPage() {
   const saveNew = () => create.mutate(draft as Venues.CreateVenueInput, { onSuccess: () => { setDraft(emptyDraft()); setCreating(false); } });
   const modeRows=(venues.data??[]).filter(venue=>showArchive ? !!venue.archivedAt : !venue.archivedAt);
   const rows=modeRows
-    .filter(venue=>!query.trim()||[venue.name,venue.address].some(value=>value?.toLowerCase().includes(query.trim().toLowerCase())));
+    .filter(venue=>!query.trim()||[venue.name,venue.address,venue.contacts].some(value=>value?.toLowerCase().includes(query.trim().toLowerCase())));
   const selected=(venues.data??[]).find(venue=>venue.id===selectedId)??null;
-  return <div className="stack venues-page">
+  if (tab === "fleet") return <div className="venues-v2 venues-v2--fleet"><FleetManager /></div>;
+  return <div className="stack venues-page venues-v2">
     {!selected&&<>
-    {can("venues.manage")&&<Button block onClick={()=>setCreating(true)}>+ Площадка</Button>}
-    <div className="segmented-control"><button className={!showArchive?"is-active":""} onClick={()=>setShowArchive(false)}>Активные · {!showArchive?modeRows.length:""}</button><button className={showArchive?"is-active":""} onClick={()=>setShowArchive(true)}>Архив{showArchive?` · ${modeRows.length}`:""}</button></div>
-    <Input value={query} onChange={event=>setQuery(event.target.value)} placeholder="Название или адрес"/>
+    <div className="venues-v2__toolbar"><Input value={query} onChange={event=>setQuery(event.target.value)} placeholder={t("bo2.dir.searchPlaces")}/><span>{rows.length} {t("bo2.dir.records")}</span>{can("venues.manage")&&<Button onClick={()=>setCreating(true)}>{t("bo2.dir.addPlace")}</Button>}</div>
     <Sheet open={creating} onClose={()=>setCreating(false)} title="Новая площадка"><VenueForm draft={draft} setDraft={setDraft}/><div className="row"><Button block disabled={!draft.name.trim()||create.isPending} onClick={saveNew}>Создать</Button><Button block variant="secondary" onClick={()=>setCreating(false)}>Отмена</Button></div></Sheet>
-    {venues.isLoading?<Loading/>:rows.length===0?<EmptyState title="Площадок пока нет"/>:<Card className="directory-list">{rows.map(venue=><button className="directory-row" key={venue.id} onClick={()=>setSelectedId(venue.id)}><span className="directory-row__icon">⌂</span><span><strong>{venue.name}</strong><small>{[venue.address,venue.workingHours].filter(Boolean).join(" · ")||"Адрес не указан"}</small></span>{venue.archivedAt&&<Chip label="архив" tone="neutral"/>}<i>›</i></button>)}</Card>}
+    {venues.isLoading?<Loading/>:rows.length===0?<EmptyState title={t("bo2.dir.noPlaces")}/>:<div className="venues-v2__table-wrap"><table className="venues-v2__table"><thead><tr><th>{t("bo2.dir.name")}</th><th>{t("bo2.dir.address")}</th><th>{t("bo2.dir.type")}</th><th>{t("bo2.dir.stage")}</th><th aria-label={t("bo2.dir.details")}></th></tr></thead><tbody>{rows.map(venue=><tr key={venue.id} onClick={()=>setSelectedId(venue.id)}><td><strong>{venue.name}</strong></td><td>{venue.address||"—"}</td><td>{venue.isVenue&&venue.isWarehouse?t("bo2.dir.placeAndWarehouse"):venue.isWarehouse?t("bo2.dir.warehouse"):t("bo2.dir.place")}</td><td>{venue.widthM&&venue.depthM?`${venue.widthM} × ${venue.depthM} ${t("bo2.dir.metres")}`:"—"}</td><td><button type="button" onClick={()=>setSelectedId(venue.id)} aria-label={`${t("bo2.dir.open")} ${venue.name}`}>›</button></td></tr>)}</tbody></table></div>}
     </>}
-    {selected&&<><button className="detail-back" onClick={()=>setSelectedId("")}>‹ Venues</button><VenueCard venue={selected} canEdit={can("venues.manage")} canArchive={can("venues.archive","venues.manage")} canDelete={can("venues.delete")} onSave={input=>update.mutate({id:selected.id,input})} onArchive={()=>archive.mutate({id:selected.id,archived:!selected.archivedAt})} onDelete={()=>confirm(`Удалить «${selected.name}» окончательно?`)&&remove.mutate(selected.id)}/></>}
+    {selected&&<><button className="detail-back" onClick={()=>setSelectedId("")}>‹ {t("bo2.venues")}</button><VenueCard venue={selected} canEdit={can("venues.manage")} canArchive={can("venues.archive","venues.manage")} canDelete={can("venues.delete")} onSave={input=>update.mutate({id:selected.id,input})} onArchive={()=>archive.mutate({id:selected.id,archived:!selected.archivedAt})} onDelete={()=>confirm(`Удалить «${selected.name}» окончательно?`)&&remove.mutate(selected.id)}/></>}
   </div>;
 }
 

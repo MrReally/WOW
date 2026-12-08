@@ -1,4 +1,4 @@
-import { Route, Routes } from "react-router-dom";
+import { Route, Routes, useSearchParams } from "react-router-dom";
 import { FinancePage, type FinanceTab } from "../../features/finance/FinancePage.tsx";
 import { CrewPage, type CrewTab } from "../../features/crew/CrewPage.tsx";
 import { VenuesPage } from "../../features/venues/VenuesPage.tsx";
@@ -21,7 +21,11 @@ export const FinanceScreen = ({ tab }: { tab?: string }) => tab === "summary" ||
 export const SuppliesScreen = ({ tab }: { tab?: string }) => <div className="bo2-host bo2-host--supplies"><LegacyApp><SuppliesPage key={tab} initialTab={SUPPLIES[tab ?? ""] ?? "stock"} /></LegacyApp></div>;
 export const WarehouseScreen = ({ tab }: { tab?: string }) => <div className={`bo2-host bo2-host--warehouse${tab === "overview" || !tab ? " bo2-host--warehouse-overview" : ""}`}>{(tab === "overview" || !tab) && <WarehouseOverviewSummary />}<LegacyApp><WarehousePage key={tab} initialTab={WAREHOUSE[tab ?? ""] ?? "dashboard"} /></LegacyApp></div>;
 export const PeopleScreen = ({ tab }: { tab?: string }) => <div className="bo2-host bo2-host--people"><LegacyApp><CrewPage key={tab} initialTab={(["people", "applications", "deleted"].includes(tab ?? "") ? tab : "people") as CrewTab} /></LegacyApp></div>;
-export const VenuesScreen = () => <div className="bo2-host bo2-host--venues"><LegacyApp><VenuesPage /></LegacyApp></div>;
+export const VenuesScreen = () => {
+  const [params] = useSearchParams();
+  const tab = params.get("tab");
+  return <div className="bo2-host bo2-host--venues"><LegacyApp><VenuesPage key={tab} tab={tab === "fleet" || tab === "archive" ? tab : "places"} /></LegacyApp></div>;
+};
 export const ContractorsScreen = () => <div className="bo2-host bo2-host--contractors"><LegacyApp><ContractorsPage /></LegacyApp></div>;
 export const SettingsScreen = () => <div className="bo2-host bo2-host--settings"><LegacyApp><SettingsPage /></LegacyApp></div>;
 export const UnitScreen = () => <LegacyApp><Routes><Route path="warehouse/units/:id" element={<UnitDetailPage />} /></Routes></LegacyApp>;
