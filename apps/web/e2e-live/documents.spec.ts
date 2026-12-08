@@ -15,16 +15,15 @@ test("document: edit a draft, post it, save a new version with only the differen
   for (const unit of units.filter(item => item.status === "in_stock" && !item.currentProjectId && !item.archivedAt)) byModel.set(unit.modelId, [...(byModel.get(unit.modelId) ?? []), unit]);
   // A fresh date window per run so units of earlier runs on the same database do not overlap.
   const start = new Date(Date.UTC(2028, 0, 1) + (Date.now() % 1_000_000) * 60_000), end = new Date(start.getTime() + 2 * 86_400_000);
-  const [modelId, pool] = [...byModel.entries()].find(([, list]) => list.length >= 3)!;
+  const [, pool] = [...byModel.entries()].find(([, list]) => list.length >= 3)!;
   const [a, b, c] = pool.slice(0, 3) as [typeof pool[0], typeof pool[0], typeof pool[0]];
   const project = await (await api.post("/api/projects", { data: { name: `Документ ${Date.now()}`, clientId: clients[0]!.id, startsAt: start.toISOString(), endsAt: end.toISOString() } })).json() as { id: string };
-  const reservation = await (await api.post("/api/reservations", { data: { projectId: project.id, modelId, qty: 3, startsAt: start.toISOString(), endsAt: end.toISOString(), isReserve: false } })).json() as { id: string };
-  expect((await api.post(`/api/reservations/${reservation.id}/resolve`, { data: { unitIds: [a.id, b.id, c.id] } })).ok()).toBeTruthy();
   setStage(project.id, "pickup");
-  const draft = await (await api.post("/api/operations/documents", { data: { kind: "issue", projectId: project.id, unitIds: [a.id, b.id], reservationId: reservation.id } })).json() as { id: string };
+  const draft = await (await api.post("/api/operations/documents", { data: { kind: "issue", projectId: project.id, unitIds: [a.id, b.id, c.id] } })).json() as { id: string };
 
   await page.goto(`/backoffice-v2/warehouse/documents/${draft.id}`);
   await expect(page.getByRole("region", { name: "Редактирование документа" })).toBeVisible();
+  await page.getByRole("checkbox", { name: new RegExp(c.serial ?? c.assetTag) }).uncheck();
   await page.getByLabel("Комментарий").fill("первичная выдача");
   await page.getByRole("button", { name: "Провести" }).click();
   await expect.poll(async () => ((await (await api.get(`/api/operations/documents/${draft.id}`)).json()) as { status: string }).status).toBe("posted");

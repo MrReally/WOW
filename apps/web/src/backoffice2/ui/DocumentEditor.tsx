@@ -36,8 +36,9 @@ export function DocumentEditor({ document }: { document: Operations.OperationDoc
   const candidates = useMemo(() => {
     if (payload.kind === "return") return payload.expectedUnitIds;
     const planned = (Array.isArray(reservations.data) ? reservations.data : []).filter(item => !payload.reservationId || item.id === payload.reservationId).flatMap(item => item.resolvedUnitIds);
-    return [...new Set([...original, ...planned])];
-  }, [payload, reservations.data, original]);
+    const earlier = (Array.isArray(history.data) ? history.data : []).flatMap(item => item.payload.kind === "issue" && item.payload.projectId === payload.projectId ? item.payload.unitIds : []);
+    return [...new Set([...original, ...planned, ...earlier])];
+  }, [payload, reservations.data, history.data, original]);
   const unitLabel = (id: string) => { const unit = (units.data ?? []).find(item => item.id === id); const model = unit && (models.data ?? []).find(item => item.id === unit.modelId); return unit ? `${model?.name ?? "—"} · ${unit.serial ?? unit.assetTag}` : id.slice(0, 8); };
   const delta = selectionDelta(original, selected);
   const nextPayload = (): Editable => {
