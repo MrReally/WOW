@@ -30,7 +30,7 @@ export function WorkspaceSwitcher({ open, onClose, current, crewApplicationsCoun
         <section className="workspace-switcher__section">
           <div className="workspace-switcher__heading">{t("workspace.current")}</div>
           <div className="workspace-switcher__group">
-            <div className="workspace-switcher__row workspace-switcher__row--current">
+            <button type="button" className="workspace-switcher__row workspace-switcher__row--current" onClick={() => go(current)} aria-current="page">
               <WSChip glyph={current.glyph} tone={current.tone} size={30} />
               <span className="workspace-switcher__copy">
                 <strong>{copy(current).name}</strong>
@@ -39,7 +39,7 @@ export function WorkspaceSwitcher({ open, onClose, current, crewApplicationsCoun
               <svg className="workspace-switcher__check" viewBox="0 0 24 24" aria-label="Выбран">
                 <path d="M5 12.5 9.2 17 19 7" />
               </svg>
-            </div>
+            </button>
           </div>
         </section>
 
