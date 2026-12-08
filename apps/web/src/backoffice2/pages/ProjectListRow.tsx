@@ -9,6 +9,7 @@ import { personName } from "../../lib/people.ts";
 import { Pill } from "../ui/index.tsx";
 import { StageBar } from "../ui/StageBar.tsx";
 
+const STATUS_TONE: Record<Projects.ProjectStatus, "ok" | "warn" | "info" | "mute"> = { draft: "mute", confirmed: "info", in_progress: "warn", awaiting_payment: "warn", completed: "ok", cancelled: "mute" };
 const RESPONSIBLE = /продюсер|менеджер|producer|manager|menadžer|producent/i;
 /** The person who answers for a project: the first confirmed assignment on a producer/manager role. */
 export function responsibleUserId(roles: Pick<Projects.ProjectRoleDTO, "id" | "title">[], assignments: Pick<Projects.AssignmentDTO, "roleId" | "userId" | "status">[]): string | null {
@@ -29,7 +30,7 @@ export function ProjectListRow({ project, client, venue }: { project: Projects.P
   const total = invoice.data ? `${new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 }).format(invoice.data.invoiceEUR)} €` : "—";
   return <tr>
     <td><Link to={`/backoffice-v2/projects/${project.id}`}>{project.name}</Link>{project.seriesId && <> <Pill tone="info">серия</Pill></>}<br /><small>{client}</small></td>
-    <td>{dateRange(project.startsAt, project.endsAt)}</td><td>{venue}</td><td>{owner}</td><td>{projectStatusLabel[project.status]}</td>
+    <td>{dateRange(project.startsAt, project.endsAt)}</td><td>{venue}</td><td>{owner}</td><td><Pill tone={STATUS_TONE[project.status]}>{projectStatusLabel[project.status]}</Pill></td>
     <td><StageBar stage={project.operationStage} draft={project.status === "draft"} /></td>
     {can("finance.view") && <td className="num">{total}</td>}
     <td>{can("projects.manage") && <button type="button" className="bo2-link-button" onClick={() => setDuplicating(true)}>Дублировать</button>}{duplicating && <DuplicateProjectSheet open project={project} onClose={() => setDuplicating(false)} />}</td>

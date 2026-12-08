@@ -15,3 +15,18 @@
 .bo2-project-list-head { display: flex; align-items: center; }
 
 .bo2-link-button { border: 0; background: transparent; color: var(--accent-2); font: inherit; cursor: pointer; }
+
+/* design-v2: Проекты — панель в одну строку, плотная таблица, как в прототипе */
+.bo2-project-list-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.bo2-project-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.bo2-project-toolbar-actions { display: flex; align-items: center; gap: 8px; }
+.bo2-project-filters { gap: 0; flex: 1 1 auto; }
+.bo2-project-filters button:first-child { border-radius: 8px 0 0 8px; }
+.bo2-project-filters button:last-of-type { border-radius: 0 8px 8px 0; }
+.bo2-project-filters input[type=search] { flex: 1 1 240px; max-width: 420px; }
+.bo2-documents table { margin-top: 16px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.bo2-documents tbody td { padding: 12px 10px; }
+.bo2-documents tbody tr:hover { background: var(--surface-2, #12131a); }
+.bo2-documents td .bo2-link-button { color: var(--text-3); }
+.bo2-documents td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.bo2-documents td.num { white-space: nowrap; }
