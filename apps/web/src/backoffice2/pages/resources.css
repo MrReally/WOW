@@ -75,3 +75,31 @@
 .bo2-calendar-toolbar > button { padding: 5px 10px; color: var(--text); border: 1px solid var(--line); border-radius: 5px; background: var(--surface); cursor: pointer; }
 .bo2-calendar-grid button.is-shortage span { color: var(--risk-text, #ffae73); }
 .bo2-resource-list, .bo2-resource { min-width: 0; }
+
+/* design-v2: Ресурсы — ближе к прототипу (панель в одну строку, карточки подбора, боковая колонка) */
+.bo2-resources-toolbar { flex-wrap: nowrap; gap: 12px; padding: 4px 0 14px; }
+.bo2-resources-toolbar > select { flex: 0 1 280px; min-width: 180px; border-style: dashed; color: var(--text-3); }
+.bo2-resources-toolbar > label { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.bo2-resources-toolbar input[type=datetime-local] { min-width: 170px; }
+.bo2-resource-views { flex: 0 0 auto; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--surface); }
+.bo2-resource-views button { border: 0; border-radius: 0; padding: 7px 14px; background: transparent; }
+.bo2-resource-views button[aria-pressed=true] { background: var(--select-bg, #201b36); color: var(--text); }
+.bo2-selection-lines { flex-wrap: nowrap; align-items: stretch; gap: 10px; padding: 14px 0; overflow-x: auto; }
+.bo2-selection-lines > strong { align-self: center; letter-spacing: .12em; font-family: var(--font-mono); }
+.bo2-selection-lines .bo2-selection-line { min-width: 220px; max-width: 320px; padding: 10px 12px; border-radius: 10px; gap: 3px; }
+.bo2-selection-lines .bo2-selection-line > strong { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text); }
+.bo2-selection-lines .bo2-selection-line > strong::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--line-strong); }
+.bo2-selection-lines .bo2-selection-line:has(.is-fit) > strong::before { background: var(--ok); }
+.bo2-selection-lines .bo2-selection-line:has(.is-blocked) > strong::before { background: var(--risk); }
+.bo2-selection-lines .bo2-selection-add { flex: 0 0 auto; grid-template-columns: 1fr; }
+.bo2-selection-lines .bo2-selection-add button { border-style: dashed; color: var(--text-3); background: transparent; white-space: nowrap; }
+.bo2-selection { padding: 10px 14px; margin: 0 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); gap: 14px; }
+.bo2-selection > label { display: inline-flex; align-items: center; gap: 8px; color: var(--text-3); font-size: 12px; }
+.bo2-selection > div[role=group] { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 8px; overflow: hidden; }
+.bo2-selection > div[role=group] button { border: 0; border-radius: 0; background: transparent; }
+.bo2-selection > span { margin-left: auto; padding: 4px 10px; border-radius: 6px; color: var(--ok-text); background: var(--ok-bg); font-size: 12px; }
+.bo2-resource { padding: 16px 18px; border-radius: 14px; }
+.bo2-resource .bo2-resource-model { font-size: 15px; }
+.bo2-resource p b { font-size: 30px; margin-right: 6px; }
+.bo2-resource-details { margin-top: 0; border-radius: 14px; position: sticky; top: 12px; }
+.bo2-resource-list { margin-top: 0; }
