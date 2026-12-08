@@ -45,6 +45,8 @@ export function ProjectSchedulePage({ view = "schedule" }: { view?: "schedule" |
     const visible = view === "calendar" ? day(project.endsAt) >= gridStart && day(project.startsAt) <= monthEnd : day(project.endsAt) >= firstDay && day(project.startsAt) < firstDay + 14;
     return inGroup && visible && (!query || `${project.name} ${client} ${venue} ${project.startsAt}`.toLocaleLowerCase().includes(query));
   }).sort((a, b) => day(a.startsAt!) - day(b.startsAt!));
+  const nowLocal = new Date();
+  const todayUtc = Date.UTC(nowLocal.getFullYear(), nowLocal.getMonth(), nowLocal.getDate());
   return <section className="bo2-schedule">
     <div className="bo2-schedule-toolbar">
       <div className="bo2-schedule-segment" aria-label={t("bo2.projects")}>{(["list", "schedule", "calendar", "problems"] as const).filter(item => item !== "problems" || can("apex.view")).map(item => <Link key={item} className={item === view ? "is-active" : ""} to={`/backoffice-v2/projects?tab=${item}`}>{t(`bo2.${item}`)}</Link>)}</div>
@@ -63,7 +65,7 @@ export function ProjectSchedulePage({ view = "schedule" }: { view?: "schedule" |
         return <div key={date} className={`bo2-project-calendar-day${inMonth ? "" : " is-outside"}${current ? " is-today" : ""}`}><time dateTime={new Date(date * dayMs).toISOString().slice(0, 10)}>{new Date(date * dayMs).getUTCDate()}</time>{events.slice(0, expandedDay === date ? undefined : 2).map(project => <Link key={project.id} to={`/backoffice-v2/projects/${project.id}`} title={project.name}>{project.name}</Link>)}{events.length > 2 && expandedDay !== date && <button type="button" onClick={() => setExpandedDay(date)}>ещё {events.length - 2}</button>}</div>;
       })}</div>
     </div> : <div className="bo2-schedule-grid">
-      <div className="bo2-schedule-head"><span />{dates.map(date => <time key={date.toISOString()} dateTime={date.toISOString().slice(0, 10)}>{new Intl.DateTimeFormat("ru-RU", { weekday: "short", day: "numeric", timeZone: "UTC" }).format(date)}</time>)}</div>
+      <div className="bo2-schedule-head"><span />{dates.map(date => <time key={date.toISOString()} className={date.getTime() === todayUtc ? "is-today" : ""} dateTime={date.toISOString().slice(0, 10)}>{new Intl.DateTimeFormat("ru-RU", { weekday: "short", day: "numeric", timeZone: "UTC" }).format(date)}</time>)}</div>
       {rows.map(project => {
         const start = Math.max(0, day(project.startsAt!) - firstDay);
         const end = Math.min(13, day(project.endsAt!) - firstDay);
