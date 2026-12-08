@@ -1,0 +1,19 @@
+/* The shell owns section navigation. Keep the hosted screens' actions and data full width. */
+.bo2-host { min-width: 0; }
+.bo2-host .bo2-legacy { max-width: none; width: 100%; margin: 0; padding: 0; }
+.bo2-host--finance .finance-tabs,
+.bo2-host--supplies .supplies-tabs,
+.bo2-host--warehouse .warehouse-tabs,
+.bo2-host--people .crew-tabs { display: none; }
+
+.bo2-host .stack { min-width: 0; }
+.bo2-host .card { border-color: var(--line); background: var(--surface-2); }
+.bo2-host .card__title { color: var(--text); }
+.bo2-host .card__subtitle { color: var(--text-4); }
+.bo2-host .lrow { border-color: var(--line-soft); }
+.bo2-host .lrow:hover,
+.bo2-host .directory-row:hover { background: var(--surface-3); }
+.bo2-host .metric__value { font-family: var(--font-display); }
+.bo2-host input,
+.bo2-host select,
+.bo2-host textarea { max-width: 100%; }
