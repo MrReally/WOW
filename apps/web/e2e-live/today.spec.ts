@@ -22,6 +22,11 @@ test("Today shows direction chips, deadlines, quick actions, profit, events and 
   await expect(page.locator(".bo2-today-chart circle").first()).toBeVisible();
   await page.getByRole("button", { name: "7 дней" }).click();
   await expect(page.locator(".bo2-today-chart circle")).toHaveCount(7);
+  await page.getByRole("button", { name: "Предыдущий период" }).click();
+  await expect(page.getByRole("button", { name: "Следующий период" })).toBeEnabled();
+  await expect(page.locator(".bo2-today-chart circle")).toHaveCount(7);
+  await page.getByRole("button", { name: "Год" }).click();
+  await expect.poll(() => page.locator(".bo2-today-chart circle").count()).toBeGreaterThanOrEqual(12);
   await expect(page.getByRole("heading", { name: "События на 10 дней" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Последние действия" })).toBeVisible();
   // Problems carry deadlines when a project start gives one.

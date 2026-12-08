@@ -11,7 +11,7 @@ import { StageBar } from "../ui/StageBar.tsx";
 import "./today.css";
 
 const DIRECTIONS: TodayDirectionKey[] = ["projects", "warehouse", "people", "money"];
-const PERIODS = [7, 30, 90] as const;
+const PERIODS = [7, 30, 90, 365] as const;
 const LIMIT = 15;
 const TZ = "Europe/Belgrade";
 const weekday = (iso: string) => new Intl.DateTimeFormat("ru-RU", { weekday: "short", timeZone: TZ }).format(new Date(iso)).replace(".", "");
@@ -43,7 +43,8 @@ export function TodayPage() {
   const quick = useQuickActions();
   const activity = useActivity(10);
   const [days, setDays] = useState<number>(30);
-  const profit = useProfitSeries(days, can("finance.view"));
+  const [offset, setOffset] = useState(0);
+  const profit = useProfitSeries(days, can("finance.view"), offset);
   const [openDirection, setOpenDirection] = useState<TodayDirectionKey | null>(null);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const cap = <T,>(key: string, list: T[]) => expanded[key] ? list : list.slice(0, LIMIT);
@@ -81,7 +82,7 @@ export function TodayPage() {
       </section>
       <section className="bo2-today-quick-section"><h2 className="bo2-today-label">{t("bo2.today.quick")}</h2><div className="bo2-today-quick">
         {quickCards.map(card => <Link key={card.key} to={card.to} className={card.primary ? "is-primary" : ""}><strong>{card.title}</strong><span>{card.subtitle}</span></Link>)}</div></section>
-      {can("finance.view") && <section aria-label={t("bo2.today.profit")}><div className="bo2-today-profit-head"><h2>{t("bo2.today.profit")}</h2><Segmented label={t("bo2.today.profit")} value={String(days)} onChange={value => setDays(Number(value))} options={PERIODS.map(period => ({ value: String(period), label: t(`bo2.today.period${period}`) }))} /></div>
+      {can("finance.view") && <section aria-label={t("bo2.today.profit")}><div className="bo2-today-profit-head"><h2>{t("bo2.today.profit")}</h2><span className="bo2-today-period-nav"><Button small onClick={() => setOffset(offset + 1)} aria-label={t("bo2.today.prev")}>‹</Button><Button small disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 1))} aria-label={t("bo2.today.next")}>›</Button></span><Segmented label={t("bo2.today.profit")} value={String(days)} onChange={value => { setDays(Number(value)); setOffset(0); }} options={PERIODS.map(period => ({ value: String(period), label: t(`bo2.today.period${period}`) }))} /></div>
         {profit.isError || (profit.data && !series) ? <p>{t("bo2.requestFailed")}</p> : !series ? <p>{t("bo2.loading")}…</p> : <>
           <div className="bo2-today-profit-total"><b>{eur(series.total.profitEUR)}</b><span>{t("bo2.today.revenueShort")} {eur(series.total.revenueEUR)}</span>{series.previousTotal ? <span className={delta != null && delta > 0 ? "is-up" : ""}>{delta == null ? "" : `${delta > 0 ? "+" : ""}${delta}% `}{t("bo2.today.vsPrev")}</span> : <span>{t("bo2.today.noPrev")}</span>}</div>
           <ProfitChart series={series} label={t("bo2.today.profit")} format={eur} range={dateRange} /></>}

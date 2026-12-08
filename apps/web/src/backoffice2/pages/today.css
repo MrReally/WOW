@@ -64,4 +64,4 @@
 .bo2-today-event-problem::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; background: var(--risk); }
 .bo2-today-avatar { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 8px; background: var(--mute-bg); border: 1px solid var(--line); font: 600 11px var(--font-text); color: var(--text-2) !important; }
 .bo2-today-activity-meta { display: grid; justify-items: end; color: var(--text-3) !important; font-size: 12px; }
-.bo2-today-activity-meta small { color: var(--text-5); }
+.bo2-today-activity-meta small { color: var(--text-5); }.bo2-today-period-nav { display: inline-flex; gap: 6px; margin-left: auto; margin-right: 10px; }

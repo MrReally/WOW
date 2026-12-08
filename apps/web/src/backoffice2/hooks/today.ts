@@ -19,15 +19,16 @@ export function useActivity(limit = 10) {
   return useQuery({ queryKey: ["bo2", "activity", limit], queryFn: () => api.get<ActivityItemDTO[]>(`/api/activity?limit=${limit}`), refetchInterval: 60_000 });
 }
 /** B2: profit per bucket for the last `days` days (requires finance.view). */
-export function useProfitSeries(days: number, enabled: boolean) {
+export function useProfitSeries(days: number, enabled: boolean, offset = 0) {
   return useQuery({
     enabled,
-    queryKey: ["bo2", "profit-series", days],
+    queryKey: ["bo2", "profit-series", days, offset],
     queryFn: () => {
-      // Whole Belgrade days, ending with today, so buckets line up with the server.
-      const end = isoFromLocal(`${belgradeDay(Date.now() + 86_400_000)}T00:00`);
-      const start = isoFromLocal(`${belgradeDay(Date.now() - (days - 1) * 86_400_000)}T00:00`);
-      return api.get<Finance.ProfitSeriesDTO>(`/api/finance/profit-series?from=${encodeURIComponent(start)}&to=${encodeURIComponent(end)}&bucket=${days > 31 ? "week" : "day"}`);
+      // Whole Belgrade days, so buckets line up with the server. `offset` pages back by whole windows.
+      const endMs = Date.now() + 86_400_000 - offset * days * 86_400_000;
+      const end = isoFromLocal(`${belgradeDay(endMs)}T00:00`);
+      const start = isoFromLocal(`${belgradeDay(endMs - days * 86_400_000)}T00:00`);
+      return api.get<Finance.ProfitSeriesDTO>(`/api/finance/profit-series?from=${encodeURIComponent(start)}&to=${encodeURIComponent(end)}&bucket=${days > 120 ? "month" : days > 31 ? "week" : "day"}`);
     },
   });
 }
