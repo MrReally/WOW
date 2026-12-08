@@ -1,0 +1,39 @@
+.bo2-wh-overview-summary { display: grid; gap: 14px; margin-bottom: 14px; padding-top: 36px; }
+.bo2-wh-stats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.bo2-wh-stat { display: grid; gap: 5px; align-content: center; min-width: 0; min-height: 98px; padding: 14px 16px; border-right: 1px solid var(--line); background: var(--surface-2); }
+.bo2-wh-stat:last-child { border-right: 0; }
+.bo2-wh-stat strong { font: 500 25px var(--font-display); color: var(--text); }
+.bo2-wh-stat.is-ok strong { color: var(--ok-text); }
+.bo2-wh-stat.is-accent strong { color: var(--accent-3); }
+.bo2-wh-stat.is-warn strong { color: var(--warn); }
+.bo2-wh-stat.is-risk strong { color: var(--risk-text); }
+.bo2-wh-stat.is-mute strong { color: var(--text-4); }
+.bo2-wh-stat span { color: var(--text-4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bo2-wh-stat i { height: 5px; border-radius: 5px; background: var(--line); }
+.bo2-wh-stat i b { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+.bo2-wh-overview-panels { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: 14px; }
+.bo2-wh-overview-panels section { min-width: 0; min-height: 215px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.bo2-wh-overview-panels h2 { margin: 0; padding: 14px 16px; border-bottom: 1px solid var(--line-soft); font-size: 14px; }
+.bo2-wh-overview-panels ul { margin: 0; padding: 0; list-style: none; }
+.bo2-wh-overview-panels li { display: flex; gap: 15px; align-items: center; min-height: 54px; padding: 9px 16px; border-bottom: 1px solid var(--line-soft); }
+.bo2-wh-overview-panels li:last-child { border-bottom: 0; }
+.bo2-wh-overview-panels li time { flex: 0 0 90px; color: var(--text-4); font-size: 11px; }
+.bo2-wh-overview-panels li a { display: grid; gap: 3px; min-width: 0; }
+.bo2-wh-overview-panels li a:hover { color: var(--accent-2); }
+.bo2-wh-overview-panels li strong, .bo2-wh-overview-panels li small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bo2-wh-overview-panels li small { color: var(--text-4); }
+.bo2-wh-alert-mark { flex: 0 0 7px; height: 7px; background: var(--risk); border-radius: 2px; }
+.bo2-wh-empty { padding: 16px; color: var(--text-4); }
+.bo2-host--warehouse-overview { position: relative; }
+.bo2-host--warehouse-overview .warehouse-readiness-card { position: absolute; top: 0; right: 0; width: 180px; padding: 0; border: 0; background: transparent; box-shadow: none; }
+.bo2-host--warehouse-overview .warehouse-readiness-card__body { display: none; }
+.bo2-host--warehouse-overview .warehouse-readiness-card__action { margin-top: 0; }
+.bo2-host--warehouse-overview .warehouse-mobile-page > button:first-of-type { position: absolute; top: 0; right: 190px; width: auto; min-width: 180px; min-height: 34px; padding: 6px 12px; }
+.bo2-host--warehouse-overview .warehouse-readiness-card__action { display: flex; justify-content: flex-end; }
+.bo2-host--warehouse-overview .warehouse-readiness-card__action button { width: auto; min-width: 180px; height: 32px; min-height: 32px; padding: 0 12px; box-shadow: none; }
+.bo2-host--warehouse-overview .warehouse-dashboard-search,
+.bo2-host--warehouse-overview .warehouse-filter-row[aria-label="Категории склада"] { display: none; }
+.bo2-host--warehouse-overview .warehouse-location-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.bo2-host--warehouse-overview .warehouse-location-card { min-width: 0; margin: 0; border: 0; border-right: 1px solid var(--line); border-radius: 0; box-shadow: none; }
+.bo2-host--warehouse-overview .warehouse-location-card:last-child { border-right: 0; }
+@media (max-width: 1300px) { .bo2-wh-stat { padding: 12px; } .bo2-wh-overview-panels { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
