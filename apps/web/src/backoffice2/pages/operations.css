@@ -1,0 +1,24 @@
+.bo2-ops { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 18px; align-items: start; margin: -8px 0 0; }
+.bo2-ops-list { position: sticky; top: 8px; display: grid; gap: 10px; max-height: calc(100vh - 90px); overflow: auto; padding: 4px 4px 12px 0; }
+.bo2-ops-list input[type=search] { height: 34px; padding: 0 12px; color: var(--text); background: var(--bg-nav); border: 1px solid var(--line-strong); border-radius: 8px; font: 13px var(--font-text); }
+.bo2-ops-list h2 { margin: 6px 0 0; color: var(--text-4); font: 500 11px var(--font-mono); letter-spacing: .12em; text-transform: uppercase; }
+.bo2-ops-list ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.bo2-ops-list li button { display: grid; gap: 6px; width: 100%; padding: 12px; text-align: left; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; cursor: pointer; font: inherit; }
+.bo2-ops-list li button:hover { border-color: var(--line-strong); }
+.bo2-ops-list li button:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+.bo2-ops-list li button.is-selected { background: var(--select-bg); border-color: var(--accent-deep); box-shadow: inset 3px 0 0 var(--accent); }
+.bo2-ops-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.bo2-ops-row strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.bo2-ops-list small { color: var(--text-4); }
+.bo2-ops-main { min-width: 0; }
+/* Хостинг общего экрана оборота: только v2-оформление, мобильная версия не затронута */
+.bo2-ops-main .bo2-legacy { max-width: none; padding: 0; margin: 0; }
+.bo2-ops-main .nested-mobile-page__back { display: none; }
+.bo2-ops-main .operations-project-page { gap: 14px; }
+.bo2-ops-main .operations-project-tabs { display: flex; gap: 2px; padding: 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+.bo2-ops-main .operations-project-tabs button { flex: 0 0 auto; display: inline-flex; flex-direction: row; align-items: center; gap: 8px; width: auto; min-height: 0; padding: 10px 16px; color: var(--text-3); background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; cursor: pointer; font: 500 13px var(--font-text); }
+.bo2-ops-main .operations-project-tabs button.is-active { color: var(--text); border-bottom-color: var(--accent); background: none; box-shadow: none; }
+.bo2-ops-main .operations-project-tabs button:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
+.bo2-ops-main .operations-project-tabs svg { width: 16px; height: 16px; flex: none; }
+.bo2-ops-main .operations-project-tabs .workspace-tab-label { display: inline; font-size: 13px; }
+.bo2-ops-main .card { border-radius: 14px; }
