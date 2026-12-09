@@ -1,0 +1,12 @@
+{
+  "venues": [
+    { "id": "v-1", "name": "Belexpocentar", "address": "бул. војводе Мишића 14", "notes": null, "widthM": 14, "depthM": 8, "isVenue": true, "isWarehouse": false, "contacts": null, "workingHours": null, "googlePlaceId": null, "latitude": null, "longitude": null, "addressVerified": false, "archivedAt": null, "createdAt": "2026-06-01T00:00:00Z" },
+    { "id": "v-2", "name": "Летняя сцена «Ада»", "address": "Ада Циганлија, Београд", "notes": null, "widthM": 16, "depthM": 10, "isVenue": true, "isWarehouse": false, "contacts": null, "workingHours": null, "googlePlaceId": null, "latitude": null, "longitude": null, "addressVerified": false, "archivedAt": null, "createdAt": "2026-06-01T00:00:00Z" },
+    { "id": "v-3", "name": "Сава Центар", "address": "Милентија Поповића 9", "notes": null, "widthM": 22, "depthM": 12, "isVenue": true, "isWarehouse": false, "contacts": null, "workingHours": null, "googlePlaceId": null, "latitude": null, "longitude": null, "addressVerified": false, "archivedAt": null, "createdAt": "2026-06-01T00:00:00Z" },
+    { "id": "v-4", "name": "вилла «Авала»", "address": "Авала, адрес уточняется", "notes": null, "widthM": null, "depthM": null, "isVenue": true, "isWarehouse": false, "contacts": null, "workingHours": null, "googlePlaceId": null, "latitude": null, "longitude": null, "addressVerified": false, "archivedAt": null, "createdAt": "2026-06-01T00:00:00Z" },
+    { "id": "v-5", "name": "Склад SEVER · Земун", "address": "Угриновачки пут 12", "notes": null, "widthM": null, "depthM": null, "isVenue": false, "isWarehouse": true, "contacts": null, "workingHours": null, "googlePlaceId": null, "latitude": null, "longitude": null, "addressVerified": false, "archivedAt": null, "createdAt": "2026-06-01T00:00:00Z" },
+    { "id": "v-6", "name": "Клуб «Дом омладине»", "address": "Македонска 22", "notes": "Стационарная инсталляция", "widthM": 8, "depthM": 5, "isVenue": true, "isWarehouse": false, "contacts": null, "workingHours": null, "googlePlaceId": null, "latitude": null, "longitude": null, "addressVerified": false, "archivedAt": null, "createdAt": "2026-06-01T00:00:00Z" }
+  ],
+  "projectCounts": { "v-1": 6, "v-2": 3, "v-3": 4, "v-4": 1, "v-5": 0, "v-6": 2 },
+  "fleet": []
+}

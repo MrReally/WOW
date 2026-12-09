@@ -6,6 +6,9 @@ import { AddressInput } from "../places/AddressInput.tsx";
 import { useArchiveVenue, useCreateVenue, useDeleteVenue, useUpdateVenue, useVenues } from "../plans/hooks.ts";
 import { FleetManager } from "../settings/components/FleetManager.tsx";
 import { useI18n } from "../../app/i18n.tsx";
+import { useQuery } from "@tanstack/react-query";
+import type { Projects } from "@sever/contracts";
+import { api } from "../../lib/api.ts";
 import "./venues-v2.css";
 
 type Draft = Pick<Venues.CreateVenueInput, "name" | "address" | "notes" | "contacts" | "workingHours" | "widthM" | "depthM" | "isVenue" | "isWarehouse">;
@@ -16,6 +19,9 @@ export function VenuesPage({ tab = "places" }: { tab?: "places" | "fleet" | "arc
   const { can } = useSession();
   const showArchive = tab === "archive";
   const venues = useVenues(showArchive);
+  const projects = useQuery({ queryKey: ["projects", "list"], queryFn: () => api.get<Projects.ProjectDTO[]>("/api/projects"), enabled: can("projects.view") });
+  const projectCounts = new Map<string, number>();
+  for (const project of projects.data ?? []) if (project.venueId) projectCounts.set(project.venueId, (projectCounts.get(project.venueId) ?? 0) + 1);
   const create = useCreateVenue();
   const update = useUpdateVenue();
   const archive = useArchiveVenue();
@@ -34,7 +40,7 @@ export function VenuesPage({ tab = "places" }: { tab?: "places" | "fleet" | "arc
     {!selected&&<>
     <div className="venues-v2__toolbar"><Input value={query} onChange={event=>setQuery(event.target.value)} placeholder={t("bo2.dir.searchPlaces")}/><span>{rows.length} {t("bo2.dir.records")}</span>{can("venues.manage")&&<Button onClick={()=>setCreating(true)}>{t("bo2.dir.addPlace")}</Button>}</div>
     <Sheet open={creating} onClose={()=>setCreating(false)} title="Новая площадка"><VenueForm draft={draft} setDraft={setDraft}/><div className="row"><Button block disabled={!draft.name.trim()||create.isPending} onClick={saveNew}>Создать</Button><Button block variant="secondary" onClick={()=>setCreating(false)}>Отмена</Button></div></Sheet>
-    {venues.isLoading?<Loading/>:rows.length===0?<EmptyState title={t("bo2.dir.noPlaces")}/>:<div className="venues-v2__table-wrap"><table className="venues-v2__table"><thead><tr><th>{t("bo2.dir.name")}</th><th>{t("bo2.dir.address")}</th><th>{t("bo2.dir.type")}</th><th>{t("bo2.dir.stage")}</th><th aria-label={t("bo2.dir.details")}></th></tr></thead><tbody>{rows.map(venue=><tr key={venue.id} onClick={()=>setSelectedId(venue.id)}><td><strong>{venue.name}</strong></td><td>{venue.address||"—"}</td><td>{venue.isVenue&&venue.isWarehouse?t("bo2.dir.placeAndWarehouse"):venue.isWarehouse?t("bo2.dir.warehouse"):t("bo2.dir.place")}</td><td>{venue.widthM&&venue.depthM?`${venue.widthM} × ${venue.depthM} ${t("bo2.dir.metres")}`:"—"}</td><td><button type="button" onClick={()=>setSelectedId(venue.id)} aria-label={`${t("bo2.dir.open")} ${venue.name}`}>›</button></td></tr>)}</tbody></table></div>}
+    {venues.isLoading?<Loading/>:rows.length===0?<EmptyState title={t("bo2.dir.noPlaces")}/>:<div className="venues-v2__table-wrap"><div className="venues-v2__table" role="table"><div className="venues-v2__row venues-v2__row--head" role="row"><span role="columnheader">{t("bo2.dir.name")}</span><span role="columnheader">{t("bo2.dir.address")}</span><span role="columnheader">{t("bo2.dir.type")}</span><span role="columnheader">{t("bo2.dir.stage")}</span><span role="columnheader">{t("bo2.dir.projects")}</span></div>{rows.map(venue=><div className="venues-v2__row" role="row" key={venue.id} onClick={()=>setSelectedId(venue.id)}><span role="cell"><strong>{venue.name}</strong></span><span role="cell">{venue.address||"—"}</span><span role="cell">{venue.isVenue&&venue.notes?.toLowerCase().includes("инстал")?t("bo2.dir.placeAndInstallation"):venue.isVenue&&venue.isWarehouse?t("bo2.dir.placeAndWarehouse"):venue.isWarehouse?t("bo2.dir.warehouse"):t("bo2.dir.place")}</span><span role="cell">{venue.widthM&&venue.depthM?`${venue.widthM} × ${venue.depthM} ${t("bo2.dir.metres")}`:"—"}</span><span role="cell">{can("projects.view")&&projects.isSuccess?(projectCounts.get(venue.id)||"—"):"—"}</span></div>)}</div></div>}
     </>}
     {selected&&<><button className="detail-back" onClick={()=>setSelectedId("")}>‹ {t("bo2.venues")}</button><VenueCard venue={selected} canEdit={can("venues.manage")} canArchive={can("venues.archive","venues.manage")} canDelete={can("venues.delete")} onSave={input=>update.mutate({id:selected.id,input})} onArchive={()=>archive.mutate({id:selected.id,archived:!selected.archivedAt})} onDelete={()=>confirm(`Удалить «${selected.name}» окончательно?`)&&remove.mutate(selected.id)}/></>}
   </div>;

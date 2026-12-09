@@ -3,8 +3,8 @@ import { expect, test } from "@playwright/test";
 test("venue menu shows places, fleet and archive from live API", async ({ page }, testInfo) => {
   const places = await (await page.request.get("/api/venues")).json() as { archivedAt: string | null }[];
   await page.goto("/backoffice-v2/venues?tab=places");
-  await expect(page.locator(".venues-v2__table tbody tr")).toHaveCount(places.filter(place => !place.archivedAt).length);
-  await expect(page.locator(".venues-v2__table th")).toHaveCount(5);
+  await expect(page.locator(".venues-v2__row:not(.venues-v2__row--head)")).toHaveCount(places.filter(place => !place.archivedAt).length);
+  await expect(page.locator(".venues-v2__table [role=columnheader]")).toHaveCount(5);
   await expect(page.locator(".venues-v2 .segmented-control")).toHaveCount(0);
   await page.screenshot({ path: `../../docs/design-v2/report/venues-b-${testInfo.project.name.slice(-4)}.png`, fullPage: true });
   await page.goto("/backoffice-v2/venues?tab=fleet");

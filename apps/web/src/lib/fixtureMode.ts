@@ -16,25 +16,28 @@ class FixtureError extends Error {
 
 const ME = {
   user: { id: "fixture-user", email: null, telegramId: null, telegramUsername: null, displayName: "Максим Белов", roleId: null, roleName: "менеджер проектов", firstName: "Максим", lastName: "Белов", patronymic: null, nickname: null, phone: null, hourlyRateEUR: null, mustChangePassword: false, active: true, usePhotoAsAvatar: false, photoUrl: null },
-  permissions: ["apex.view", "operations.view", "warehouse.view", "supplies.view", "venues.view", "projects.view", "projects.manage", "people.view", "finance.view", "backoffice.access"],
+  permissions: ["apex.view", "operations.view", "warehouse.view", "supplies.view", "venues.view", "venues.manage", "venues.archive", "projects.view", "projects.manage", "people.view", "finance.view", "backoffice.access"],
   isOwner: false,
 };
 /** Shell counters that are not part of the Today answers. */
 const SUPPLIES_STOCK = [{ itemId: "fog", warehouseId: "w", needsReorder: true }, { itemId: "bat", warehouseId: "w", needsReorder: true }, { itemId: "tape", warehouseId: "w", needsReorder: false }];
 
-type Fixtures = { today: Record<string, unknown>; daily: Finance.ProfitDayDTO[] };
+type Fixtures = { today: Record<string, unknown>; daily: Finance.ProfitDayDTO[]; venues: { venues: unknown[]; projectCounts: Record<string, number>; fleet: unknown[] } };
 let loaded: Promise<Fixtures> | null = null;
-const load = () => (loaded ??= Promise.all([import("../backoffice2/fixtures/today.json"), import("../backoffice2/fixtures/profit-daily.json")]).then(([today, daily]) => ({ today: today.default as Record<string, unknown>, daily: daily.default as Finance.ProfitDayDTO[] })));
+const load = () => (loaded ??= Promise.all([import("../backoffice2/fixtures/today.json"), import("../backoffice2/fixtures/profit-daily.json"), import("../backoffice2/fixtures/60-venues.json")]).then(([today, daily, venues]) => ({ today: today.default as Record<string, unknown>, daily: daily.default as Finance.ProfitDayDTO[], venues: venues.default })));
 
 export async function fixtureRequest<T>(method: string, path: string): Promise<T> {
   if (method !== "GET") throw new FixtureError(403, "Демо-режим только читает");
   const url = new URL(path, "https://fixture.local");
-  const { today, daily } = await load();
+  const { today, daily, venues } = await load();
   switch (url.pathname) {
     case "/api/people/me": return ME as T;
     case "/api/notifications/unread-count": return { count: 3 } as T;
     case "/api/notifications": return [] as T;
     case "/api/supplies/stock": return SUPPLIES_STOCK as T;
+    case "/api/venues": return venues.venues as T;
+    case "/api/transport/vehicles": return venues.fleet as T;
+    case "/api/projects": return Object.entries(venues.projectCounts).flatMap(([venueId, count]) => Array.from({ length: count }, (_, index) => ({ id: `${venueId}-${index}`, venueId }))) as T;
     case "/api/app-settings/date-time": return { dateFormat: "DD.MM.YYYY", timeFormat: "24h" } as T;
     case "/api/today": return today["GET /api/today"] as T;
     case "/api/today/quick-actions": return today["GET /api/today/quick-actions"] as T;

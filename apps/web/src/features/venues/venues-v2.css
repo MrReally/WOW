@@ -1,20 +1,15 @@
 .bo2-host .venues-v2 { gap: 0; max-width: none; width: calc(100% + 48px); margin: -24px; }
 .bo2-host .venues-v2--fleet { width: 100%; margin: 0; }
-.venues-v2__toolbar { display: flex; align-items: center; gap: 10px; padding: 10px 16px; }
-.venues-v2__toolbar > input { width: 300px; flex: none; }
+.venues-v2__toolbar { position: relative; display: flex; align-items: center; gap: 10px; height: 52px; margin-top: 44px; padding: 10px 16px; }
+.venues-v2__toolbar > input { width: 300px; height: 32px; flex: none; border: 1px solid var(--line); border-radius: 6px; background: transparent; }
 .venues-v2__toolbar > span { color: var(--text-4); font-size: 12px; }
-.venues-v2__toolbar > button { margin-left: auto; width: auto; }
+.venues-v2__toolbar > button { position: absolute; top: -36px; right: 16px; width: auto; }
 .venues-v2__table-wrap { overflow-x: auto; }
-.venues-v2__table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; }
-.venues-v2__table th { padding: 8px 10px; background: var(--surface-2); color: var(--text-4); font-size: 10px; font-weight: 600; letter-spacing: .07em; text-align: left; text-transform: uppercase; }
-.venues-v2__table td { padding: 11px 10px; border-bottom: 1px solid var(--line-soft); color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.venues-v2__table td strong { color: var(--text); }
-.venues-v2__table th:nth-child(1) { width: 35%; }
-.venues-v2__table th:nth-child(2) { width: 35%; }
-.venues-v2__table th:nth-child(3) { width: 12%; }
-.venues-v2__table th:nth-child(4) { width: 12%; }
-.venues-v2__table th:nth-child(5) { width: 6%; }
-.venues-v2__table tbody tr { cursor: pointer; }
-.venues-v2__table tbody tr:hover { background: var(--surface-3); }
-.venues-v2__table td:last-child button { color: var(--text-4); background: transparent; border: 0; cursor: pointer; }
+.venues-v2__table { width: 100%; font-size: 12px; }
+.venues-v2__row { display: grid; grid-template-columns: 35% 35% 12% 12% 6%; min-height: 38px; border-bottom: 1px solid var(--line-soft); cursor: pointer; }
+.venues-v2__row > span { display: block; padding: 11px 10px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.venues-v2__row > span strong { color: var(--text); }
+.venues-v2__row--head { min-height: 29px; background: var(--surface-2); cursor: default; }
+.venues-v2__row--head > span { padding: 8px 10px; color: var(--text-4); font-size: 10px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; }
+.venues-v2__row:not(.venues-v2__row--head):hover { background: var(--surface-3); }
 .venues-v2--fleet { padding: 16px; }

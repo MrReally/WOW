@@ -1,0 +1,16 @@
+{
+  "ref": "docs/design-v2/design/reference-html/60-venues.html",
+  "url": "http://127.0.0.1:45085/backoffice-v2/venues?tab=places&fixture=demo",
+  "viewport": "1440x900",
+  "mismatchPct": 1.84,
+  "threshold": 2,
+  "missingTexts": [
+    "МБ",
+    "Площадки и транспорт",
+    "0"
+  ],
+  "extraTexts": [
+    "М"
+  ],
+  "pass": false
+}
