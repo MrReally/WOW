@@ -94,7 +94,8 @@ export function InvoicePage() {
   const dateTimeSettings = useDateFormatSettings();
   const { id = "" } = useParams();
   const navigate = useNavigate();
-  const { can } = useSession();
+  const { can, user } = useSession();
+  const telegramMiniApp = platform.kind === "telegram";
   const canManageFinance = can("finance.manage");
   const project = useProject(id);
   const clients = useClients();
@@ -214,7 +215,11 @@ export function InvoicePage() {
   }, [project.data, clients.data, venues.data, dateStr, id, number, documentTitle, clientName, placeTouched]);
 
   useEffect(() => {
-    localStorage.setItem("sever.invoice.company", JSON.stringify(company));
+    try {
+      localStorage.setItem("sever.invoice.company", JSON.stringify(company));
+    } catch {
+      // Company settings are also saved on the server; a full WebView cache must not block exports.
+    }
   }, [company]);
 
   const fxRateToEUR = currency === "EUR" ? 1 : restoredVersion?.currency === currency ? restoredVersion.rateToEUR ?? null : (fx.data ?? []).find((r) => r.currency === currency)?.rateToEUR ?? null;
@@ -316,7 +321,6 @@ export function InvoicePage() {
     });
     const next = [versionFromDTO(saved), ...versions].slice(0, 20);
     setVersions(next);
-    localStorage.setItem(`sever.invoice.versions.${id}`, JSON.stringify(next));
     return version;
   };
   const preview = async () => {
@@ -341,7 +345,7 @@ export function InvoicePage() {
     setNote(v.note ?? "");
     setPanel("lines");
   };
-  const downloadPdf = async () => {
+  const exportPdf = async (delivery: "download" | "telegram") => {
     if (fxRateToEUR === null) {
       setPdfError(`Для ${currency} не задан курс в Settings.`);
       return;
@@ -350,14 +354,13 @@ export function InvoicePage() {
     setPdfError("");
     try {
       await saveVersion();
-      const telegramDelivery = platform.kind === "telegram";
+      const telegramDelivery = delivery === "telegram";
       const res = await authenticatedFetch(`/api/projects/${id}/invoice/pdf${telegramDelivery ? "/telegram" : ""}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload()),
       });
       if (telegramDelivery) {
-        platform.haptic("medium");
         return;
       }
       const disposition = res.headers.get("Content-Disposition") ?? "";
@@ -427,7 +430,9 @@ export function InvoicePage() {
           onLang={setLang}
           onCurrency={setCurrency}
           onBack={() => setMode("edit")}
-          onPdf={downloadPdf}
+          onPdf={() => void exportPdf(telegramMiniApp ? "telegram" : "download")}
+          pdfLabel={telegramMiniApp ? "PDF в Telegram" : "Скачать PDF"}
+          onTelegram={!telegramMiniApp && user?.telegramId ? () => void exportPdf("telegram") : undefined}
           pdfBusy={pdfBusy}
           canConvert={canConvert}
         />
@@ -582,7 +587,8 @@ export function InvoicePage() {
 
       <div className="invoice-bottom-actions">
         <Button block variant="secondary" disabled={visibleLines.length === 0 || createVersion.isPending} onClick={() => void preview()}>Preview</Button>
-        <Button block disabled={visibleLines.length === 0 || pdfBusy || fxRateToEUR === null} onClick={downloadPdf}>{pdfBusy ? "PDF…" : "PDF"}</Button>
+        <Button block disabled={visibleLines.length === 0 || pdfBusy || fxRateToEUR === null} onClick={() => void exportPdf(telegramMiniApp ? "telegram" : "download")}>{pdfBusy ? "PDF…" : telegramMiniApp ? "PDF в Telegram" : "Скачать PDF"}</Button>
+        {!telegramMiniApp && user?.telegramId && <Button block disabled={visibleLines.length === 0 || pdfBusy || fxRateToEUR === null} onClick={() => void exportPdf("telegram")}>В Telegram</Button>}
       </div>
     </div>
   );
@@ -683,13 +689,14 @@ function Metric({ label, value, tone }: { label: string; value: string; tone?: s
   return <div><div className="card__subtitle">{label}</div><div className="card__title" style={{ color: tone }}>{value}</div></div>;
 }
 
-function InvoiceTopbar({ lang, currency, onLang, onCurrency, onBack, onPdf, pdfBusy, canConvert }: { lang: InvoiceLang; currency: Currency; onLang: (v: InvoiceLang) => void; onCurrency: (v: Currency) => void; onBack: () => void; onPdf: () => void; pdfBusy: boolean; canConvert: boolean }) {
+function InvoiceTopbar({ lang, currency, onLang, onCurrency, onBack, onPdf, pdfLabel, onTelegram, pdfBusy, canConvert }: { lang: InvoiceLang; currency: Currency; onLang: (v: InvoiceLang) => void; onCurrency: (v: Currency) => void; onBack: () => void; onPdf: () => void; pdfLabel: string; onTelegram?: () => void; pdfBusy: boolean; canConvert: boolean }) {
   return (
     <div className="row no-print invoice-preview-topbar">
       <button className="icon-btn" onClick={onBack} aria-label="Редактировать" title="Редактировать">✎</button>
       <Select value={lang} onChange={(e) => onLang(e.target.value as InvoiceLang)} options={langOptions} />
       <Select value={currency} onChange={(e) => onCurrency(e.target.value as Currency)} options={currencyOptions} />
-      <Button onClick={onPdf} disabled={pdfBusy || !canConvert}>{pdfBusy ? "PDF…" : "PDF"}</Button>
+      <Button onClick={onPdf} disabled={pdfBusy || !canConvert}>{pdfBusy ? "PDF…" : pdfLabel}</Button>
+      {onTelegram && <Button onClick={onTelegram} disabled={pdfBusy || !canConvert}>В Telegram</Button>}
     </div>
   );
 }
