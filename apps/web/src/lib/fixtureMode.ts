@@ -22,14 +22,15 @@ const ME = {
 /** Shell counters that are not part of the Today answers. */
 const SUPPLIES_STOCK = [{ itemId: "fog", warehouseId: "w", needsReorder: true }, { itemId: "bat", warehouseId: "w", needsReorder: true }, { itemId: "tape", warehouseId: "w", needsReorder: false }];
 
-type Fixtures = { today: Record<string, unknown>; daily: Finance.ProfitDayDTO[]; venues: { venues: unknown[]; projectCounts: Record<string, number> }; fleet: { vehicles: unknown[] } };
+type Fixtures = { today: Record<string, unknown>; daily: Finance.ProfitDayDTO[]; venues: { venues: unknown[]; projectCounts: Record<string, number> }; fleet: { vehicles: unknown[] }; finance: { accounts: unknown[]; fx: unknown[]; debts: unknown[]; transactions: unknown[]; series: Finance.ProfitSeriesDTO } };
 let loaded: Promise<Fixtures> | null = null;
-const load = () => (loaded ??= Promise.all([import("../backoffice2/fixtures/today.json"), import("../backoffice2/fixtures/profit-daily.json"), import("../backoffice2/fixtures/60-venues.json"), import("../backoffice2/fixtures/61-venues-fleet.json")]).then(([today, daily, venues, fleet]) => ({ today: today.default as Record<string, unknown>, daily: daily.default as Finance.ProfitDayDTO[], venues: venues.default, fleet: fleet.default })));
+const load = () => (loaded ??= Promise.all([import("../backoffice2/fixtures/today.json"), import("../backoffice2/fixtures/profit-daily.json"), import("../backoffice2/fixtures/60-venues.json"), import("../backoffice2/fixtures/61-venues-fleet.json"), import("../backoffice2/fixtures/50-finance-summary.json")]).then(([today, daily, venues, fleet, finance]) => ({ today: today.default as Record<string, unknown>, daily: daily.default as Finance.ProfitDayDTO[], venues: venues.default, fleet: fleet.default, finance: finance.default as FinanceSummaryFixture })));
+type FinanceSummaryFixture = Fixtures["finance"];
 
 export async function fixtureRequest<T>(method: string, path: string): Promise<T> {
   if (method !== "GET") throw new FixtureError(403, "Демо-режим только читает");
   const url = new URL(path, "https://fixture.local");
-  const { today, daily, venues, fleet } = await load();
+  const { today, daily, venues, fleet, finance } = await load();
   switch (url.pathname) {
     case "/api/people/me": return ME as T;
     case "/api/notifications/unread-count": return { count: 3 } as T;
@@ -37,12 +38,17 @@ export async function fixtureRequest<T>(method: string, path: string): Promise<T
     case "/api/supplies/stock": return SUPPLIES_STOCK as T;
     case "/api/venues": return venues.venues as T;
     case "/api/transport/vehicles": return fleet.vehicles as T;
+    case "/api/finance/accounts": return finance.accounts as T;
+    case "/api/finance/fx": return finance.fx as T;
+    case "/api/billing/client-debts": return finance.debts as T;
+    case "/api/finance/transactions": return finance.transactions as T;
     case "/api/projects": return Object.entries(venues.projectCounts).flatMap(([venueId, count]) => Array.from({ length: count }, (_, index) => ({ id: `${venueId}-${index}`, venueId }))) as T;
     case "/api/app-settings/date-time": return { dateFormat: "DD.MM.YYYY", timeFormat: "24h" } as T;
     case "/api/today": return today["GET /api/today"] as T;
     case "/api/today/quick-actions": return today["GET /api/today/quick-actions"] as T;
     case "/api/activity": return today["GET /api/activity?limit=10"] as T;
     case "/api/finance/profit-series": {
+      if (window.location.pathname.startsWith("/backoffice-v2/finance") && new Date(url.searchParams.get("to")!).getTime() - new Date(url.searchParams.get("from")!).getTime() > 28 * 86_400_000 && new Date(url.searchParams.get("to")!).getTime() - new Date(url.searchParams.get("from")!).getTime() < 32 * 86_400_000) return finance.series as T;
       const bucket = (url.searchParams.get("bucket") ?? "day") as Finance.ProfitBucket;
       return buildProfitSeries(daily, { from: url.searchParams.get("from")!, to: url.searchParams.get("to")!, bucket, now: FIXTURE_NOW }) as T;
     }

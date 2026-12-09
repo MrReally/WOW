@@ -1,0 +1,28 @@
+{
+  "accounts": [
+    { "id": "f-a1", "name": "Raiffeisen EUR", "currency": "EUR", "balance": 18420, "createdAt": "2026-06-01T00:00:00Z" },
+    { "id": "f-a2", "name": "Raiffeisen RSD", "currency": "RSD", "balance": 1245000, "createdAt": "2026-06-01T00:00:00Z" },
+    { "id": "f-a3", "name": "Касса EUR", "currency": "EUR", "balance": 1380, "createdAt": "2026-06-01T00:00:00Z" },
+    { "id": "f-a4", "name": "Касса RSD", "currency": "RSD", "balance": 86000, "createdAt": "2026-06-01T00:00:00Z" },
+    { "id": "f-a5", "name": "Wise USD", "currency": "USD", "balance": 2150, "createdAt": "2026-06-01T00:00:00Z" }
+  ],
+  "fx": [
+    { "currency": "EUR", "rateToEUR": 1, "updatedAt": "2026-06-10T08:40:00Z" },
+    { "currency": "RSD", "rateToEUR": 0.0085322, "updatedAt": "2026-06-10T08:40:00Z" },
+    { "currency": "USD", "rateToEUR": 0.92582, "updatedAt": "2026-06-10T08:40:00Z" }
+  ],
+  "debts": [
+    { "projectId": "f-p1", "revenueEUR": 10863, "prepaidEUR": 0, "costEUR": 0, "debtEUR": 10863 }
+  ],
+  "transactions": [],
+  "series": {
+    "from": "2026-06-01T00:00:00+02:00", "to": "2026-06-11T00:00:00+02:00", "bucket": "day",
+    "points": [
+      { "start": "2026-05-25T00:00:00+02:00", "end": "2026-06-01T00:00:00+02:00", "projects": 1, "revenueEUR": 3305, "profitEUR": 2655, "partial": false },
+      { "start": "2026-06-01T00:00:00+02:00", "end": "2026-06-08T00:00:00+02:00", "projects": 3, "revenueEUR": 6236, "profitEUR": 6016, "partial": false },
+      { "start": "2026-06-08T00:00:00+02:00", "end": "2026-06-15T00:00:00+02:00", "projects": 4, "revenueEUR": 873, "profitEUR": 838, "partial": true }
+    ],
+    "total": { "projects": 8, "revenueEUR": 10414, "costEUR": 905, "profitEUR": 9509 },
+    "previousTotal": null
+  }
+}

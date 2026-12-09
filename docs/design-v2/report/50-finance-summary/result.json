@@ -1,0 +1,14 @@
+{
+  "ref": "docs/design-v2/design/reference-html/50-finance-summary.html",
+  "url": "http://127.0.0.1:45085/backoffice-v2/finance?tab=summary&fixture=demo",
+  "viewport": "1440x900",
+  "mismatchPct": 1.96,
+  "threshold": 2,
+  "missingTexts": [
+    "МБ"
+  ],
+  "extraTexts": [
+    "М"
+  ],
+  "pass": false
+}
