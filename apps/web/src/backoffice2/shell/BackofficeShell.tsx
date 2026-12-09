@@ -52,8 +52,8 @@ export function BackofficeShell() {
   useEffect(() => { if (active?.tabs) setExpanded(active.id); }, [active?.id]);
   const tab = searchParams.get("tab") ?? active?.tabs?.[0]?.id;
   const permitted = active && can(...active.permissions);
-  const today = summary.data && summary.data.directions ? summary.data : undefined;
-  const badges: Record<string, number> = { "": today ? today.readiness.filter(chip => !chip.ok).length : 0, warehouse: today?.directions.warehouse.count ?? 0, people: today?.directions.people.count ?? 0, supplies: (stock.data ?? []).filter(row => row.needsReorder).length };
+  const today = summary.data && summary.data.directions && Array.isArray(summary.data.readiness) ? summary.data : undefined;
+  const badges: Record<string, number> = { "": today ? today.readiness.filter(chip => !chip.ok).length : 0, warehouse: today?.directions.warehouse?.count ?? 0, people: today?.directions.people?.count ?? 0, supplies: Array.isArray(stock.data) ? stock.data.filter(row => row.needsReorder).length : 0 };
   const name = user?.displayName ?? "";
   const title = section === "" ? t("bo2.today.heading") : active ? t(active.label) : "SEVER";
   return <div className="bo2 bo2-shell" data-theme="dark">
