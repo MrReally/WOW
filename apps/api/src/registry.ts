@@ -126,6 +126,7 @@ export function createModules(bus: EventBus = new EventBus()) {
       },
     },
     people: people.service,
+    venues: venues.service,
   });
   // Keep legacy aggregate endpoints on the same economics as billing and Apex.
   finance.service.outstandingDebts = () => billing.outstandingClientDebts();

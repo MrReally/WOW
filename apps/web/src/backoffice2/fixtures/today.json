@@ -1,0 +1,73 @@
+{
+  "_about": "Демо-ответы для экрана «Сегодня» в режиме ?fixture=demo. «Сейчас» = 2026-06-10T10:40 (Europe/Belgrade). С этими данными экран должен совпасть с reference-html/01-today.html. Формы ответов — из spec/05-backend.md (B1, B6, B7); B2 считается из profit-daily.json.",
+  "now": "2026-06-10T10:40:00+02:00",
+
+  "GET /api/today": {
+    "directions": {
+      "projects": {
+        "state": "risk",
+        "count": 3,
+        "items": [
+          { "title": "Окно разгрузки в Зале B на завтра", "detail": "до 16:00 · Анна Ремизова", "severity": "risk", "ref": { "kind": "project", "id": "forum", "tab": "overview" } },
+          { "title": "Третья кабина синхронного перевода на 12 июн", "detail": "до 18:00 · Илья Гордеев", "severity": "risk", "ref": { "kind": "project", "id": "forum", "tab": "overview" } },
+          { "title": "«Т-Логистик»: площадка без координат", "detail": "14 июн · рейс и время в пути не посчитать", "severity": "none", "ref": { "kind": "venues", "tab": "list" } }
+        ]
+      },
+      "warehouse": {
+        "state": "risk",
+        "count": 1,
+        "items": [
+          { "title": "Просрочен возврат · 3 × ULXD2/B58", "detail": "«Медтех», с 9 июн 20:00 · нужны 13 июн", "severity": "risk", "ref": { "kind": "warehouse", "tab": "docs" } }
+        ]
+      },
+      "people": {
+        "state": "risk",
+        "count": 1,
+        "items": [
+          { "title": "Форум: звукорежиссёр не подтверждён", "detail": "Дарья Соколова приглашена · репетиция 11 июн 18:00", "severity": "risk", "ref": { "kind": "project", "id": "forum", "tab": "crew" } }
+        ]
+      },
+      "money": {
+        "state": "ok",
+        "count": 0,
+        "items": [
+          { "title": "Просроченных долгов нет", "detail": "ближайший срок — Форум, 5 263 € до 13 июн", "severity": "ok", "ref": { "kind": "finance", "tab": "debts" } }
+        ]
+      }
+    },
+    "nextProject": {
+      "title": "Монтаж Форума",
+      "when": "завтра 07:00",
+      "projectId": "forum",
+      "primaryAction": { "label": "К окну разгрузки", "ref": { "kind": "project", "id": "forum", "tab": "overview" } }
+    },
+    "readiness": [
+      { "label": "Оборудование", "value": "64/64", "ok": true, "tip": "СК-1184 собрана, сканирование 10 июн 09:15" },
+      { "label": "Монтажники", "value": "6/6", "ok": true, "tip": "Монтажники назначены на 07:00–19:00" },
+      { "label": "Окно разгрузки", "value": "до 16:00", "ok": false, "tip": "Площадка не ответила · Анна Ремизова" },
+      { "label": "Кабина 12 июн", "value": "до 18:00", "ok": false, "tip": "Решение по третьей кабине · Илья Гордеев" }
+    ],
+    "events": [
+      { "date": "2026-06-11", "time": "07:00", "title": "Форум «Север-Энерго» · монтаж", "place": "Belexpocentar, Зал B", "lines": [ { "kind": "risk", "text": "Окно разгрузки не подтверждено" } ], "ref": { "kind": "project", "id": "forum" } },
+      { "date": "2026-06-12", "time": "10:00", "title": "Форум · день 2", "place": "Пленарный зал и две переговорные", "lines": [ { "kind": "risk", "text": "Третья кабина перевода не найдена" } ], "ref": { "kind": "project", "id": "forum" } },
+      { "date": "2026-06-13", "time": "09:00", "title": "Концерт «Белые ночи»", "place": "Летняя сцена, Ада Циганлия", "lines": [ { "kind": "risk", "text": "Дефицит 1 ULXD без возврата «Медтех»" } ], "ref": { "kind": "project", "id": "white-nights" } },
+      { "date": "2026-06-14", "time": "12:00", "title": "Корпоратив «Т-Логистик»", "place": "вилла «Авала» · без координат", "lines": [ { "kind": "none", "text": "Нет данных: люди, площадка, транспорт" } ], "ref": { "kind": "project", "id": "t-logistic" } },
+      { "date": "2026-06-14", "time": "14:00", "title": "Презентация «Арт-Квартал»", "place": "Предварительно · Belexpocentar", "lines": [ { "kind": "risk", "text": "Ответ клиента до 11 июн 12:00" }, { "kind": "none", "text": "Нет данных: оборудование, люди, площадка, транспорт" } ], "ref": { "kind": "project", "id": "art-kvartal" } },
+      { "date": "2026-06-19", "time": "08:00", "title": "Выпускной Белградского университета", "place": "Сава Центар", "lines": [ { "kind": "none", "text": "Нет данных: люди, транспорт" } ], "ref": { "kind": "project", "id": "graduation" } }
+    ]
+  },
+
+  "GET /api/today/quick-actions": [
+    { "title": "Выдача ВЫД-0412", "subtitle": "завтра 06:30 · собрано 64/64", "ref": { "kind": "warehouse", "tab": "docs", "id": "VYD-0412" } },
+    { "title": "Связаться с клиентом", "subtitle": "«Арт-Квартал» · ответ до 11 июн", "ref": { "kind": "projects", "tab": "list", "filter": "draft" } }
+  ],
+
+  "GET /api/activity?limit=10": [
+    { "at": "2026-06-10T10:32:00+02:00", "actor": { "name": "Максим Белов", "initials": "МБ" }, "title": "Запрос доступности", "context": "LED-бары · 12–14 июн · звонок", "kind": "info" },
+    { "at": "2026-06-10T09:15:00+02:00", "actor": { "name": "Ольга Ким", "initials": "ОК" }, "title": "СК-1184 собрана", "context": "Форум · 64 из 64, сканирование", "kind": "ok" },
+    { "at": "2026-06-10T08:40:00+02:00", "actor": { "name": "Е. Соколова", "initials": "ЕС" }, "title": "Письмо клиента", "context": "Форум: второй экран в Переговорную 1", "kind": "info" },
+    { "at": "2026-06-09T21:00:00+02:00", "actor": { "name": "Ольга Ким", "initials": "ОК" }, "title": "Возврат не поступил", "context": "«Медтех» · 3 × ULXD · ожидался 9 июн 20:00", "kind": "risk" }
+  ],
+
+  "GET /api/finance/profit-series": "Считать из profit-daily.json: по умолчанию режим «М» = 11 мая – 10 июн 2026, корзины по неделям (span ≤ 14 дн → дни, ≤ 190 → недели, иначе месяцы), последняя корзина partial. Итог за период должен быть 11 940 €, previousTotal — те же 31 день до 11 мая. Подпись сравнения: «+81% к прошлому месяцу»."
+}

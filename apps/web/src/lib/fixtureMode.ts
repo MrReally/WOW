@@ -1,0 +1,48 @@
+// `?fixture=demo`: a read-only demo mode shared by every backoffice screen (spec/08-parity-method.md, step 3).
+// Read once per page load, like the older `?demo` switch: following links inside the app keeps it on, a reload without
+// the parameter turns it off. Nothing is ever sent to the server in this mode, and "now" is frozen at the reference time.
+import type { Finance } from "@sever/contracts";
+import { buildProfitSeries } from "@sever/contracts";
+
+export const FIXTURE_MODE = new URLSearchParams(window.location.search).get("fixture") === "demo";
+/** 10 June 2026, 10:40 Europe/Belgrade: the moment every reference screenshot was taken at. */
+export const FIXTURE_NOW = Date.parse("2026-06-10T10:40:00+02:00");
+/** Current time of the UI: real time normally, frozen in the demo mode. */
+export const uiNow = () => (FIXTURE_MODE ? FIXTURE_NOW : Date.now());
+
+class FixtureError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+
+const ME = {
+  user: { id: "fixture-user", email: null, telegramId: null, telegramUsername: null, displayName: "Максим Белов", roleId: null, roleName: "менеджер проектов", firstName: "Максим", lastName: "Белов", patronymic: null, nickname: null, phone: null, hourlyRateEUR: null, mustChangePassword: false, active: true, usePhotoAsAvatar: false, photoUrl: null },
+  permissions: ["apex.view", "operations.view", "warehouse.view", "supplies.view", "venues.view", "projects.view", "projects.manage", "people.view", "finance.view", "backoffice.access"],
+  isOwner: false,
+};
+/** Shell counters that are not part of the Today answers. */
+const SUPPLIES_STOCK = [{ itemId: "fog", warehouseId: "w", needsReorder: true }, { itemId: "bat", warehouseId: "w", needsReorder: true }, { itemId: "tape", warehouseId: "w", needsReorder: false }];
+
+type Fixtures = { today: Record<string, unknown>; daily: Finance.ProfitDayDTO[] };
+let loaded: Promise<Fixtures> | null = null;
+const load = () => (loaded ??= Promise.all([import("../backoffice2/fixtures/today.json"), import("../backoffice2/fixtures/profit-daily.json")]).then(([today, daily]) => ({ today: today.default as Record<string, unknown>, daily: daily.default as Finance.ProfitDayDTO[] })));
+
+export async function fixtureRequest<T>(method: string, path: string): Promise<T> {
+  if (method !== "GET") throw new FixtureError(403, "Демо-режим только читает");
+  const url = new URL(path, "https://fixture.local");
+  const { today, daily } = await load();
+  switch (url.pathname) {
+    case "/api/people/me": return ME as T;
+    case "/api/notifications/unread-count": return { count: 3 } as T;
+    case "/api/notifications": return [] as T;
+    case "/api/supplies/stock": return SUPPLIES_STOCK as T;
+    case "/api/app-settings/date-time": return { dateFormat: "DD.MM.YYYY", timeFormat: "24h" } as T;
+    case "/api/today": return today["GET /api/today"] as T;
+    case "/api/today/quick-actions": return today["GET /api/today/quick-actions"] as T;
+    case "/api/activity": return today["GET /api/activity?limit=10"] as T;
+    case "/api/finance/profit-series": {
+      const bucket = (url.searchParams.get("bucket") ?? "day") as Finance.ProfitBucket;
+      return buildProfitSeries(daily, { from: url.searchParams.get("from")!, to: url.searchParams.get("to")!, bucket, now: FIXTURE_NOW }) as T;
+    }
+    default: throw new FixtureError(404, `Нет демо-данных для ${url.pathname}`);
+  }
+}

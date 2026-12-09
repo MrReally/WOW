@@ -220,11 +220,20 @@ test("project search includes venue matches and loads another page", async ({ pa
   await expect(page.getByRole("link", { name: "Второй" })).toBeVisible();
 });
 
-test("today shows actual problems and upcoming projects", async ({ page }, testInfo) => {
-  await page.route("**/api/backoffice/today", route => route.fulfill({ json: { problems: [{ id: "problem-1", title: "Проблема", detail: "Нужно проверить", resolved: false }], current: [], upcoming: [{ project: { id: "p1", name: "Следующий проект", startsAt: null, endsAt: null }, clientName: "Клиент" }], debts: [], financeSummary: {} } }));
-  await page.goto("/backoffice-v2");
-  await expect(page.getByText("Нужно проверить")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Следующий проект" })).toBeVisible();
+test("today matches the reference content in the read-only demo mode", async ({ page }, testInfo) => {
+  await page.goto("/backoffice-v2?fixture=demo");
+  await expect(page.getByRole("heading", { name: "Ближайшие события" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Последние действия" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Проекты: / })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Проекты: / })).toBeVisible();
+  await expect(page.getByText("за период")).toBeVisible();
+  await expect(page.getByText("11 940 €")).toBeVisible();
+  await expect(page.getByText("+81% к прошлому месяцу")).toBeVisible();
+  // The demo never writes: a hover popup lists the tile items and each leads to its reference.
+  await page.getByRole("link", { name: /Проекты: / }).hover();
+  await expect(page.getByRole("dialog", { name: /Проекты: / }).getByRole("link")).toHaveCount(3);
+  await page.getByRole("button", { name: "Выбрать период" }).click();
+  await expect(page.getByRole("dialog", { name: "Выбор периода" })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("today.png") });
 });
 

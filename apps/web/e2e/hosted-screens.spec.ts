@@ -34,15 +34,12 @@ for (const path of ["/backoffice-v2/finance?tab=accounts", "/backoffice-v2/finan
   });
 }
 
-test("today shows current rentals, finance and resolves a lost unit", async ({ page }) => {
-  const project = { id: "p1", name: "Форум", clientId: "c1", venueId: null, status: "confirmed", operationStage: "prep", startsAt: null, endsAt: null, note: null };
-  const resolved: string[] = [];
-  await page.route("**/api/backoffice/today", route => route.fulfill({ json: { generatedAt: "2026-12-05T10:00:00Z", current: [{ project, clientName: "Клиент А", unitsOnProject: 4, finance: null }], upcoming: [], debts: [{ projectId: "p1", projectName: "Форум", clientName: "Клиент А", debtEUR: 300 }], financeSummary: { revenueEUR: 1000, paidEUR: 0, clientDebtEUR: 300, recordedCostEUR: 400, contractorDebtEUR: 50, profitAfterRecordedCostEUR: 600, accountBalances: [{ currency: "EUR", balance: 125 }] }, problems: [{ id: "pr1", kind: "unit_lost", severity: "high", title: "Утеря SN-9", detail: "Не вернулся", refs: {}, resolved: false, createdAt: "2026-12-01T00:00:00Z", resolvedAt: null }] } }));
-  await page.route("**/api/equipment/problems/pr1/resolve", route => { resolved.push("pr1"); return route.fulfill({ json: {} }); });
+test("today keeps its empty states inside the same blocks", async ({ page }) => {
+  await page.route("**/api/today", route => route.fulfill({ json: { directions: { projects: { state: "ok", count: 0, items: [] }, warehouse: { state: "ok", count: 0, items: [] }, people: { state: "ok", count: 0, items: [] }, money: { state: "ok", count: 0, items: [] } }, nextProject: null, readiness: [], events: [] } }));
+  await page.route("**/api/today/quick-actions", route => route.fulfill({ json: [] }));
+  await page.route("**/api/activity**", route => route.fulfill({ json: [] }));
   await page.goto("/backoffice-v2");
-  await expect(page.getByRole("link", { name: "Форум" }).first()).toBeVisible();
-  await expect(page.getByText("Утеря SN-9")).toBeVisible();
-  await expect(page.getByText("Выручка")).toBeVisible();
-  await page.getByRole("button", { name: "Скрыть" }).click();
-  await expect.poll(() => resolved.length).toBe(1);
+  await expect(page.getByText("Нет событий на 10 дней")).toBeVisible();
+  await expect(page.getByText("Пока нет действий")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ближайшие события" })).toBeVisible();
 });

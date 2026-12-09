@@ -1,3 +1,4 @@
+import { FIXTURE_MODE, fixtureRequest } from "./fixtureMode.ts";
 const BASE = import.meta.env.VITE_API_URL ?? "";
 const DEMO = import.meta.env.VITE_DEMO_MODE === "true" || new URLSearchParams(window.location.search).has("demo");
 
@@ -128,6 +129,7 @@ export class ApiError extends Error {
 }
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  if (FIXTURE_MODE) return fixtureRequest<T>(method, path).catch((error: { status?: number; message?: string }) => { throw new ApiError("fixture", error.message ?? "fixture", error.status ?? 500); });
   if (DEMO) return Promise.resolve(demoResponse<T>(method, path, body));
   // Fastify rejects a JSON content type with an empty body (500), so only declare JSON when there is one.
   const headers: Record<string, string> = body === undefined ? {} : { "Content-Type": "application/json" };
@@ -159,6 +161,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 }
 
 export async function authenticatedFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  if (FIXTURE_MODE) return new Response(JSON.stringify(await request(init.method ?? "GET", path)), { status: 200, headers: { "Content-Type": "application/json" } });
   if (DEMO) return new Response(JSON.stringify(demoResponse(init.method ?? "GET", path)), { status: 200, headers: { "Content-Type": "application/json" } });
   const headers = new Headers(init.headers);
   const token = getToken();

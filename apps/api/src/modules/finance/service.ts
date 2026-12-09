@@ -1,5 +1,5 @@
 import type { Finance, Currency } from "@sever/contracts";
-import { BASE_CURRENCY } from "@sever/contracts";
+import { BASE_CURRENCY, buildProfitSeries } from "@sever/contracts";
 import { one, query, tx, type Sql } from "../../core/db.js";
 import { BadRequest, Conflict, NotFound } from "../../core/errors.js";
 import type { EventBus } from "../../core/eventBus.js";
@@ -574,52 +574,24 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
     async profitSeries({ from, to, bucket }) {
       const fromMs = Date.parse(from), toMs = Date.parse(to);
       if (!Number.isFinite(fromMs) || !Number.isFinite(toMs) || toMs <= fromMs) throw BadRequest("некорректный период");
-      const unit = bucket === "day" ? "1 day" : bucket === "week" ? "1 week" : "1 month";
-      const maxBuckets = bucket === "day" ? 400 : 200;
-      if ((toMs - fromMs) / (bucket === "day" ? 86_400_000 : bucket === "week" ? 604_800_000 : 2_592_000_000) > maxBuckets) throw BadRequest("слишком длинный период");
+      const dayCount = (toMs - fromMs) / 86_400_000;
+      if (dayCount / (bucket === "day" ? 1 : bucket === "week" ? 7 : 30) > (bucket === "day" ? 400 : 200)) throw BadRequest("слишком длинный период");
+      // One query of per-day money for the period and the same-length period before it; the buckets are built by the
+      // shared pure function, so the `?fixture=demo` client mode draws exactly what the server would.
       const tz = "Europe/Belgrade";
-      const rows = await query<{ start: Date; end: Date; projects: string; revenue: string; cost: string }>(
+      const rows = await query<{ day: string; projects: string; revenue: string; cost: string }>(
         db,
-        `WITH buckets AS (
-           SELECT gs AS local_start FROM generate_series(date_trunc($3, $1::timestamptz AT TIME ZONE '${tz}'), date_trunc($3, ($2::timestamptz - interval '1 millisecond') AT TIME ZONE '${tz}'), $4::interval) gs
-         ), agg AS (
-           SELECT date_trunc($3, created_at AT TIME ZONE '${tz}') AS local_start,
-                  COALESCE(SUM(amount_eur) FILTER (WHERE kind='income' AND category='rental_revenue'),0) AS revenue,
-                  COALESCE(SUM(amount_eur) FILTER (WHERE kind='expense' AND category<>'adjustment' AND transfer_id IS NULL),0) AS cost,
-                  COUNT(DISTINCT project_id) FILTER (WHERE kind='income' AND category='rental_revenue') AS projects
-           FROM finance.transactions
-           WHERE voided_at IS NULL AND created_at >= $1 AND created_at < $2
-           GROUP BY 1
-         )
-         SELECT (b.local_start AT TIME ZONE '${tz}') AS start, ((b.local_start + $4::interval) AT TIME ZONE '${tz}') AS "end",
-                COALESCE(a.projects,0)::text AS projects, COALESCE(a.revenue,0)::text AS revenue, COALESCE(a.cost,0)::text AS cost
-         FROM buckets b LEFT JOIN agg a USING (local_start) ORDER BY b.local_start`,
-        [from, to, bucket, unit]
+        `SELECT to_char(created_at AT TIME ZONE '${tz}', 'YYYY-MM-DD') AS day,
+                COUNT(DISTINCT project_id) FILTER (WHERE kind='income' AND category='rental_revenue')::text AS projects,
+                COALESCE(SUM(amount_eur) FILTER (WHERE kind='income' AND category='rental_revenue'),0)::text AS revenue,
+                COALESCE(SUM(amount_eur) FILTER (WHERE kind='expense' AND category<>'adjustment' AND transfer_id IS NULL),0)::text AS cost
+         FROM finance.transactions
+         WHERE voided_at IS NULL AND created_at >= $1 AND created_at < $2
+         GROUP BY 1`,
+        [new Date(fromMs - (toMs - fromMs) - 86_400_000).toISOString(), to]
       );
-      const round = (n: number) => Math.round(n * 100) / 100;
-      const points = rows.map((row) => {
-        const revenueEUR = round(Number(row.revenue)), costEUR = round(Number(row.cost));
-        return {
-          start: row.start.toISOString(), end: row.end.toISOString(), projects: Number(row.projects), revenueEUR, profitEUR: round(revenueEUR - costEUR),
-          partial: row.start.getTime() < fromMs || row.end.getTime() > toMs || row.end.getTime() > Date.now(),
-        };
-      });
-      const totalOf = async (a: string, b: string) => {
-        const row = await one<{ projects: string; revenue: string; cost: string; entries: string }>(
-          db,
-          `SELECT COUNT(DISTINCT project_id) FILTER (WHERE kind='income' AND category='rental_revenue')::text AS projects,
-                  COALESCE(SUM(amount_eur) FILTER (WHERE kind='income' AND category='rental_revenue'),0)::text AS revenue,
-                  COALESCE(SUM(amount_eur) FILTER (WHERE kind='expense' AND category<>'adjustment' AND transfer_id IS NULL),0)::text AS cost,
-                  COUNT(*)::text AS entries
-           FROM finance.transactions WHERE voided_at IS NULL AND created_at >= $1 AND created_at < $2`,
-          [a, b]
-        );
-        const revenueEUR = round(Number(row?.revenue ?? 0)), costEUR = round(Number(row?.cost ?? 0));
-        return { entries: Number(row?.entries ?? 0), total: { projects: Number(row?.projects ?? 0), revenueEUR, costEUR, profitEUR: round(revenueEUR - costEUR) } };
-      };
-      const current = await totalOf(from, to);
-      const previous = await totalOf(new Date(fromMs - (toMs - fromMs)).toISOString(), from);
-      return { from, to, bucket, points, total: current.total, previousTotal: previous.entries > 0 ? previous.total : null };
+      const days = rows.map(row => ({ date: row.day, projects: Number(row.projects), revenueEUR: Number(row.revenue), profitEUR: Number(row.revenue) - Number(row.cost) }));
+      return buildProfitSeries(days, { from, to, bucket });
     },
 
     async outstandingDebts() {

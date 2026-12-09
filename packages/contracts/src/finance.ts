@@ -377,6 +377,69 @@ export interface ProfitSeriesDTO {
   previousTotal: { projects: number; revenueEUR: number; costEUR: number; profitEUR: number } | null;
 }
 
+/** One Europe/Belgrade calendar day of already-aggregated, non-voided money (input of {@link buildProfitSeries}). */
+export interface ProfitDayDTO { date: string; projects: number; revenueEUR: number; profitEUR: number }
+
+const PROFIT_TZ = "Europe/Belgrade";
+const PROFIT_DAY_MS = 86_400_000;
+const profitLocalDate = (ms: number) => new Intl.DateTimeFormat("en-CA", { timeZone: PROFIT_TZ }).format(new Date(ms));
+const profitDayNumber = (date: string) => Math.round(Date.parse(`${date}T00:00:00Z`) / PROFIT_DAY_MS);
+const profitAddMonths = (day: number, count: number) => { const x = new Date(day * PROFIT_DAY_MS); return Math.round(Date.UTC(x.getUTCFullYear(), x.getUTCMonth() + count, x.getUTCDate()) / PROFIT_DAY_MS); };
+/** Instant of local midnight (Europe/Belgrade) at the start of a day number. */
+function profitMidnightOf(day: number): number {
+  const wall = day * PROFIT_DAY_MS;
+  let guess = wall;
+  for (let i = 0; i < 3; i++) {
+    const parts = new Intl.DateTimeFormat("en-US", { timeZone: PROFIT_TZ, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(new Date(guess));
+    const get = (type: string) => Number(parts.find(part => part.type === type)!.value);
+    guess += wall - Date.UTC(get("year"), get("month") - 1, get("day"), get("hour"), get("minute"), get("second"));
+  }
+  return guess;
+}
+
+/**
+ * B2: buckets daily profit into a series. Shared by the server (daily rows from SQL) and by the `?fixture=demo` mode of the
+ * web client (daily rows from a fixture), so both draw exactly the same chart.
+ * Buckets start at the Belgrade day of `from`: 1 day, 7 days or 1 calendar month each; the last one is clipped to `to`.
+ * `projects` is the sum of the daily project counts. `previousTotal` covers the same-length period right before `from`
+ * and is null when that period had no money at all.
+ */
+export function buildProfitSeries(days: ProfitDayDTO[], input: { from: ISODateTime; to: ISODateTime; bucket: ProfitBucket; now?: number }): ProfitSeriesDTO {
+  const now = input.now ?? Date.now();
+  const fromDay = profitDayNumber(profitLocalDate(Date.parse(input.from)));
+  const toDay = profitDayNumber(profitLocalDate(Date.parse(input.to) - 1));
+  const byDay = new Map(days.map(day => [profitDayNumber(day.date), day]));
+  const sum = (a: number, b: number) => {
+    const out = { projects: 0, revenueEUR: 0, profitEUR: 0, active: false };
+    for (let day = a; day <= b; day++) {
+      const row = byDay.get(day);
+      if (!row) continue;
+      out.projects += row.projects; out.revenueEUR += row.revenueEUR; out.profitEUR += row.profitEUR;
+      if (row.projects || row.revenueEUR || row.profitEUR) out.active = true;
+    }
+    return out;
+  };
+  const round = (n: number) => Math.round(n * 100) / 100;
+  const asTotal = (value: ReturnType<typeof sum>) => ({ projects: value.projects, revenueEUR: round(value.revenueEUR), costEUR: round(value.revenueEUR - value.profitEUR), profitEUR: round(value.profitEUR) });
+  const points: ProfitSeriesPointDTO[] = [];
+  for (let start = fromDay; start <= toDay;) {
+    const next = input.bucket === "day" ? start + 1 : input.bucket === "week" ? start + 7 : profitAddMonths(start, 1);
+    const last = Math.min(next - 1, toDay);
+    const value = sum(start, last);
+    const end = profitMidnightOf(last + 1);
+    points.push({ start: new Date(profitMidnightOf(start)).toISOString(), end: new Date(end).toISOString(), projects: value.projects, revenueEUR: round(value.revenueEUR), profitEUR: round(value.profitEUR), partial: end > now || next - 1 > toDay });
+    start = next;
+  }
+  const length = toDay - fromDay + 1;
+  const previous = sum(fromDay - length, fromDay - 1);
+  return { from: input.from, to: input.to, bucket: input.bucket, points, total: asTotal(sum(fromDay, toDay)), previousTotal: previous.active ? asTotal(previous) : null };
+}
+
+/** Europe/Belgrade calendar date (YYYY-MM-DD) of an instant. */
+export const belgradeDate = (ms: number): string => profitLocalDate(ms);
+/** Instant of local midnight (Europe/Belgrade) at the start of a YYYY-MM-DD date. */
+export const belgradeDayStart = (date: string): ISODateTime => new Date(profitMidnightOf(profitDayNumber(date))).toISOString();
+
 export interface FinanceService {
   /** B2: revenue (rental revenue) and profit (revenue − non-voided expenses, frozen EUR) per bucket in Europe/Belgrade. */
   profitSeries(input: { from: ISODateTime; to: ISODateTime; bucket: ProfitBucket }): Promise<ProfitSeriesDTO>;

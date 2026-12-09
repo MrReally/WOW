@@ -1,0 +1,10 @@
+{
+  "ref": "docs/design-v2/design/reference-html/01-today.html",
+  "url": "http://localhost:5199/backoffice-v2?fixture=demo",
+  "viewport": "1440x900",
+  "mismatchPct": 0.75,
+  "threshold": 2,
+  "missingTexts": [],
+  "extraTexts": [],
+  "pass": true
+}

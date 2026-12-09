@@ -1,0 +1,10 @@
+{
+  "ref": "docs/design-v2/design/reference-html/01b-today-hover-projects.html",
+  "url": "http://localhost:5199/backoffice-v2?fixture=demo",
+  "viewport": "1440x900",
+  "mismatchPct": 0.82,
+  "threshold": 2,
+  "missingTexts": [],
+  "extraTexts": [],
+  "pass": true
+}

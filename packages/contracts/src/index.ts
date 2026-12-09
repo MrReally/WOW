@@ -20,7 +20,7 @@ export { UNIT_STATUSES } from "./equipment.js";
 export { OPERATION_UNIT_MARK_STATUSES, PROJECT_CHECKLIST_GROUPS, PROJECT_STATUSES, PROJECT_WORKFLOW_STATUSES, PROJECT_TASK_STATUSES, projectRentalDays, projectServiceSkipsStage } from "./projects.js";
 export { PLAN_LAYERS } from "./plans.js";
 export { ADVANCED_NOTIFICATION_EVENTS, NOTIFICATION_KINDS } from "./notifications.js";
-export { amountAfterDiscountEUR, discountAmountEUR } from "./finance.js";
+export { amountAfterDiscountEUR, belgradeDate, belgradeDayStart, buildProfitSeries, discountAmountEUR } from "./finance.js";
 export { DATE_FORMATS, DEFAULT_DATE_TIME_SETTINGS, DEFAULT_PROJECT_NAME_TEMPLATE, SEVER_TIME_ZONE, formatDateValue, formatTimeValue, formatDateTimeValue, formatDateRangeValue, formatProjectName } from "./appSettings.js";
 
 // Apex is a read-only aggregator over other modules — its DTO lives here too.
@@ -56,24 +56,31 @@ export interface ApexFinanceSummaryDTO {
 }
 
 // ── "Сегодня" (design v2): B1 summary, B6 quick actions, B7 activity ──────────
-import type { ProblemSeverity } from "./common.js";
-
 export type TodayDirectionKey = "projects" | "warehouse" | "people" | "money";
-export type TodayRefKind = "project" | "problem" | "warehouse" | "debt" | "people";
-export interface TodayRef { kind: TodayRefKind; id: ID; tab?: string }
-export interface TodayItemDTO { title: string; detail: string; severity: ProblemSeverity; /** Deadline for fixing it; null when none can be derived. */ dueAt: ISODateTime | null; ref: TodayRef }
+/** Where a Today item leads. `kind` picks the section, `tab` the tab inside it, `filter` a list filter. */
+export type TodayRefKind = "project" | "problem" | "warehouse" | "debt" | "people" | "venues" | "finance" | "projects";
+export interface TodayRef { kind: TodayRefKind; id?: ID; tab?: string; filter?: string }
+/** risk = needs a decision, none = no data to judge, ok = fine. */
+export type TodaySeverity = "risk" | "ok" | "none";
+export interface TodayItemDTO { title: string; detail: string; severity: TodaySeverity; ref: TodayRef }
 export interface TodayDirectionDTO { state: "risk" | "ok" | "none"; count: number; items: TodayItemDTO[] }
 export interface TodayProblemDTO extends Problem { /** Start of the linked upcoming project, otherwise null. */ dueAt: ISODateTime | null; /** True when the owner may close it from Today (losses only: the existing "hide" action). */ closable: boolean }
-export interface TodayEventDTO { projectId: ID; name: string; startsAt: ISODateTime; endsAt: ISODateTime | null; venueId: ID | null; /** One-line problem, or null. */ problem: string | null }
-export interface TodayReadinessDTO { key: "equipment" | "crew"; done: number; total: number }
+export interface TodayEventLineDTO { kind: "risk" | "none"; text: string }
+/** A project starting within the next 10 days. `date` is the Europe/Belgrade day (YYYY-MM-DD), `time` is HH:MM. */
+export interface TodayEventDTO { date: string; time: string; title: string; place: string; lines: TodayEventLineDTO[]; ref: TodayRef }
+/** One readiness chip of the next project; `ok=false` is shown orange with the deadline in `value`. */
+export interface TodayReadinessDTO { label: string; value: string; ok: boolean; tip: string }
+export interface TodayNextProjectDTO { title: string; /** Human phrase, e.g. "завтра 07:00". */ when: string; projectId: ID; primaryAction: { label: string; ref: TodayRef } }
 export interface TodayDTO {
-  generatedAt: ISODateTime;
+  generatedAt?: ISODateTime;
   directions: Record<TodayDirectionKey, TodayDirectionDTO>;
-  nextProject: { id: ID; name: string; clientName: string; startsAt: ISODateTime } | null;
+  nextProject: TodayNextProjectDTO | null;
   readiness: TodayReadinessDTO[];
   /** Projects starting within the next 10 days. */
   events: TodayEventDTO[];
-  problems: TodayProblemDTO[];
+  /** Open problems with deadlines (used by Projects · Problems; not drawn on Today). */
+  problems?: TodayProblemDTO[];
 }
 export interface TodayQuickActionDTO { title: string; subtitle: string; ref: TodayRef }
-export interface ActivityItemDTO { at: ISODateTime; actor: string | null; title: string; context: string }
+export interface ActivityActorDTO { name: string; initials: string }
+export interface ActivityItemDTO { at: ISODateTime; actor: ActivityActorDTO | null; title: string; context: string; kind: "ok" | "risk" | "info" }

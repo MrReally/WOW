@@ -5,6 +5,7 @@ import type {
   Finance,
   People,
   Projects,
+  Venues,
   Problem,
   Currency,
   TodayDTO,
@@ -22,6 +23,8 @@ export interface ApexDeps {
   projects: Projects.ProjectsService;
   finance: Finance.FinanceService;
   people: People.PeopleService;
+  /** Optional: names of project venues for the event list on Today. */
+  venues?: Venues.VenuesService;
 }
 
 export interface ApexService {
@@ -39,11 +42,12 @@ export function createApexService(deps: ApexDeps): ApexService {
     const now = Date.now();
     const dashboard = await service.dashboard(true);
     const rows = [...dashboard.current, ...dashboard.upcoming].filter(row => !row.project.startsAt || Date.parse(row.project.startsAt) <= now + 10 * 86_400_000);
-    const [assignmentList, reservationList] = await Promise.all([
+    const [assignmentList, reservationList, venueList] = await Promise.all([
       Promise.all(rows.map(row => deps.projects.listAssignments(row.project.id).catch(() => []))),
       Promise.all(rows.map(row => deps.projects.listReservations(row.project.id).catch(() => []))),
+      deps.venues ? deps.venues.list().catch(() => []) : Promise.resolve([]),
     ]);
-    return { now, dashboard, assignments: new Map(rows.map((row, index) => [row.project.id, assignmentList[index]!])), reservations: new Map(rows.map((row, index) => [row.project.id, reservationList[index]!])) };
+    return { now, dashboard, assignments: new Map(rows.map((row, index) => [row.project.id, assignmentList[index]!])), reservations: new Map(rows.map((row, index) => [row.project.id, reservationList[index]!])), venues: new Map(venueList.map(venue => [venue.id, venue.name])) };
   };
   const service: ApexService = {
     async today() { return buildToday(await todayInput()); },
