@@ -1,0 +1,10 @@
+{
+  "ref": "docs/design-v2/design/reference-html/01c-today-profit-calendar.html",
+  "url": "https://my.chvzh52.xyz/backoffice-v2?fixture=demo",
+  "viewport": "1440x900",
+  "mismatchPct": 1.11,
+  "threshold": 2,
+  "missingTexts": [],
+  "extraTexts": [],
+  "pass": true
+}
