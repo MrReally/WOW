@@ -1,0 +1,6 @@
+{
+  "vehicles": [
+    { "id": "vf-1", "plateNumber": "BG 1234-AB", "model": "Mercedes Sprinter", "requiredLicenseCategory": "B", "fuelType": "diesel", "consumptionLPer100Km": 10.5, "depreciationEURPerKm": 0.12, "active": true, "createdAt": "2026-06-01T00:00:00Z" },
+    { "id": "vf-2", "plateNumber": "BG 5678-CD", "model": "Iveco Daily 5 т", "requiredLicenseCategory": "C", "fuelType": "diesel", "consumptionLPer100Km": 14, "depreciationEURPerKm": 0.19, "active": true, "createdAt": "2026-06-01T00:00:00Z" }
+  ]
+}

@@ -4,7 +4,7 @@ import { Button, Card, Chip, EmptyState, Field, Input, Loading, Sheet } from "..
 import { useSession } from "../../app/session.ts";
 import { AddressInput } from "../places/AddressInput.tsx";
 import { useArchiveVenue, useCreateVenue, useDeleteVenue, useUpdateVenue, useVenues } from "../plans/hooks.ts";
-import { FleetManager } from "../settings/components/FleetManager.tsx";
+import { FleetDirectoryPage } from "./FleetDirectoryPage.tsx";
 import { useI18n } from "../../app/i18n.tsx";
 import { useQuery } from "@tanstack/react-query";
 import type { Projects } from "@sever/contracts";
@@ -35,7 +35,7 @@ export function VenuesPage({ tab = "places" }: { tab?: "places" | "fleet" | "arc
   const rows=modeRows
     .filter(venue=>!query.trim()||[venue.name,venue.address,venue.contacts].some(value=>value?.toLowerCase().includes(query.trim().toLowerCase())));
   const selected=(venues.data??[]).find(venue=>venue.id===selectedId)??null;
-  if (tab === "fleet") return <div className="venues-v2 venues-v2--fleet"><FleetManager /></div>;
+  if (tab === "fleet") return <FleetDirectoryPage />;
   return <div className="stack venues-page venues-v2">
     {!selected&&<>
     <div className="venues-v2__toolbar"><Input value={query} onChange={event=>setQuery(event.target.value)} placeholder={t("bo2.dir.searchPlaces")}/><span>{rows.length} {t("bo2.dir.records")}</span>{can("venues.manage")&&<Button onClick={()=>setCreating(true)}>{t("bo2.dir.addPlace")}</Button>}</div>

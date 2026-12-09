@@ -22,21 +22,21 @@ const ME = {
 /** Shell counters that are not part of the Today answers. */
 const SUPPLIES_STOCK = [{ itemId: "fog", warehouseId: "w", needsReorder: true }, { itemId: "bat", warehouseId: "w", needsReorder: true }, { itemId: "tape", warehouseId: "w", needsReorder: false }];
 
-type Fixtures = { today: Record<string, unknown>; daily: Finance.ProfitDayDTO[]; venues: { venues: unknown[]; projectCounts: Record<string, number>; fleet: unknown[] } };
+type Fixtures = { today: Record<string, unknown>; daily: Finance.ProfitDayDTO[]; venues: { venues: unknown[]; projectCounts: Record<string, number> }; fleet: { vehicles: unknown[] } };
 let loaded: Promise<Fixtures> | null = null;
-const load = () => (loaded ??= Promise.all([import("../backoffice2/fixtures/today.json"), import("../backoffice2/fixtures/profit-daily.json"), import("../backoffice2/fixtures/60-venues.json")]).then(([today, daily, venues]) => ({ today: today.default as Record<string, unknown>, daily: daily.default as Finance.ProfitDayDTO[], venues: venues.default })));
+const load = () => (loaded ??= Promise.all([import("../backoffice2/fixtures/today.json"), import("../backoffice2/fixtures/profit-daily.json"), import("../backoffice2/fixtures/60-venues.json"), import("../backoffice2/fixtures/61-venues-fleet.json")]).then(([today, daily, venues, fleet]) => ({ today: today.default as Record<string, unknown>, daily: daily.default as Finance.ProfitDayDTO[], venues: venues.default, fleet: fleet.default })));
 
 export async function fixtureRequest<T>(method: string, path: string): Promise<T> {
   if (method !== "GET") throw new FixtureError(403, "Демо-режим только читает");
   const url = new URL(path, "https://fixture.local");
-  const { today, daily, venues } = await load();
+  const { today, daily, venues, fleet } = await load();
   switch (url.pathname) {
     case "/api/people/me": return ME as T;
     case "/api/notifications/unread-count": return { count: 3 } as T;
     case "/api/notifications": return [] as T;
     case "/api/supplies/stock": return SUPPLIES_STOCK as T;
     case "/api/venues": return venues.venues as T;
-    case "/api/transport/vehicles": return venues.fleet as T;
+    case "/api/transport/vehicles": return fleet.vehicles as T;
     case "/api/projects": return Object.entries(venues.projectCounts).flatMap(([venueId, count]) => Array.from({ length: count }, (_, index) => ({ id: `${venueId}-${index}`, venueId }))) as T;
     case "/api/app-settings/date-time": return { dateFormat: "DD.MM.YYYY", timeFormat: "24h" } as T;
     case "/api/today": return today["GET /api/today"] as T;
