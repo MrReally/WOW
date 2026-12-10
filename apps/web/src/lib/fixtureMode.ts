@@ -22,9 +22,9 @@ const ME = {
 /** Shell counters that are not part of the Today answers. */
 const SUPPLIES_STOCK = [{ itemId: "fog", warehouseId: "w", needsReorder: true }, { itemId: "bat", warehouseId: "w", needsReorder: true }, { itemId: "tape", warehouseId: "w", needsReorder: false }];
 
-type Fixtures = { today: Record<string, unknown>; daily: Finance.ProfitDayDTO[]; venues: { venues: unknown[]; projectCounts: Record<string, number> }; fleet: { vehicles: unknown[] }; finance: { accounts: unknown[]; fx: unknown[]; debts: unknown[]; transactions: unknown[]; series: Finance.ProfitSeriesDTO } };
+type Fixtures = { today: Record<string, unknown>; daily: Finance.ProfitDayDTO[]; venues: { venues: unknown[]; projectCounts: Record<string, number> }; fleet: { vehicles: unknown[] }; finance: { accounts: unknown[]; fx: unknown[]; debts: unknown[]; transactions: unknown[]; series: Finance.ProfitSeriesDTO }; debts: { clientDebts: unknown[]; contractorDebts: unknown[] } };
 let loaded: Promise<Fixtures> | null = null;
-const load = () => (loaded ??= Promise.all([import("../backoffice2/fixtures/today.json"), import("../backoffice2/fixtures/profit-daily.json"), import("../backoffice2/fixtures/60-venues.json"), import("../backoffice2/fixtures/61-venues-fleet.json"), import("../backoffice2/fixtures/50-finance-summary.json")]).then(([today, daily, venues, fleet, finance]) => ({ today: today.default as Record<string, unknown>, daily: daily.default as Finance.ProfitDayDTO[], venues: venues.default, fleet: fleet.default, finance: finance.default as FinanceSummaryFixture })));
+const load = () => (loaded ??= Promise.all([import("../backoffice2/fixtures/today.json"), import("../backoffice2/fixtures/profit-daily.json"), import("../backoffice2/fixtures/60-venues.json"), import("../backoffice2/fixtures/61-venues-fleet.json"), import("../backoffice2/fixtures/50-finance-summary.json"), import("../backoffice2/fixtures/52-finance-debts.json")]).then(([today, daily, venues, fleet, finance, debts]) => ({ today: today.default as Record<string, unknown>, daily: daily.default as Finance.ProfitDayDTO[], venues: venues.default, fleet: fleet.default, finance: finance.default as FinanceSummaryFixture, debts: debts.default })));
 type FinanceSummaryFixture = Fixtures["finance"];
 
 const PROJECT_FIXTURE = [
@@ -45,7 +45,7 @@ const PROJECT_TOTALS: Record<string, number> = { "p-forum": 10527, "p-white": 42
 export async function fixtureRequest<T>(method: string, path: string): Promise<T> {
   if (method !== "GET") throw new FixtureError(403, "Демо-режим только читает");
   const url = new URL(path, "https://fixture.local");
-  const { today, daily, venues, fleet, finance } = await load();
+  const { today, daily, venues, fleet, finance, debts } = await load();
   switch (url.pathname) {
     case "/api/people/me": return ME as T;
     case "/api/notifications/unread-count": return { count: 3 } as T;
@@ -55,6 +55,9 @@ export async function fixtureRequest<T>(method: string, path: string): Promise<T
     case "/api/finance/accounts": return finance.accounts as T;
     case "/api/finance/fx": return finance.fx as T;
     case "/api/billing/client-debts": return finance.debts as T;
+    case "/api/contractor-debts": return debts.contractorDebts as T;
+    case "/api/equipment/contractors": return [] as T;
+    case "/api/clients": return [] as T;
     case "/api/finance/transactions": return finance.transactions as T;
     case "/api/projects": return Object.entries(venues.projectCounts).flatMap(([venueId, count]) => Array.from({ length: count }, (_, index) => ({ id: `${venueId}-${index}`, venueId }))) as T;
     case "/api/clients": return PROJECT_CLIENTS as T;

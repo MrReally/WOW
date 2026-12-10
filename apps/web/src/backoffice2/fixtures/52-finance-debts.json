@@ -1,0 +1,14 @@
+{
+  "clientDebts": [
+    { "projectId": "p-forum", "projectName": "Форум «Север-Энерго»", "clientName": "Elektro Sever d.o.o.", "revenueEUR": 10527, "prepaidEUR": 5264, "debtEUR": 5263, "due": "13 июн" },
+    { "projectId": "p-concert", "projectName": "Концерт «Белые ночи»", "clientName": "Фонд «Белые ночи»", "revenueEUR": 4200, "prepaidEUR": 0, "debtEUR": 4200, "due": "15 июн" },
+    { "projectId": "p-corp", "projectName": "Корпоратив «Т-Логистик»", "clientName": "T-Logistik a.d.", "revenueEUR": 2800, "prepaidEUR": 1400, "debtEUR": 1400, "due": "14 июн" },
+    { "projectId": "p-medtech", "projectName": "Выставка «Медтех»", "clientName": "Medtech Expo", "revenueEUR": 3900, "prepaidEUR": 3900, "debtEUR": 0, "due": "9 июн · оборудование не ..." }
+  ],
+  "contractorDebts": [
+    { "contractorId": "c-sync", "name": "«Синхрон-Сервис»", "detail": "Форум · кабина и ИК-система", "kind": "подрядчик", "due": "20 июн", "debtEUR": 128 },
+    { "contractorId": "c-kadr", "name": "«Кадр Про»", "detail": "Форум · трансляция, 3 смены", "kind": "подрядчик", "due": "20 июн", "debtEUR": 1050 },
+    { "contractorId": "c-light", "name": "«Лайтфикс»", "detail": "Ремонт PM-031, PM-032 · план", "kind": "ремонт", "due": "20 июн", "debtEUR": 215 },
+    { "contractorId": "c-forum", "name": "Команда Форума", "detail": "14 смен · ставки по ролям", "kind": "команда", "due": "14 июн", "debtEUR": 1234 }
+  ]
+}
