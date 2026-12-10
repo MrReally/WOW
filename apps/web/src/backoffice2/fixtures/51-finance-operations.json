@@ -1,0 +1,44 @@
+{
+  "accounts": [
+    {"id":"10000000-0000-4000-8000-000000000001","name":"Raiffeisen EUR","currency":"EUR","balance":18420,"createdAt":"2026-06-01T00:00:00Z"},
+    {"id":"10000000-0000-4000-8000-000000000002","name":"Касса RSD","currency":"RSD","balance":86000,"createdAt":"2026-06-01T00:00:00Z"},
+    {"id":"10000000-0000-4000-8000-000000000003","name":"Касса EUR","currency":"EUR","balance":1380,"createdAt":"2026-06-01T00:00:00Z"},
+    {"id":"10000000-0000-4000-8000-000000000004","name":"Raiffeisen RSD","currency":"RSD","balance":1245000,"createdAt":"2026-06-01T00:00:00Z"},
+    {"id":"10000000-0000-4000-8000-000000000005","name":"Wise USD","currency":"USD","balance":2150,"createdAt":"2026-06-01T00:00:00Z"}
+  ],
+  "page": {
+    "nextCursor": null,
+    "total": 201,
+    "deletedCount": 0,
+    "items": [
+      {"id":"20000000-0000-4000-8000-000000000001","accountId":"10000000-0000-4000-8000-000000000002","projectId":null,"unitId":null,"assignmentId":null,"contractorId":null,"kind":"expense","category":"other","categoryName":"Топливо","amount":7400,"currency":"RSD","fxRateToEUR":0.0085135,"amountEUR":63,"adjustmentBalanceAfter":null,"note":"Иван Котов · 2 машины","createdByUserId":null,"updatedByUserId":null,"updatedAt":null,"voidedByUserId":null,"voidedAt":null,"createdAt":"2026-06-10T08:00:00Z"},
+      {"id":"20000000-0000-4000-8000-000000000002","accountId":"10000000-0000-4000-8000-000000000003","projectId":null,"unitId":null,"assignmentId":null,"contractorId":null,"kind":"expense","category":"repair","amount":32,"currency":"EUR","fxRateToEUR":1,"amountEUR":32,"adjustmentBalanceAfter":null,"note":"капсюль","createdByUserId":null,"updatedByUserId":null,"updatedAt":null,"voidedByUserId":null,"voidedAt":null,"createdAt":"2026-06-09T08:00:00Z"},
+      {"id":"20000000-0000-4000-8000-000000000003","accountId":"10000000-0000-4000-8000-000000000001","projectId":null,"unitId":null,"assignmentId":null,"contractorId":null,"kind":"income","category":"rental_revenue","amount":1250,"currency":"EUR","fxRateToEUR":1,"amountEUR":1250,"adjustmentBalanceAfter":null,"note":"остаток","createdByUserId":null,"updatedByUserId":null,"updatedAt":null,"voidedByUserId":null,"voidedAt":null,"createdAt":"2026-06-08T08:00:00Z"},
+      {"id":"20000000-0000-4000-8000-000000000004","accountId":"10000000-0000-4000-8000-000000000001","projectId":null,"unitId":null,"assignmentId":null,"contractorId":null,"kind":"income","category":"prepayment","amount":5264,"currency":"EUR","fxRateToEUR":1,"amountEUR":5264,"adjustmentBalanceAfter":null,"note":"50% по СЧ-118","createdByUserId":null,"updatedByUserId":null,"updatedAt":null,"voidedByUserId":null,"voidedAt":null,"createdAt":"2026-06-06T08:00:00Z"},
+      {"id":"20000000-0000-4000-8000-000000000005","accountId":"10000000-0000-4000-8000-000000000001","projectId":null,"unitId":null,"assignmentId":null,"contractorId":null,"kind":"income","category":"other","transferId":"30000000-0000-4000-8000-000000000005","amount":1000,"currency":"EUR","fxRateToEUR":1,"amountEUR":1000,"adjustmentBalanceAfter":null,"note":"получено 117 150 RSD","createdByUserId":null,"updatedByUserId":null,"updatedAt":null,"voidedByUserId":null,"voidedAt":null,"createdAt":"2026-06-05T08:00:00Z"},
+      {"id":"20000000-0000-4000-8000-000000000006","accountId":"10000000-0000-4000-8000-000000000001","projectId":null,"unitId":null,"assignmentId":null,"contractorId":null,"kind":"expense","category":"salary","amount":810,"currency":"EUR","fxRateToEUR":1,"amountEUR":810,"adjustmentBalanceAfter":null,"note":"май, 9 смен","createdByUserId":null,"updatedByUserId":null,"updatedAt":null,"voidedByUserId":null,"voidedAt":null,"createdAt":"2026-06-04T08:00:00Z"},
+      {"id":"20000000-0000-4000-8000-000000000007","accountId":"10000000-0000-4000-8000-000000000003","projectId":null,"unitId":null,"assignmentId":null,"contractorId":null,"kind":"expense","category":"adjustment","amount":20,"currency":"EUR","fxRateToEUR":1,"amountEUR":20,"adjustmentBalanceAfter":1380,"note":"факт 1 380 € · Милица Петровић","createdByUserId":null,"updatedByUserId":null,"updatedAt":null,"voidedByUserId":null,"voidedAt":null,"createdAt":"2026-06-03T08:00:00Z"},
+      {"id":"20000000-0000-4000-8000-000000000008","accountId":"10000000-0000-4000-8000-000000000001","projectId":null,"unitId":null,"assignmentId":null,"contractorId":null,"kind":"income","category":"rental_revenue","amount":3900,"currency":"EUR","fxRateToEUR":1,"amountEUR":3900,"adjustmentBalanceAfter":null,"note":"полная оплата","createdByUserId":null,"updatedByUserId":null,"updatedAt":null,"voidedByUserId":null,"voidedAt":null,"createdAt":"2026-06-02T08:00:00Z"}
+    ]
+  },
+  "relations": {
+    "20000000-0000-4000-8000-000000000001":"Форум «Север-Энерго»",
+    "20000000-0000-4000-8000-000000000002":"Единица ULXD-12 · РМ-029",
+    "20000000-0000-4000-8000-000000000003":"Свадьба Ковалёвых",
+    "20000000-0000-4000-8000-000000000004":"Форум «Север-Энерго»",
+    "20000000-0000-4000-8000-000000000005":"Raiffeisen EUR → Raiffeisen RSD",
+    "20000000-0000-4000-8000-000000000006":"Сергей Лукин",
+    "20000000-0000-4000-8000-000000000007":"Касса EUR",
+    "20000000-0000-4000-8000-000000000008":"Выставка «Медтех»"
+  },
+  "details": {
+    "20000000-0000-4000-8000-000000000001":"Иван Котов · 2 машины",
+    "20000000-0000-4000-8000-000000000002":"капсюль",
+    "20000000-0000-4000-8000-000000000003":"остаток",
+    "20000000-0000-4000-8000-000000000004":"50% по СЧ-118",
+    "20000000-0000-4000-8000-000000000005":"получено 117 150 RSD",
+    "20000000-0000-4000-8000-000000000006":"май, 9 смен",
+    "20000000-0000-4000-8000-000000000007":"факт 1 380 € · Милица Петровић",
+    "20000000-0000-4000-8000-000000000008":"полная оплата"
+  }
+}

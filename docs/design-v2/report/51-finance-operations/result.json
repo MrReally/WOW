@@ -1,0 +1,15 @@
+{
+  "ref": "docs/design-v2/design/reference-html/51-finance-operations.html",
+  "url": "http://127.0.0.1:45151/backoffice-v2/finance?tab=operations&fixture=demo",
+  "viewport": "1440x900",
+  "mismatchPct": 3.7,
+  "threshold": 2,
+  "missingTexts": [
+    "МБ"
+  ],
+  "extraTexts": [
+    "М",
+    "ДЕЙСТВИЯ"
+  ],
+  "pass": false
+}

@@ -26,13 +26,21 @@ for (const [path, text] of [
   });
 }
 
-for (const path of ["/backoffice-v2/finance?tab=accounts", "/backoffice-v2/finance?tab=operations", "/backoffice-v2/people?tab=applications", "/backoffice-v2/settings", "/backoffice-v2/warehouse?tab=repair", "/backoffice-v2/supplies?tab=history"]) {
+for (const path of ["/backoffice-v2/finance?tab=accounts", "/backoffice-v2/people?tab=applications", "/backoffice-v2/settings", "/backoffice-v2/warehouse?tab=repair", "/backoffice-v2/supplies?tab=history"]) {
   test(`${path} opens without crashing`, async ({ page }) => {
     await page.goto(path);
     await expect(page.locator(".bo2-legacy")).toBeVisible();
     await expect(page.getByRole("alert")).toHaveCount(0);
   });
 }
+
+test("finance operations opens as a v2 table with an empty state", async ({ page }) => {
+  await page.route("**/api/backoffice/finance/transactions?**", route => route.fulfill({ json: { items: [], nextCursor: null, total: 0, deletedCount: 0 } }));
+  await page.goto("/backoffice-v2/finance?tab=operations");
+  await expect(page.getByRole("region", { name: "Финансовые операции" })).toBeVisible();
+  await expect(page.getByText("Операций за период нет")).toBeVisible();
+  await expect(page.locator(".design-tabs")).toHaveCount(0);
+});
 
 test("today keeps its empty states inside the same blocks", async ({ page }) => {
   await page.route("**/api/today", route => route.fulfill({ json: { directions: { projects: { state: "ok", count: 0, items: [] }, warehouse: { state: "ok", count: 0, items: [] }, people: { state: "ok", count: 0, items: [] }, money: { state: "ok", count: 0, items: [] } }, nextProject: null, readiness: [], events: [] } }));
