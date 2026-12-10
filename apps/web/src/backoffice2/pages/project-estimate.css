@@ -30,6 +30,6 @@
 .bo2-estimate-empty { padding: 24px 10px; color: var(--text-4); }
 .bo2-estimate-footer { display: flex; align-items: center; gap: 22px; padding: 10px 16px; border-top: 1px solid var(--line); background: var(--surface-2); }
 .bo2-estimate-footer strong { margin-left: 4px; font-size: 15px; }
-.bo2-estimate-footer label { display: flex; align-items: center; gap: 6px; color: var(--text-4); }
+.bo2-estimate-footer label { display: flex; align-items: center; gap: 2px; color: var(--text-4); }
 .bo2-estimate-footer input, .bo2-estimate-footer select { height: 26px; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 5px; background: var(--bg); color: var(--text); font: inherit; }
 .bo2-estimate-footer input { width: 70px; text-align: right; }
