@@ -21,6 +21,9 @@
 .bo2-estimate-table input[aria-invalid="true"] { border-color: var(--risk); }
 .bo2-estimate-table input.num { text-align: right; width: 84px; }
 .bo2-estimate-table input.strong { font-weight: 600; }
+.bo2-estimate-discount { display: flex; align-items: center; gap: 4px; min-width: 112px; }
+.bo2-estimate-discount select { height: 26px; padding: 0 2px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: inherit; font: inherit; }
+.bo2-estimate-discount input { flex: 1; width: 64px; }
 .bo2-estimate-name { display: flex; align-items: center; gap: 8px; }
 .bo2-estimate-tag { margin-left: 8px; padding: 1px 6px; border-radius: 4px; background: var(--info-bg); color: var(--accent-3); font-size: 11px; white-space: nowrap; }
 .bo2-estimate-remove { margin-left: 6px; border: 0; background: none; color: var(--text-4); cursor: pointer; }

@@ -69,13 +69,13 @@ export function ProjectEstimateTab({ project }: { project: Projects.ProjectDTO }
       {canManage && <Button variant="primary" small disabled={!editor.dirty || editor.invalid || editor.saving} onClick={() => void editor.save().catch(() => undefined)}>{editor.saving ? t("bo2.est.saving") : t("bo2.est.save")}</Button>}
     </div>
     <div className="bo2-estimate-scroll"><table className="bo2-estimate-table">
-      <thead><tr><th>№</th><th>{t("bo2.est.col.name")}</th><th>{t("bo2.est.col.category")}</th><th>{t("bo2.est.col.zone")}</th><th>{t("bo2.est.col.days")}</th><th className="num">{t("bo2.est.col.qty")}</th><th className="num">{t("bo2.est.col.price")}</th><th className="num">{t("bo2.est.col.sum")}</th><th className="num">{t("bo2.est.col.cost")}</th><th className="num">{t("bo2.est.col.margin")}</th></tr></thead>
+      <thead><tr><th>№</th><th>{t("bo2.est.col.name")}</th><th>{t("bo2.est.col.category")}</th><th>{t("bo2.est.col.zone")}</th><th>{t("bo2.est.col.days")}</th><th className="num">{t("bo2.est.col.qty")}</th><th className="num">{t("bo2.est.col.price")}</th><th className="num">{t("bo2.est.col.sum")}</th><th>{t("bo2.est.discount")}</th><th className="num">{t("bo2.est.col.cost")}</th><th className="num">{t("bo2.est.col.margin")}</th></tr></thead>
       <tbody>
-        {groups.length === 0 && <tr><td colSpan={10} className="bo2-estimate-empty">{t("bo2.est.empty")}</td></tr>}
+        {groups.length === 0 && <tr><td colSpan={11} className="bo2-estimate-empty">{t("bo2.est.empty")}</td></tr>}
         {groups.map(group => {
           const sum = group.rows.reduce((total, row) => total + editor.amountOf(row), 0);
           const cost = group.rows.reduce((total, row) => total + row.costEUR, 0);
-          return [<tr key={`g-${group.key}`} className="bo2-estimate-group"><td colSpan={7}><strong>{groupLabel(group.key)}</strong> <span>{group.rows.length} {t("bo2.est.pos")}</span></td><td className="num"><strong>{money(sum)}</strong></td><td className="num">{money(cost)}</td><td className="num">{sum > 0 ? `${Math.round((sum - cost) / sum * 100)}%` : "—"}</td></tr>,
+          return [<tr key={`g-${group.key}`} className="bo2-estimate-group"><td colSpan={7}><strong>{groupLabel(group.key)}</strong> <span>{group.rows.length} {t("bo2.est.pos")}</span></td><td className="num"><strong>{money(sum)}</strong></td><td /><td className="num">{money(cost)}</td><td className="num">{sum > 0 ? `${Math.round((sum - cost) / sum * 100)}%` : "—"}</td></tr>,
             ...group.rows.map(row => {
               counter += 1;
               const amount = editor.amountOf(row);
@@ -86,12 +86,13 @@ export function ProjectEstimateTab({ project }: { project: Projects.ProjectDTO }
               return <tr key={`${group.key}-${row.key}`} className={issue ? "has-issue" : ""}>
                 <td className="muted">{counter}</td>
                 <td><div className="bo2-estimate-name">{canManage ? <input aria-label={t("bo2.est.col.name")} value={row.name} onChange={event => editor.update(row.key, { name: event.target.value })} /> : row.name}{row.isShared && <span className="bo2-estimate-tag">{t("bo2.est.shared")}</span>}</div></td>
-                <td>{canManage ? <input aria-label={t("bo2.est.col.category")} value={row.section} onChange={event => editor.update(row.key, { section: event.target.value })} /> : row.section}</td>
+                <td>{canManage ? <input aria-label={t("bo2.est.col.category")} defaultValue={row.section} key={`s-${row.key}-${row.section}`} onBlur={event => { if (event.target.value !== row.section) editor.update(row.key, { section: event.target.value }); }} /> : row.section}</td>
                 <td className="muted">{row.zone ?? t("bo2.est.wholeSite")}</td>
                 <td className="muted">{days ? dayLabel(days, projectDays) : t("bo2.est.allDays")}</td>
                 <td className="num">{canManage ? <input className="num" inputMode="decimal" aria-label={t("bo2.est.col.qty")} aria-invalid={issue === "qty"} defaultValue={row.qty} key={`q-${row.key}-${row.qty}`} onBlur={event => editor.update(row.key, { qty: parse(event.target.value) || 0 })} /> : row.qty}</td>
                 <td className="num muted">{unit == null ? "—" : money2(unit)}</td>
                 <td className="num">{canManage ? <input className="num strong" inputMode="decimal" aria-label={t("bo2.est.col.sum")} defaultValue={amount} key={`a-${row.key}-${amount}`} onBlur={event => { const next = parse(event.target.value); if (Number.isFinite(next) && Math.abs(next - amount) > 0.004) editor.setAmount(row.key, next); }} /> : <strong>{money2(amount)}</strong>}</td>
+                <td>{canManage ? <div className="bo2-estimate-discount"><select aria-label={t("bo2.est.discount")} value={row.discountType} onChange={event => editor.update(row.key, { discountType: event.target.value as EstimateDraftRow["discountType"] })}><option value="percent">%</option><option value="fixed_eur">€</option><option value="fixed_rsd">RSD</option></select><input className="num" inputMode="decimal" aria-label={t("bo2.est.discount")} defaultValue={row.discountValue} key={`discount-${row.key}-${row.discountType}-${row.discountValue}`} onBlur={event => editor.update(row.key, { discountValue: Math.max(0, parse(event.target.value) || 0) })} /></div> : row.discountValue > 0 ? `${row.discountValue}${row.discountType === "percent" ? "%" : row.discountType === "fixed_rsd" ? " RSD" : " €"}` : "—"}</td>
                 <td className="num">{canManage ? <input className="num" inputMode="decimal" aria-label={t("bo2.est.col.cost")} defaultValue={row.costEUR} key={`c-${row.key}-${row.costEUR}`} onBlur={event => editor.update(row.key, { costEUR: Math.max(0, parse(event.target.value) || 0) })} /> : money2(row.costEUR)}</td>
                 <td className={`num${margin != null && margin < 30 ? " is-low" : ""}`}>{margin == null ? "—" : `${margin}%`}{canManage && row.source === "manual" && <button type="button" className="bo2-estimate-remove" aria-label={t("bo2.est.remove")} onClick={() => editor.removeManual(row.key)}>×</button>}</td>
               </tr>;

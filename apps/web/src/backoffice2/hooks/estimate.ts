@@ -30,8 +30,8 @@ const fromDerived = (line: Finance.InvoiceLineDTO): EstimateDraftRow => ({
   isShared: false, name: line.label, qty: line.qty, priceEUR: line.amountEUR, costEUR: line.costEUR, discountType: "percent", discountValue: 0, comment: line.detail, hidden: false,
 });
 
-export type EstimateRowIssue = "name" | "qty" | "price" | null;
-export const rowIssue = (row: EstimateDraftRow): EstimateRowIssue => !row.name.trim() ? "name" : !(row.qty > 0) ? "qty" : row.priceEUR < 0 || row.costEUR < 0 ? "price" : null;
+export type EstimateRowIssue = "name" | "qty" | "price" | "discount" | null;
+export const rowIssue = (row: EstimateDraftRow): EstimateRowIssue => !row.name.trim() ? "name" : !(row.qty > 0) ? "qty" : row.priceEUR < 0 || row.costEUR < 0 ? "price" : row.discountValue < 0 || (row.discountType === "percent" && row.discountValue > 100) ? "discount" : null;
 
 export function useEstimateEditor(projectId: string, enabled: boolean) {
   const lines = useProjectEstimateLines(projectId, enabled);
