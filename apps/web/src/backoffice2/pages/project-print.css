@@ -2,6 +2,7 @@
 .bo2-print-bar { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; }
 .bo2-print-bar > span:first-child { flex: 1; color: var(--text-2); }
 .bo2-print-error { color: var(--risk-text); }
+.bo2-print-document { max-width: 1000px; margin: 0 auto; background: #fff; }
 .bo2-print-pages { display: flex; flex-wrap: wrap; gap: 24px; justify-content: center; }
 .bo2-print-page, .bo2-print-measure { position: relative; box-sizing: border-box; background: #fff; color: #141519; font-size: 7.5px; line-height: 1.35; }
 .bo2-print-page { overflow: hidden; flex: none; }
