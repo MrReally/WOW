@@ -180,10 +180,12 @@ export function createModules(bus: EventBus = new EventBus()) {
   bus.on("project.warehouse_turnover.completed", event => completeProjectWhenSettled(event.projectId, event.actorId));
   bus.on("project.assignment.payment.updated", event => completeProjectWhenSettled(event.projectId));
   bus.on("project.contractor_items.changed", event => completeProjectWhenSettled(event.projectId));
-  bus.on("finance.transaction.created", syncProjectPayment);
-  bus.on("finance.transaction.created", event => event.projectId ? completeProjectWhenSettled(event.projectId) : undefined);
-  bus.on("finance.transaction.changed", syncProjectPayment);
-  bus.on("finance.transaction.changed", event => event.projectId ? completeProjectWhenSettled(event.projectId) : undefined);
+  const reconcileProjectTransaction = async (event: { projectId: string | null; assignmentId: string | null; contractorId: string | null }) => {
+    await syncProjectPayment(event);
+    if (event.projectId) await completeProjectWhenSettled(event.projectId);
+  };
+  bus.on("finance.transaction.created", reconcileProjectTransaction);
+  bus.on("finance.transaction.changed", reconcileProjectTransaction);
 
   // ── Notifications: react to domain events, deliver in-app + Telegram ──
   // This is the canonical cross-module reaction, wired here (never inside a
@@ -940,7 +942,7 @@ export function createModules(bus: EventBus = new EventBus()) {
 
   const modules = [appSettings, people, equipment, contractors, projects, finance, venues, plans, notifications, catalog, supplies, operations, transport, audit, siteIntegration];
 
-  return { bus, appSettings, people, equipment, contractors, projects, finance, venues, plans, notifications, catalog, supplies, operations, transport, audit, siteIntegration, apex, billing, modules, authorizeFinanceProject, handleTelegramCallback, startReminderScheduler, startProjectProblemScheduler, startClientFollowupScheduler, startInventoryScheduler, reconcileSettledProjects };
+  return { bus, appSettings, people, equipment, contractors, projects, finance, venues, plans, notifications, catalog, supplies, operations, transport, audit, siteIntegration, apex, billing, modules, authorizeFinanceProject, handleTelegramCallback, startReminderScheduler, startProjectProblemScheduler, startClientFollowupScheduler, startInventoryScheduler, reconcileSettledProjects, completeProjectWhenSettled };
 }
 
 export type Wiring = ReturnType<typeof createModules>;
@@ -991,6 +993,20 @@ export function registerAllRoutes(
     }
     return { project, issues, canComplete: issues.length === 0 };
   };
+
+  app.post<{ Params: { id: string } }>("/api/projects/:id/debt-writeoff", async req => {
+    const auth = await ctx.auth(req);
+    requirePermission(auth, "operations.finance.writeoff");
+    await wiring.authorizeFinanceProject(auth, req.params.id);
+    const project = await wiring.projects.service.getProject(req.params.id);
+    if (!project) throw NotFound("project", req.params.id);
+    if (!project.financeTracked || project.status === "cancelled") throw BadRequest("списание долга для проекта недоступно");
+    const invoice = await wiring.billing.projectInvoice(req.params.id);
+    if (invoice.dueEUR <= 0.005) throw BadRequest("долг клиента уже закрыт");
+    await wiring.finance.service.writeoffProjectDebt(req.params.id, invoice.dueEUR, auth.userId);
+    await wiring.completeProjectWhenSettled(req.params.id, auth.userId);
+    return wiring.billing.projectInvoice(req.params.id);
+  });
 
   app.get<{ Params: { id: string } }>("/api/projects/:id/completion-check", async req => {
     const auth = await ctx.auth(req); requirePermission(auth, "projects.manage");

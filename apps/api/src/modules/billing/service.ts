@@ -31,7 +31,7 @@ export function createBillingService(deps: BillingDeps): BillingService {
     const project = await deps.projects.getProject(projectId);
     if (!project) throw NotFound("project", projectId);
 
-    const [reservations, kitReservations, assignments, projectRoles, models, types, txs, contractorItems, estimateLines, estimateSettings, fxRates] = await Promise.all([
+    const [reservations, kitReservations, assignments, projectRoles, models, types, txs, contractorItems, estimateLines, estimateSettings, fxRates, writtenOffEUR] = await Promise.all([
       deps.projects.listReservations(projectId),
       deps.projects.listKitReservations?.(projectId) ?? Promise.resolve([]),
       deps.projects.listAssignments(projectId),
@@ -43,6 +43,7 @@ export function createBillingService(deps: BillingDeps): BillingService {
       deps.finance.listProjectEstimateLines(projectId),
       deps.finance.getProjectEstimateSettings(projectId),
       deps.finance.listFxRates(),
+      deps.finance.projectWriteoffEUR(projectId),
     ]);
     const rsdRateToEUR = fxRates.find((rate) => rate.currency === "RSD")?.rateToEUR ?? 0;
     const modelMap = new Map(models.map((m) => [m.id, m]));
@@ -164,7 +165,7 @@ export function createBillingService(deps: BillingDeps): BillingService {
     recordedIncomeEUR = round2(recordedIncomeEUR);
     recordedExpenseEUR = round2(recordedExpenseEUR);
 
-    const invoiceEUR = rentalEUR;
+    const invoiceEUR = round2(Math.max(0, rentalEUR - writtenOffEUR));
     const plannedCostEUR = estimateLines.length > 0
       ? round2(rentalLines.reduce((sum, line) => sum + line.costEUR, 0))
       : round2(laborEUR + contractorCostEUR);
@@ -183,6 +184,7 @@ export function createBillingService(deps: BillingDeps): BillingService {
       recordedExpenseEUR,
       recordedIncomeEUR,
       paidEUR,
+      writtenOffEUR,
       invoiceEUR,
       costEUR,
       profitEUR: round2(invoiceEUR - costEUR),

@@ -58,6 +58,7 @@ export type Permission =
   | "telegram.finance.transactions"
   | "operations.finance.view"
   | "operations.finance.manage"
+  | "operations.finance.writeoff"
   | "operations.payroll.view"
   | "operations.payroll.manage"
   | "operations.contractor_turnover.view"
@@ -129,6 +130,7 @@ export const PERMISSIONS: PermissionMeta[] = [
   { key: "telegram.finance.transactions", group: "Финансы", label: "Проводить транзакции через Telegram-бота" },
   { key: "operations.finance.view", group: "Operations · финансы", label: "Видеть оплату клиента в Operations" },
   { key: "operations.finance.manage", group: "Operations · финансы", label: "Вносить оплату клиента в Operations" },
+  { key: "operations.finance.writeoff", group: "Operations · финансы", label: "Списывать остаток долга клиента" },
   { key: "operations.payroll.view", group: "Operations · выплаты", label: "Видеть людей и ставки проекта в Operations" },
   { key: "operations.payroll.manage", group: "Operations · выплаты", label: "Отмечать выплаты людям в Operations" },
   { key: "operations.contractor_turnover.view", group: "Operations · подрядчики", label: "Видеть приёмку и возврат оборудования подрядчиков" },

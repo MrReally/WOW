@@ -225,6 +225,16 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
   }
 
   return {
+    async projectWriteoffEUR(projectId) {
+      const row = await one<{ total: string }>(db, `SELECT COALESCE(SUM(amount_eur),0)::text AS total FROM finance.project_debt_writeoffs WHERE project_id=$1`, [projectId]);
+      return Number(row?.total ?? 0);
+    },
+    async writeoffProjectDebt(projectId, amountEUR, actorId) {
+      if (!Number.isFinite(amountEUR) || amountEUR <= 0 || Math.abs(Math.round(amountEUR * 100) - amountEUR * 100) > 0.000001) throw BadRequest("неверная сумма списания");
+      const rows = await query<{ id: string }>(db, `INSERT INTO finance.project_debt_writeoffs(project_id,amount_eur,created_by) VALUES ($1,$2,$3) ON CONFLICT (project_id) DO NOTHING RETURNING id`, [projectId, amountEUR, actorId]);
+      if (!rows.length) throw Conflict("долг по проекту уже списан");
+      return amountEUR;
+    },
     async listTransactionCategories() {
       return (await query<CategoryRow>(db, `SELECT id,name,kind,semantic,active FROM finance.transaction_categories ORDER BY kind,name`)).map(categoryDTO);
     },

@@ -1,6 +1,16 @@
 export const financeMigration = `
 CREATE SCHEMA IF NOT EXISTS finance;
 
+CREATE TABLE IF NOT EXISTS finance.project_debt_writeoffs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id uuid NOT NULL,
+  amount_eur numeric(14,2) NOT NULL CHECK (amount_eur > 0),
+  created_by uuid NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS project_debt_writeoffs_project_idx ON finance.project_debt_writeoffs(project_id);
+CREATE UNIQUE INDEX IF NOT EXISTS project_debt_writeoffs_once_idx ON finance.project_debt_writeoffs(project_id);
+
 CREATE TABLE IF NOT EXISTS finance.fx_rates (
   currency    text PRIMARY KEY,
   rate_to_eur numeric(18,8) NOT NULL,

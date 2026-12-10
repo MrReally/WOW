@@ -249,7 +249,9 @@ export interface ProjectInvoiceDTO {
   recordedIncomeEUR: number;
   /** Client payments received (prepayment + settlement). */
   paidEUR: number;
-  /** Bill to the client = rentalEUR. */
+  /** Client debt forgiven without a cash transaction. */
+  writtenOffEUR: number;
+  /** Bill to the client after any forgiven debt. */
   invoiceEUR: number;
   /** Project cost = labor + recorded expenses. */
   costEUR: number;
@@ -463,6 +465,8 @@ export interface FinanceService {
   createTransaction(input: CreateTransactionInput): Promise<TransactionDTO>;
   updateTransaction(id: ID, input: UpdateTransactionInput, actorId: ID): Promise<TransactionDTO>;
   voidTransaction(id: ID, actorId: ID): Promise<TransactionDTO>;
+  projectWriteoffEUR(projectId: ID): Promise<number>;
+  writeoffProjectDebt(projectId: ID, amountEUR: number, actorId: ID): Promise<number>;
 
   // Aggregates (all in EUR via frozen snapshots)
   unitPayback(unitId: ID, unitCostEUR: number): Promise<UnitPaybackDTO>;

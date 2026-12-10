@@ -77,7 +77,7 @@ export function registerBillingRoutes(
 ): void {
   app.get<{ Params: { id: string } }>("/api/projects/:id/invoice", async (req) => {
     const auth = await ctx.auth(req);
-    requirePermission(auth, "finance.view", "finance.manage", "operations.finance.view", "operations.finance.manage");
+    requirePermission(auth, "finance.view", "finance.manage", "operations.finance.view", "operations.finance.manage", "operations.finance.writeoff");
     await authorizeProject?.(auth, req.params.id);
     return service.projectInvoice(req.params.id);
   });

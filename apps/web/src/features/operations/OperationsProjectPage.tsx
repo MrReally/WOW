@@ -9,6 +9,8 @@ import { personInitials, personName } from "../../lib/people.ts";
 import { useSession } from "../../app/session.ts";
 import { useAllUnits, useAssignments, useContractorItems, useEquipmentModels, useIssueProjectQuantity, useIssueResolvedUnits, usePeople, useProject, useProjectEquipmentJournal, useProjectInvoice, useProjectVenues, useReservations, useReturnContractorItem, useReturnProjectQuantity, useSetContractorItemReceived, useSetProjectFinanceTracking, useUpdateAssignment } from "../projects/hooks.ts";
 import { useAccounts, useCreateTransaction, useTransactions, useUpdateTransaction, useVoidTransaction } from "../finance/hooks.ts";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { api } from "../../lib/api.ts";
 import { useContractors } from "../contractors/hooks.ts";
 import { projectStageOrder, ProjectStageProgress } from "../projects/components/ProjectStageProgress.tsx";
 import { useChangeStatus, useReturnUnits, useWarehouses } from "../warehouse/hooks.ts";
@@ -170,6 +172,12 @@ export function OperationsProjectPage({ projectId: projectIdOverride }: { projec
   const visibleTimings = seesWholeTiming && timingMode === "all" ? allTimings : myTimings;
   const activeTiming = currentTiming(visibleTimings);
   const venue = project.data.venueId ? (venues.data ?? []).find((item) => item.id === project.data?.venueId) : null;
+  const contractorIssues = new Set<string>();
+  if (canViewContractorTurnover) {
+    for (const order of contractorOrders.data ?? []) if (!order.returnCompletedAt) contractorIssues.add(order.contractorId);
+    for (const item of contractorItems.data ?? []) if (!item.orderId && item.kind === "equipment" && !item.returnedAt) contractorIssues.add(item.contractorId);
+  }
+  if (canViewOperationsFinance) for (const item of contractorItems.data ?? []) if (!item.paidAt && item.costEUR > 0) contractorIssues.add(item.contractorId);
 
   return (
     <div className="stack nested-mobile-page operations-project-page">
@@ -198,7 +206,7 @@ export function OperationsProjectPage({ projectId: projectIdOverride }: { projec
           { id: "timing", label: "Тайминг", glyph: "calendar" },
           { id: "finance", label: "Финансы", glyph: "coin" },
         ] as const)
-          .filter(tab => (tab.id !== "finance" || can("operations.finance.view", "operations.finance.manage", "operations.payroll.view", "operations.payroll.manage")) && (tab.id!=="contractors"||(canViewContractorTurnover || canViewOperationsFinance)))
+          .filter(tab => (tab.id !== "finance" || can("operations.finance.view", "operations.finance.manage", "operations.finance.writeoff", "operations.payroll.view", "operations.payroll.manage")) && (tab.id!=="contractors"||(canViewContractorTurnover || canViewOperationsFinance)))
           .map(tab => (
             <button
               key={tab.id}
@@ -211,6 +219,7 @@ export function OperationsProjectPage({ projectId: projectIdOverride }: { projec
             >
               {tab.glyph === "calendar" ? <ActionIcon name="calendar" /> : <WSGlyph type={tab.glyph} size={20} />}
               <span className="workspace-tab-label" aria-hidden="true">{tab.label}</span>
+              {tab.id === "contractors" && contractorIssues.size > 0 && <span className="workspace-tab-count is-alert" aria-label={`${contractorIssues.size} подрядчиков с незакрытыми вопросами`}>{contractorIssues.size}</span>}
             </button>
           ))}
       </div>
@@ -250,7 +259,7 @@ export function OperationsProjectPage({ projectId: projectIdOverride }: { projec
 
       {activeTab==="contractors"&&(canViewContractorTurnover || canViewOperationsFinance)&&<ContractorTurnoverPanel project={project.data} orders={contractorOrders.data??[]} items={contractorItems.data??[]} contractors={contractorDirectory.data??[]} canViewTurnover={canViewContractorTurnover} canManageTurnover={canManageContractorTurnover} canViewFinance={canViewOperationsFinance} canManageFinance={canManageOperationsFinance} accounts={contractorAccounts.data??[]} transactions={(contractorTransactions.data??[]).filter(transaction=>!transaction.voidedAt)}/>}
 
-      {activeTab === "finance" && (can("operations.finance.view", "operations.finance.manage") || can("operations.payroll.view", "operations.payroll.manage")) && <OperationsFinancePanel project={project.data} canClientView={can("operations.finance.view", "operations.finance.manage")} canClientManage={can("operations.finance.manage")} canPayrollView={can("operations.payroll.view", "operations.payroll.manage")} canPayrollManage={can("operations.payroll.manage")} />}
+      {activeTab === "finance" && (can("operations.finance.view", "operations.finance.manage", "operations.finance.writeoff") || can("operations.payroll.view", "operations.payroll.manage")) && <OperationsFinancePanel project={project.data} canClientView={can("operations.finance.view", "operations.finance.manage", "operations.finance.writeoff")} canClientManage={can("operations.finance.manage")} canPayrollView={can("operations.payroll.view", "operations.payroll.manage")} canPayrollManage={can("operations.payroll.manage")} />}
 
     </div>
   );
@@ -265,7 +274,7 @@ function ContractorTurnoverPanel({project,orders,items,contractors,canViewTurnov
   return <div className="stack">
     {canViewTurnover&&<><SectionHead label="Оборот подрядчиков" />
     {orders.length===0&&legacyEquipment.length===0?<EmptyState title="Заказов подрядчикам в проекте нет"/>:orders.map(order=>{const allReceived=order.lines.every(line=>!!line.receivedAt),allReturned=order.lines.every(line=>!!line.returnedAt);const receiptLabel=order.fulfillmentMode==="dry_rental"?"Забор у подрядчика и приёмка":"Приём от подрядчика";const receivedLabel=order.fulfillmentMode==="dry_rental"?"забрано и принято":"принято";const returnLabel=order.fulfillmentMode==="dry_rental"?"Завершить возврат подрядчику":"Завершить передачу подрядчику";const receiptCancelled=projectCancelled&&!order.receiptCompletedAt;return <Card key={order.id}><div className="row row--between"><div><p className="card__title">{order.name}</p><p className="card__subtitle">{contractorName(order.contractorId)} · {order.fulfillmentMode==="dry_rental"?"забираем сами":"доставляет подрядчик"}</p></div><Chip label={order.returnCompletedAt?"оборот закрыт":receiptCancelled?"проект отменён":order.receiptCompletedAt?"принято":"ожидает приёмки"} tone={order.returnCompletedAt?"ok":receiptCancelled?"neutral":order.receiptCompletedAt?"accent":"warn"}/></div><div className="stack" style={{gap:8,marginTop:12}}>{order.lines.map(line=><div className="lrow" key={line.id}><span><strong>{line.name}</strong><small>Количество: {line.qty}</small>{line.note&&<small>{line.note}</small>}</span>{!order.receiptCompletedAt&&!receiptCancelled?<label className="chip chip--neutral"><input type="checkbox" checked={!!line.receivedAt} disabled={!canManageTurnover||receive.isPending} onChange={e=>receive.mutate({orderId:order.id,lineId:line.id,active:e.target.checked})}/> {receivedLabel}</label>:!receiptCancelled?<label className="chip chip--neutral"><input type="checkbox" checked={!!line.returnedAt} disabled={!canManageTurnover||!!order.returnCompletedAt||returnLine.isPending} onChange={e=>returnLine.mutate({orderId:order.id,lineId:line.id,active:e.target.checked})}/> возвращено</label>:null}</div>)}</div>{canManageTurnover&&!receiptCancelled&&!order.receiptCompletedAt&&<Button block style={{marginTop:12}} disabled={!allReceived||completeReceipt.isPending} onClick={()=>completeReceipt.mutate({orderId:order.id})}>{receiptLabel} завершены</Button>}{canManageTurnover&&order.receiptCompletedAt&&!order.returnCompletedAt&&<Button block style={{marginTop:12}} disabled={!allReturned||completeReturn.isPending} onClick={()=>completeReturn.mutate({orderId:order.id})}>{returnLabel}</Button>}</Card>;})}
-    {legacyEquipment.length>0&&<Card><p className="card__title">Оборудование из планирования</p><div className="stack" style={{gap:8,marginTop:10}}>{legacyEquipment.map(item=>{const received=!!item.receivedAt; const returned=!!item.returnedAt; return <div className="lrow" key={item.id}><span><strong>{item.name}</strong><small>{contractorName(item.contractorId)} · {item.qty} шт. · {returned?"возвращено":received?"принято, нужно вернуть":"ожидает приёмки"}</small></span>{!returned&&canManageTurnover&&(received?<Button variant="secondary" disabled={returnLegacyItem.isPending} onClick={()=>returnLegacyItem.mutate(item.id)}>Вернуть</Button>:<Button variant="secondary" disabled={projectCancelled||receiveLegacyItem.isPending} onClick={()=>receiveLegacyItem.mutate({id:item.id,received:true})}>Забрали / приняли</Button>)}</div>;})}</div></Card>}
+    {legacyEquipment.length>0&&<Card><p className="card__title">Оборудование из планирования</p><div className="stack" style={{gap:8,marginTop:10}}>{legacyEquipment.map(item=>{const received=!!item.receivedAt; const returned=!!item.returnedAt; return <div className="lrow" key={item.id}><span><strong>{item.name}</strong><small>{contractorName(item.contractorId)} · {item.qty} шт. · {returned?"возвращено":received?"принято, нужно вернуть":"ожидает приёмки"}</small></span>{!returned&&canManageTurnover&&(received?<Button variant="secondary" disabled={returnLegacyItem.isPending} onClick={()=>returnLegacyItem.mutate(item.id)}>Вернуть</Button>:<Button variant="secondary" disabled={projectCancelled||receiveLegacyItem.isPending} onClick={()=>receiveLegacyItem.mutate({id:item.id,received:true})}>Забрали</Button>)}</div>;})}</div></Card>}
     </>}
     {canViewFinance&&<><SectionHead label="Оплаты подрядчикам"/><ContractorPayments project={project} items={items} contractors={contractors} transactions={transactions} accounts={accounts} canManage={canManageFinance} createTransaction={createTransaction} money={money}/></>}
   </div>;
@@ -338,7 +347,9 @@ function OperationsFinancePanel({ project, canClientView, canClientManage, canPa
   const projectId = project.id;
   const navigate = useLegacyNavigate();
   const { can } = useSession();
-  const invoice = useProjectInvoice(projectId, canClientView && project.financeTracked), accounts = useAccounts(canClientView || canPayrollView), createTransaction = useCreateTransaction(), assignments = useAssignments(projectId), people = usePeople(canPayrollView || canClientView), transactions = useTransactions(projectId, true), setFinanceTracking = useSetProjectFinanceTracking();
+  const qc = useQueryClient();
+  const writeoff = useMutation({ mutationFn: () => api.post<Finance.ProjectInvoiceDTO>(`/api/projects/${projectId}/debt-writeoff`, {}), onSuccess: () => { void qc.invalidateQueries({ queryKey: ["projects"] }); void qc.invalidateQueries({ queryKey: ["finance"] }); void qc.invalidateQueries({ queryKey: ["apex"] }); } });
+  const invoice = useProjectInvoice(projectId, canClientView && project.financeTracked), accounts = useAccounts(canClientManage || canPayrollManage), createTransaction = useCreateTransaction(), assignments = useAssignments(projectId), people = usePeople(canPayrollView || canClientManage), transactions = useTransactions(projectId, true, canClientManage || canPayrollView), setFinanceTracking = useSetProjectFinanceTracking();
   const activeTransactions = (transactions.data ?? []).filter(transaction => !transaction.voidedAt);
   const active = (assignments.data ?? []).filter(x => x.status === "added" || x.status === "accepted");
   const name = (id:string) => personName((people.data ?? []).find(x => x.id === id), id);
@@ -355,6 +366,7 @@ function OperationsFinancePanel({ project, canClientView, canClientManage, canPa
       <div className="row row--between">
         <div><p className="card__subtitle">Счёт</p><p className="card__title">{money(invoice.data?.invoiceEUR ?? 0)}</p></div>
         <div><p className="card__subtitle">Получено</p><p className="card__title">{money(invoice.data?.paidEUR ?? 0)}</p></div>
+        {(invoice.data?.writtenOffEUR ?? 0) > 0 && <div><p className="card__subtitle">Списано</p><p className="card__title">{money(invoice.data?.writtenOffEUR)}</p></div>}
         <div><p className="card__subtitle">{(invoice.data?.dueEUR ?? 0) >= 0 ? "Осталось" : "Переплата"}</p><p className="card__title">{money(Math.abs(invoice.data?.dueEUR ?? 0))}</p></div>
       </div>
       {(invoice.data?.rentalLines.length ?? 0) > 0 && <div className="stack" style={{ marginTop: 10, gap: 6 }}>
@@ -362,6 +374,8 @@ function OperationsFinancePanel({ project, canClientView, canClientManage, canPa
       </div>}
       {can("finance.view", "finance.manage") && <Button block variant="secondary" className="operations-finance__invoice-action" onClick={() => navigate(`/projects/${projectId}/invoice`)}>Открыть смету и PDF</Button>}
       {canClientManage && <PaymentComposer accounts={accounts.data ?? []} label="Оплата клиента" pending={createTransaction.isPending} onPay={(account, amount) => createTransaction.mutate({ accountId: account.id, projectId, kind: "income", category: (invoice.data?.paidEUR ?? 0) > 0 ? "debt_settlement" : "prepayment", amount, currency: account.currency, note: "Оплата клиента из Operations" }, { onSuccess: () => invoice.refetch() })} />}
+      {can("operations.finance.writeoff") && (invoice.data?.dueEUR ?? 0) > 0.005 && <Button block variant="secondary" disabled={writeoff.isPending} onClick={() => { if (window.confirm(`Списать долг клиента ${money(invoice.data?.dueEUR)} без поступления на счёт?`)) writeoff.mutate(); }}>Списать долг</Button>}
+      {writeoff.error && <p role="alert">{String(writeoff.error)}</p>}
     </Card>}
     {canPayrollView && <Card><p className="card__title">Выплаты команде</p><div className="stack" style={{marginTop:10}}>{active.map(assignment => {
       const due = assignment.rateEUR ?? 0;

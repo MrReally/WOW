@@ -1615,6 +1615,8 @@ input[type="checkbox"]:not(.toggle-switch):disabled { cursor: default; opacity: 
 }
 .operations-project-tabs > button,
 .operations-timing-mode > button { min-width: 0; font-size: 13.5px; }
+.operations-project-tabs > button { position: relative; }
+.operations-project-tabs .workspace-tab-count { position: absolute; top: 2px; right: 5px; min-width: 16px; height: 16px; display: grid; place-items: center; padding: 0 4px; border-radius: 9px; background: var(--red); color: var(--label-on-accent); font-size: 9px; font-weight: 800; line-height: 1; }
 .operations-project-tabs > button.is-active,
 .operations-timing-mode > button.is-active {
   background: var(--segment-selected-bg);

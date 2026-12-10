@@ -1368,7 +1368,7 @@ export function ProjectDetailPage({ projectId, embedded = false }: { projectId?:
       />
       <EditProjectSheet open={editOpen} project={p} clients={clients.data ?? []} onClose={() => setEditOpen(false)} />
       <DuplicateProjectSheet open={duplicateOpen} project={p} onClose={() => setDuplicateOpen(false)} />
-      <ProjectCompletionSheet open={!!completionCheck} projectId={p.id} check={completionCheck} accounts={accounts.data ?? []} canAutoResolve={can("projects.complete.override")} onClose={() => setCompletionCheck(null)} onCompleted={() => { setCompletionCheck(null); void project.refetch(); }} />
+      <ProjectCompletionSheet open={!!completionCheck} projectId={p.id} check={completionCheck} accounts={accounts.data ?? []} canAutoResolve={can("projects.complete.override")} onClose={() => setCompletionCheck(null)} onCompleted={() => { setCompletionCheck(null); void project.refetch(); }} onWriteoff={async () => { setCompletionCheck(await api.get<ProjectCompletionCheck>(`/api/projects/${p.id}/completion-check`)); void project.refetch(); }} />
     </div>
   );
 }
@@ -1379,7 +1379,7 @@ type ProjectCompletionCheck = {
   issues: { code: string; title: string; detail: string; autoResolvable: boolean }[];
 };
 
-function ProjectCompletionSheet({ open, projectId, check, accounts, canAutoResolve, onClose, onCompleted }: {
+function ProjectCompletionSheet({ open, projectId, check, accounts, canAutoResolve, onClose, onCompleted, onWriteoff }: {
   open: boolean;
   projectId: string;
   check: ProjectCompletionCheck | null;
@@ -1387,7 +1387,9 @@ function ProjectCompletionSheet({ open, projectId, check, accounts, canAutoResol
   canAutoResolve: boolean;
   onClose: () => void;
   onCompleted: () => void;
+  onWriteoff: () => Promise<void>;
 }) {
+  const { can } = useSession();
   const [accountId, setAccountId] = useState("");
   const [busy, setBusy] = useState(false);
   const issues = check?.issues ?? [];
@@ -1403,11 +1405,19 @@ function ProjectCompletionSheet({ open, projectId, check, accounts, canAutoResol
       toast("error", error instanceof Error ? error.message : "Не удалось завершить проект");
     } finally { setBusy(false); }
   };
+  const writeoff = async () => {
+    if (!window.confirm("Списать остаток долга клиента без поступления на счёт?")) return;
+    setBusy(true);
+    try { await api.post(`/api/projects/${projectId}/debt-writeoff`, {}); toast("success", "Долг списан"); await onWriteoff(); }
+    catch (error) { toast("error", error instanceof Error ? error.message : "Не удалось списать долг"); }
+    finally { setBusy(false); }
+  };
   return <Sheet open={open} title="Проверка перед завершением" onClose={onClose}>
     <div className="stack" style={{ padding: "0 var(--space-4) var(--space-4)" }}>
       {issues.length === 0 ? <p>Открытых обязательств нет. Проект можно завершить.</p> : <>
         <p className="card__subtitle">Проект не будет завершён, пока эти факты не будут урегулированы.</p>
         {issues.map((issue, index) => <Card key={`${issue.code}-${index}`} className="card--flat"><strong>{issue.title}</strong><p className="card__subtitle" style={{ marginTop: 4 }}>{issue.detail}</p>{!issue.autoResolvable && <p className="card__subtitle" style={{ color: "var(--alert)", marginTop: 4 }}>Нужно закрыть вручную.</p>}</Card>)}
+        {issues.some(issue => issue.code === "client_debt") && can("operations.finance.writeoff") && <Button variant="secondary" disabled={busy} onClick={writeoff}>Списать долг</Button>}
       </>}
       {canAutoResolve && requiresAccount && <Field label="EUR-счёт для подтверждаемых оплат"><Select value={accountId} onChange={event => setAccountId(event.target.value)} options={[{ value: "", label: "Выберите счёт" }, ...accounts.filter(account => account.currency === "EUR").map(account => ({ value: account.id, label: account.name }))]} /></Field>}
       {issues.length === 0 && canAutoResolve && <Button disabled={busy} onClick={complete}>Завершить проект</Button>}
