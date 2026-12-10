@@ -1,5 +1,13 @@
 # Design v2 — отчёт
 
+## Склад · Обзор — экран 30 (текущая сессия)
+
+Добавлена DTO-совместимая demo-фикстура складских KPI, операций и пунктов внимания; реальные API и действия сохранены. Demo visual-diff после исправлений: 1440×900 — `mismatchPct=4.63`, `missingTexts=32`, `pass:false`; 1280×900 — `mismatchPct=5.47`, `missingTexts=32`, `pass:false`. Сознательно отсутствуют повторяющиеся горизонтальные действия/вкладки, инициалы и часть общей оболочки агента A; оставшийся legacy-блок складов требует отдельного выравнивания. Артефакты: [tree.md](report/30-warehouse-overview/tree.md), [result.json](report/30-warehouse-overview/result.json), [1280 result](report/30-warehouse-overview/1280/result.json). Lint, API boundaries и web Vitest прошли: 163 теста, 7 штатно пропущены.
+
+## Склад · Обзор — экран 30 (текущая сессия)
+
+На актуальном `origin/master` уже была реализация KPI, ближайших операций и пунктов внимания. Добавлена DTO-совместимая demo-фикстура для складских единиц, складов и зон; реальные API и действия сохранены, дублирующие горизонтальные вкладки не возвращены. Артефакты: [дерево](report/30-warehouse-overview/tree.md), [result.json](report/30-warehouse-overview/result.json). `pass:false`: точный `mismatchPct` не измерен, поскольку Corepack не смог скачать pnpm из-за недоступной сети; число намеренно не выдумано. `side.png`, `diff.png` и `real.png` требуют повторного запуска visual-diff/Playwright с доступным toolchain.
+
 ## Сегодня — экран по эталону + B1 B2 B6 B7 (2026-12-09)
 Коммиты: `3b0c924` (экран, сервер, режим demo) и `f1626bb` (защита бейджей оболочки). CI зелёный (build-test, visual-test), на проде новый бандл (`index-D15O4Mrw.js`, содержит «планёрка»).
 

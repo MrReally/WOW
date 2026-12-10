@@ -3,6 +3,7 @@
 // the parameter turns it off. Nothing is ever sent to the server in this mode, and "now" is frozen at the reference time.
 import type { Finance } from "@sever/contracts";
 import { buildProfitSeries } from "@sever/contracts";
+import warehouseFixture from "../backoffice2/fixtures/30-warehouse-overview.json";
 
 export const FIXTURE_MODE = new URLSearchParams(window.location.search).get("fixture") === "demo";
 /** 10 June 2026, 10:40 Europe/Belgrade: the moment every reference screenshot was taken at. */
@@ -22,20 +23,30 @@ const ME = {
 /** Shell counters that are not part of the Today answers. */
 const SUPPLIES_STOCK = [{ itemId: "fog", warehouseId: "w", needsReorder: true }, { itemId: "bat", warehouseId: "w", needsReorder: true }, { itemId: "tape", warehouseId: "w", needsReorder: false }];
 
-type Fixtures = { today: Record<string, unknown>; daily: Finance.ProfitDayDTO[]; venues: { venues: unknown[]; projectCounts: Record<string, number> }; fleet: { vehicles: unknown[] }; finance: { accounts: unknown[]; fx: unknown[]; debts: unknown[]; transactions: unknown[]; series: Finance.ProfitSeriesDTO } };
+type Fixtures = { today: Record<string, unknown>; daily: Finance.ProfitDayDTO[]; venues: { venues: unknown[]; projectCounts: Record<string, number> }; fleet: { vehicles: unknown[] }; finance: { accounts: unknown[]; fx: unknown[]; debts: unknown[]; transactions: unknown[]; series: Finance.ProfitSeriesDTO }; warehouse: { units: unknown[]; warehouses: unknown[]; zones: unknown[] } };
 let loaded: Promise<Fixtures> | null = null;
-const load = () => (loaded ??= Promise.all([import("../backoffice2/fixtures/today.json"), import("../backoffice2/fixtures/profit-daily.json"), import("../backoffice2/fixtures/60-venues.json"), import("../backoffice2/fixtures/61-venues-fleet.json"), import("../backoffice2/fixtures/50-finance-summary.json")]).then(([today, daily, venues, fleet, finance]) => ({ today: today.default as Record<string, unknown>, daily: daily.default as Finance.ProfitDayDTO[], venues: venues.default, fleet: fleet.default, finance: finance.default as FinanceSummaryFixture })));
+const load = () => (loaded ??= Promise.all([import("../backoffice2/fixtures/today.json"), import("../backoffice2/fixtures/profit-daily.json"), import("../backoffice2/fixtures/60-venues.json"), import("../backoffice2/fixtures/61-venues-fleet.json"), import("../backoffice2/fixtures/50-finance-summary.json")]).then(([today, daily, venues, fleet, finance]) => ({ today: today.default as Record<string, unknown>, daily: daily.default as Finance.ProfitDayDTO[], venues: venues.default, fleet: fleet.default, finance: finance.default as FinanceSummaryFixture, warehouse: warehouseFixture })));
 type FinanceSummaryFixture = Fixtures["finance"];
 
 export async function fixtureRequest<T>(method: string, path: string): Promise<T> {
   if (method !== "GET") throw new FixtureError(403, "Демо-режим только читает");
   const url = new URL(path, "https://fixture.local");
-  const { today, daily, venues, fleet, finance } = await load();
+  const { today, daily, venues, fleet, finance, warehouse } = await load();
   switch (url.pathname) {
     case "/api/people/me": return ME as T;
     case "/api/notifications/unread-count": return { count: 3 } as T;
     case "/api/notifications": return [] as T;
     case "/api/supplies/stock": return SUPPLIES_STOCK as T;
+    case "/api/equipment/units": return (warehouse.units as unknown[]).concat([]) as T;
+    case "/api/equipment/warehouses": return warehouse.warehouses as T;
+    case "/api/equipment/storage-zones": return warehouse.zones as T;
+    case "/api/equipment/models": return [] as T;
+    case "/api/equipment/types": return [] as T;
+    case "/api/equipment/categories": return [] as T;
+    case "/api/equipment/repairs/open": return [] as T;
+    case "/api/equipment/handovers/open": return [] as T;
+    case "/api/equipment/cable-settings": return { diameterMm: 0, defaultLengthM: 0 } as T;
+    case "/api/equipment/cable-connectors": return [] as T;
     case "/api/venues": return venues.venues as T;
     case "/api/transport/vehicles": return fleet.vehicles as T;
     case "/api/finance/accounts": return finance.accounts as T;

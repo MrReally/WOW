@@ -1,0 +1,24 @@
+{
+  "statusCounts": {"in_stock":46,"reserved":28,"on_project":3,"in_repair":2,"installed":2,"lost":1},
+  "events": [
+    {"date":"2026-06-11","time":"06:30","title":"Выдача ВЫД-0412 · Форум «Север-Энерго»","detail":"64 позиции · Batten ×6, AX1 ×8, CL5, ULXD ×6, QM65 ×2, Y10P","ref":{"kind":"warehouse","id":"VYD-0412","tab":"documents"}},
+    {"date":"2026-06-09","time":"20:00","title":"Возврат ВОЗ-0388 · Выставка «Медтех»","detail":"3 × ULXD2/B58 не возвращены","ref":{"kind":"warehouse","id":"VOZ-0388","tab":"documents"}},
+    {"date":"2026-06-13","time":"07:00","title":"Сборка СК-1190 · Концерт «Белые ночи»","detail":"41 из 58 собрано; ждёт 3 ULXD","ref":{"kind":"warehouse","id":"SK-1190","tab":"documents"}},
+    {"date":"2026-06-13","time":"16:00","title":"Приёмка · Форум","detail":"Возврат и проверка до 18:00","ref":{"kind":"warehouse","id":"forum","tab":"documents"}}
+  ],
+  "attention": [
+    {"title":"Возврат просрочен: 3 × ULXD2/B58","detail":"«Медтех» · Ольга Ким звонит клиенту","ref":{"kind":"warehouse","id":"VOZ-0388","tab":"documents"}},
+    {"title":"2 единицы в ремонте до 20 июн","detail":"Batten 72X · «ЛайтФикс» · план 215 €","ref":{"kind":"warehouse","id":"repair","tab":"repair"}},
+    {"title":"Инвентаризация Земун: 1 из 4 зон завершена","detail":"Зона «Видео» не назначена","ref":{"kind":"warehouse","id":"inventory","tab":"inventory"}}
+  ],
+  "units": [
+    {"id":"u-001","modelId":"m-1","assetTag":"DEMO-001","serial":null,"status":"in_stock","warehouseId":"w-zemun","zoneId":null,"currentProjectId":null,"installedVenueId":null,"notes":null,"createdAt":"2026-06-01T00:00:00Z"},
+    {"id":"u-002","modelId":"m-1","assetTag":"DEMO-002","serial":null,"status":"reserved","warehouseId":"w-zemun","zoneId":null,"currentProjectId":"forum","installedVenueId":null,"notes":null,"createdAt":"2026-06-01T00:00:00Z"},
+    {"id":"u-003","modelId":"m-1","assetTag":"DEMO-003","serial":null,"status":"on_project","warehouseId":null,"zoneId":null,"currentProjectId":"forum","installedVenueId":null,"notes":null,"createdAt":"2026-06-01T00:00:00Z"},
+    {"id":"u-004","modelId":"m-1","assetTag":"DEMO-004","serial":null,"status":"in_repair","warehouseId":"w-zemun","zoneId":null,"currentProjectId":null,"installedVenueId":null,"notes":null,"createdAt":"2026-06-01T00:00:00Z"},
+    {"id":"u-005","modelId":"m-1","assetTag":"DEMO-005","serial":null,"status":"installed","warehouseId":null,"zoneId":null,"currentProjectId":null,"installedVenueId":"venue-1","notes":null,"createdAt":"2026-06-01T00:00:00Z"},
+    {"id":"u-006","modelId":"m-1","assetTag":"DEMO-006","serial":null,"status":"lost","warehouseId":null,"zoneId":null,"currentProjectId":null,"installedVenueId":null,"notes":null,"createdAt":"2026-06-01T00:00:00Z"}
+  ],
+  "warehouses": [{"id":"w-zemun","name":"Земун","address":"Угриновачки пут 12, Белград","isDefault":true}],
+  "zones": []
+}
