@@ -2,7 +2,7 @@
 
 ## Склад · Обзор — экран 30 (текущая сессия)
 
-Добавлена DTO-совместимая demo-фикстура складских KPI, операций и пунктов внимания; реальные API и действия сохранены. Demo visual-diff после исправлений: 1440×900 — `mismatchPct=4.63`, `missingTexts=32`, `pass:false`; 1280×900 — `mismatchPct=5.47`, `missingTexts=32`, `pass:false`. Сознательно отсутствуют повторяющиеся горизонтальные действия/вкладки, инициалы и часть общей оболочки агента A; оставшийся legacy-блок складов требует отдельного выравнивания. Артефакты: [tree.md](report/30-warehouse-overview/tree.md), [result.json](report/30-warehouse-overview/result.json), [1280 result](report/30-warehouse-overview/1280/result.json). Lint, API boundaries и web Vitest прошли: 163 теста, 7 штатно пропущены.
+Добавлена DTO-совместимая demo-фикстура складских KPI, операций и пунктов внимания; реальные API и действия сохранены. Demo visual-diff после исправлений: 1440×900 — `mismatchPct=4.63`, `missingTexts=32`, `pass:false`; 1280×900 — `mismatchPct=5.47`, `missingTexts=32`, `pass:false`. Сознательно отсутствуют повторяющиеся горизонтальные действия/вкладки, инициалы и часть общей оболочки агента A; оставшийся legacy-блок складов требует отдельного выравнивания. Артефакты: [tree.md](report/30-warehouse-overview/tree.md), [result.json](report/30-warehouse-overview/result.json), [1280 result](report/30-warehouse-overview/1280/result.json). Lint, API boundaries и web Vitest прошли: 163 теста, 7 штатно пропущены. CI `48550404876`: `visual-test` зелёный; `build-test` остановлен на несвязанной billing-ошибке `deps.finance.projectWriteoffEUR is not a function` в `apps/api/src/modules/billing/service.ts:46`.
 
 ## Склад · Обзор — экран 30 (текущая сессия)
 
