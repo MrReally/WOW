@@ -19,9 +19,10 @@
 .bo2-project-overview dt { color: var(--text-4); }.bo2-project-overview dd { margin: 0; font-weight: 600; }
 .bo2-project-overview-right dl { grid-template-columns: 1fr auto; gap: 0; }
 .bo2-project-overview-right dt, .bo2-project-overview-right dd { padding: 9px 0; border-bottom: 1px solid var(--line); }
-.bo2-project-facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
+.bo2-project-facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 14px; }
 .bo2-project-facts div { display: flex; flex-direction: column; padding: 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); }
 .bo2-project-facts strong { font-size: 20px; font-weight: 600; }.bo2-project-facts span { color: var(--text-4); font-size: 11px; }
+.bo2-project-facts small { color: var(--text-4); font-size: 11px; margin-top: 4px; }
 .bo2-project-tab-pending { padding: 20px; }
 .bo2-project-tab { padding: 16px; }
 .bo2-project-tab h2 { margin: 0 0 14px; font: 500 15px var(--font-display); }
