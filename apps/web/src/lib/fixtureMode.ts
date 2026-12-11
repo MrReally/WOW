@@ -27,6 +27,21 @@ let loaded: Promise<Fixtures> | null = null;
 const load = () => (loaded ??= Promise.all([import("../backoffice2/fixtures/today.json"), import("../backoffice2/fixtures/profit-daily.json"), import("../backoffice2/fixtures/60-venues.json"), import("../backoffice2/fixtures/61-venues-fleet.json"), import("../backoffice2/fixtures/50-finance-summary.json")]).then(([today, daily, venues, fleet, finance]) => ({ today: today.default as Record<string, unknown>, daily: daily.default as Finance.ProfitDayDTO[], venues: venues.default, fleet: fleet.default, finance: finance.default as FinanceSummaryFixture })));
 type FinanceSummaryFixture = Fixtures["finance"];
 
+const PROJECT_FIXTURE = [
+  { id: "p-forum", name: "Форум «Север-Энерго»", baseName: "Форум «Север-Энерго»", clientId: "c-elektro", status: "in_progress", operationStage: "pickup", warehouseTurnoverCompletedAt: null, financeTracked: true, serviceMode: "full_service", dryRental: false, venueId: "v-belex", dressCodeOptionId: null, dressCodeLabel: null, dressCodeUniform: false, note: null, startsAt: "2026-06-11T09:00:00+02:00", endsAt: "2026-06-13T18:00:00+02:00", seriesId: null, seriesOccurrenceKey: null, seriesTemplateVersion: null, createdAt: "2026-05-01T10:00:00Z" },
+  { id: "p-white", name: "Концерт «Белые ночи»", baseName: "Концерт «Белые ночи»", clientId: "c-white", status: "in_progress", operationStage: "pickup", warehouseTurnoverCompletedAt: null, financeTracked: true, serviceMode: "full_service", dryRental: false, venueId: "v-ada", dressCodeOptionId: null, dressCodeLabel: null, dressCodeUniform: false, note: null, startsAt: "2026-06-13T12:00:00+02:00", endsAt: "2026-06-15T22:00:00+02:00", seriesId: null, seriesOccurrenceKey: null, seriesTemplateVersion: null, createdAt: "2026-05-02T10:00:00Z" },
+  { id: "p-logistics", name: "Корпоратив «Т-Логистик»", baseName: "Корпоратив «Т-Логистик»", clientId: "c-logistics", status: "confirmed", operationStage: "prep", warehouseTurnoverCompletedAt: null, financeTracked: true, serviceMode: "full_service", dryRental: false, venueId: "v-avala", dressCodeOptionId: null, dressCodeLabel: null, dressCodeUniform: false, note: null, startsAt: "2026-06-14T09:00:00+02:00", endsAt: "2026-06-15T18:00:00+02:00", seriesId: null, seriesOccurrenceKey: null, seriesTemplateVersion: null, createdAt: "2026-05-03T10:00:00Z" },
+  { id: "p-jazz-3", name: "Джаз по четвергам · клуб", baseName: "Джаз по четвергам · клуб", clientId: "c-dom", status: "confirmed", operationStage: "prep", warehouseTurnoverCompletedAt: null, financeTracked: true, serviceMode: "dry_rental_delivery", dryRental: true, venueId: "v-dom", dressCodeOptionId: null, dressCodeLabel: null, dressCodeUniform: false, note: null, startsAt: "2026-06-11T18:00:00+02:00", endsAt: "2026-06-11T23:00:00+02:00", seriesId: "s-jazz", seriesOccurrenceKey: "3", seriesTemplateVersion: 1, createdAt: "2026-05-04T10:00:00Z" },
+  { id: "p-jazz-4", name: "Джаз по четвергам · клуб", baseName: "Джаз по четвергам · клуб", clientId: "c-dom", status: "confirmed", operationStage: "prep", warehouseTurnoverCompletedAt: null, financeTracked: true, serviceMode: "dry_rental_delivery", dryRental: true, venueId: "v-dom", dressCodeOptionId: null, dressCodeLabel: null, dressCodeUniform: false, note: null, startsAt: "2026-06-18T18:00:00+02:00", endsAt: "2026-06-18T23:00:00+02:00", seriesId: "s-jazz", seriesOccurrenceKey: "4", seriesTemplateVersion: 1, createdAt: "2026-05-04T10:00:00Z" },
+  { id: "p-graduation", name: "Выпускной университета", baseName: "Выпускной университета", clientId: "c-university", status: "confirmed", operationStage: "prep", warehouseTurnoverCompletedAt: null, financeTracked: true, serviceMode: "full_service", dryRental: false, venueId: "v-sava", dressCodeOptionId: null, dressCodeLabel: null, dressCodeUniform: false, note: null, startsAt: "2026-06-19T09:00:00+02:00", endsAt: "2026-06-20T23:00:00+02:00", seriesId: null, seriesOccurrenceKey: null, seriesTemplateVersion: null, createdAt: "2026-05-05T10:00:00Z" },
+  { id: "p-medtech", name: "Выставка «Медтех»", baseName: "Выставка «Медтех»", clientId: "c-medtech", status: "awaiting_payment", operationStage: "return", warehouseTurnoverCompletedAt: null, financeTracked: true, serviceMode: "full_service", dryRental: false, venueId: "v-sava", dressCodeOptionId: null, dressCodeLabel: null, dressCodeUniform: false, note: null, startsAt: "2026-06-05T09:00:00+02:00", endsAt: "2026-06-09T18:00:00+02:00", seriesId: null, seriesOccurrenceKey: null, seriesTemplateVersion: null, createdAt: "2026-05-06T10:00:00Z" },
+];
+const PROJECT_CLIENTS = ["Elektro Sever d.o.o.", "Фонд «Белые ночи»", "T-Logistik a.d.", "Дом омладине", "Дом омладине", "Универзитет у Београду", "Medtech Expo"].map((name, index) => ({ id: ["c-elektro", "c-white", "c-logistics", "c-dom", "c-dom", "c-university", "c-medtech"][index], name }));
+const PROJECT_VENUES = [{ id: "v-belex", name: "Belexpocentar" }, { id: "v-ada", name: "Летняя сцена «Ада»" }, { id: "v-avala", name: "вилла «Авала»" }, { id: "v-dom", name: "Дом омладине" }, { id: "v-sava", name: "Сава Центар" }];
+const PROJECT_PEOPLE = [{ id: "u-anna", displayName: "Анна Ремизова" }, { id: "u-max", displayName: "Максим Белов" }, { id: "u-marko", displayName: "Марко Јовановић" }];
+const PROJECT_OWNER: Record<string, string> = { "p-forum": "u-anna", "p-white": "u-max", "p-logistics": "u-max", "p-jazz-3": "u-marko", "p-jazz-4": "u-marko", "p-graduation": "u-anna", "p-medtech": "u-max" };
+const PROJECT_TOTALS: Record<string, number> = { "p-forum": 10527, "p-white": 4200, "p-logistics": 2800, "p-jazz-3": 380, "p-jazz-4": 380, "p-graduation": 7900, "p-medtech": 3900 };
+
 export async function fixtureRequest<T>(method: string, path: string): Promise<T> {
   if (method !== "GET") throw new FixtureError(403, "Демо-режим только читает");
   const url = new URL(path, "https://fixture.local");
@@ -36,13 +51,21 @@ export async function fixtureRequest<T>(method: string, path: string): Promise<T
     case "/api/notifications/unread-count": return { count: 3 } as T;
     case "/api/notifications": return [] as T;
     case "/api/supplies/stock": return SUPPLIES_STOCK as T;
-    case "/api/venues": return venues.venues as T;
     case "/api/transport/vehicles": return fleet.vehicles as T;
     case "/api/finance/accounts": return finance.accounts as T;
     case "/api/finance/fx": return finance.fx as T;
     case "/api/billing/client-debts": return finance.debts as T;
     case "/api/finance/transactions": return finance.transactions as T;
     case "/api/projects": return Object.entries(venues.projectCounts).flatMap(([venueId, count]) => Array.from({ length: count }, (_, index) => ({ id: `${venueId}-${index}`, venueId }))) as T;
+    case "/api/clients": return PROJECT_CLIENTS as T;
+    case "/api/people": return PROJECT_PEOPLE as T;
+    case "/api/backoffice/projects/page": {
+      const q = (url.searchParams.get("q") ?? "").toLocaleLowerCase();
+      const statuses = (url.searchParams.get("statuses") ?? "").split(",").filter(Boolean);
+      const items = PROJECT_FIXTURE.filter(project => (!statuses.length || statuses.includes(project.status)) && (!q || `${project.name} ${project.clientId}`.toLocaleLowerCase().includes(q)));
+      return { items, nextCursor: null, total: items.length } as T;
+    }
+    case "/api/venues": return PROJECT_VENUES as T;
     case "/api/app-settings/date-time": return { dateFormat: "DD.MM.YYYY", timeFormat: "24h" } as T;
     case "/api/today": return today["GET /api/today"] as T;
     case "/api/today/quick-actions": return today["GET /api/today/quick-actions"] as T;
@@ -52,6 +75,14 @@ export async function fixtureRequest<T>(method: string, path: string): Promise<T
       const bucket = (url.searchParams.get("bucket") ?? "day") as Finance.ProfitBucket;
       return buildProfitSeries(daily, { from: url.searchParams.get("from")!, to: url.searchParams.get("to")!, bucket, now: FIXTURE_NOW }) as T;
     }
-    default: throw new FixtureError(404, `Нет демо-данных для ${url.pathname}`);
+    default: {
+      const roleMatch = url.pathname.match(/^\/api\/projects\/([^/]+)\/roles$/);
+      const assignmentMatch = url.pathname.match(/^\/api\/projects\/([^/]+)\/assignments$/);
+      const invoiceMatch = url.pathname.match(/^\/api\/projects\/([^/]+)\/invoice$/);
+      if (roleMatch) return [{ id: `${roleMatch[1]}-role`, projectId: roleMatch[1], title: "Продюсер", comment: null, requiredCount: 1, rateEUR: null, startsAt: null, endsAt: null, effectiveStartsAt: null, effectiveEndsAt: null, timingSource: "project", dressCodeEnabled: false, createdAt: "2026-05-01T10:00:00Z" }] as T;
+      if (assignmentMatch) { const userId = PROJECT_OWNER[assignmentMatch[1]]; return userId ? [{ id: `${assignmentMatch[1]}-assignment`, projectId: assignmentMatch[1], roleId: `${assignmentMatch[1]}-role`, userId, roleNote: null, status: "added", rateEUR: null, dressCodeEnabled: false, paidEUR: 0, telegramChatId: null, telegramMessageId: null, invitedByUserId: null, respondedAt: null, createdAt: "2026-05-01T10:00:00Z" }] as T : [] as T; }
+      if (invoiceMatch) return { projectId: invoiceMatch[1], days: 1, rentalLines: [], subtotalEUR: PROJECT_TOTALS[invoiceMatch[1]] ?? 0, discountEUR: 0, rentalEUR: PROJECT_TOTALS[invoiceMatch[1]] ?? 0, laborLines: [], laborEUR: 0, contractorCostEUR: 0, recordedExpenseEUR: 0, recordedIncomeEUR: 0, paidEUR: 0, writtenOffEUR: 0, invoiceEUR: PROJECT_TOTALS[invoiceMatch[1]] ?? 0, costEUR: 0, profitEUR: PROJECT_TOTALS[invoiceMatch[1]] ?? 0, dueEUR: PROJECT_TOTALS[invoiceMatch[1]] ?? 0 } as T;
+      throw new FixtureError(404, `Нет демо-данных для ${url.pathname}`);
+    }
   }
 }

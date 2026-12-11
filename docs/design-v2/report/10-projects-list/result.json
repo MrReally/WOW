@@ -1,0 +1,11 @@
+{
+  "screen": "10-projects-list",
+  "status": "blocked-before-render",
+  "viewport": { "width": 1440, "height": 900 },
+  "mismatchPct": null,
+  "missingTexts": [],
+  "visualDiffRun": false,
+  "realApiChecked": false,
+  "reason": "No pnpm linker in isolated worktree; Corepack network download unavailable.",
+  "intentionalMismatch": "Horizontal project tabs omitted because they duplicate the sidebar navigation by owner decision."
+}

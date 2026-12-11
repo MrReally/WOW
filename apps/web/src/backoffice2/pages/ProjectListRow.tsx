@@ -29,7 +29,7 @@ export function ProjectListRow({ project, client, venue }: { project: Projects.P
   const owner = userId && can("people.view") ? personName((Array.isArray(people.data) ? people.data : []).find(user => user.id === userId), "—") : "—";
   const total = invoice.data ? `${new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 }).format(invoice.data.invoiceEUR)} €` : "—";
   return <tr>
-    <td><Link to={`/backoffice-v2/projects/${project.id}`}>{project.name}</Link>{project.seriesId && <> <Pill tone="info">серия</Pill></>}<br /><small>{client}</small></td>
+    <td><Link to={`/backoffice-v2/projects/${project.id}`}>{project.name}</Link>{project.seriesId && <> <Pill tone="info">серия {project.seriesOccurrenceKey ?? "—"}/8</Pill></>}<br /><small>{client}</small></td>
     <td>{dateRange(project.startsAt, project.endsAt)}</td><td>{venue}</td><td>{owner}</td><td><Pill tone={STATUS_TONE[project.status]}>{projectStatusLabel[project.status]}</Pill></td>
     <td><StageBar stage={project.operationStage} draft={project.status === "draft"} /></td>
     {can("finance.view") && <td className="num">{total}</td>}
