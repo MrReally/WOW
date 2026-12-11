@@ -1,11 +1,18 @@
 {
-  "screen": "10-projects-list",
-  "status": "blocked-before-render",
-  "viewport": { "width": 1440, "height": 900 },
-  "mismatchPct": null,
-  "missingTexts": [],
-  "visualDiffRun": false,
-  "realApiChecked": false,
-  "reason": "No pnpm linker in isolated worktree; Corepack network download unavailable.",
-  "intentionalMismatch": "Horizontal project tabs omitted because they duplicate the sidebar navigation by owner decision."
+  "ref": "C:\\ServerApps\\SEVER-dev\\worktrees\\design-v2-planning-20261211\\docs\\design-v2\\design\\reference-html\\10-projects-list.html",
+  "url": "http://127.0.0.1:5174/backoffice-v2/projects?tab=list&fixture=demo",
+  "viewport": "1440x900",
+  "mismatchPct": 4.19,
+  "threshold": 2,
+  "missingTexts": [
+    "Проблемы · 8",
+    "Джаз по четвергам · клуб серия",
+    "3/8",
+    "4/8"
+  ],
+  "extraTexts": [
+    "Джаз по четвергам · клуб серия 3/8",
+    "Джаз по четвергам · клуб серия 4/8"
+  ],
+  "pass": false
 }

@@ -33,7 +33,7 @@ const groups: { label: Key; items: Item[] }[] = [
 const all = groups.flatMap(group => group.items);
 
 const stamp = (at: number) => { const f = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Belgrade", ...o }).format(new Date(at)); const day = f({ weekday: "short" }).replace(".", ""); return `${day.charAt(0).toUpperCase()}${day.slice(1)} ${f({ day: "numeric", month: "short" }).replace(".", "")} · ${f({ hour: "2-digit", minute: "2-digit" })}`; };
-const initialsOf = (name: string) => name.split(/s+/).filter(Boolean).slice(0, 2).map(word => word[0]!.toUpperCase()).join("");
+const initialsOf = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(word => word[0]!.toUpperCase()).join("");
 
 export function BackofficeShell() {
   const { can, user } = useSession();
