@@ -6,6 +6,7 @@
 - Структура эталона и сознательное исключение горизонтальных дублирующих вкладок записаны в `report/10-projects-list/tree.md`.
 - `report/10-projects-list/result.json`: demo visual-diff выполнен, `mismatchPct=4.19%` на 1440×900; `result-1280.json` содержит `4.49%`. `missingTexts` ограничены счётчиком «Проблемы · 8» и inline-серией. `side.png`, `diff.png`, `actual.png`, `result-1440.json`, `result-1280.json` сохранены. `real.png` и реальный API ещё не проверены.
 - Сознательное исключение владельца: горизонтальные вкладки «Список / Расписание / Календарь / Проблемы» удалены из рабочей панели, потому что дублируют боковое меню; порог и область сравнения не менялись. Экран не объявляется полностью готовым до live-проверки.
+- Live-проверка списка выполнена на свежем PostgreSQL-кластере внутри worktree, порт `54399`: миграции и seed прошли, API `/health` вернул 200, экран открылся на 1440 и 1280. `report/10-projects-list/real.png` — снимок реального API; live visual diff на 1280 сохранён в `report/10-projects-list-real/`. Данные production и порт 5432 не затрагивались.
 
 ## Planning · 11-projects-schedule и 12-projects-calendar (2026-12-11)
 
