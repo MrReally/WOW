@@ -14,6 +14,14 @@ export default defineConfig({
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,
+        // Telegram WebViews can keep an old precached index.html across deploys.
+        // Fetch navigations from the network first so the latest JS bundle loads.
+        navigateFallback: null,
+        runtimeCaching: [{
+          urlPattern: ({ request }) => request.mode === "navigate",
+          handler: "NetworkFirst",
+          options: { cacheName: "pages" },
+        }],
       },
       manifest: {
         name: "SEVER App",
