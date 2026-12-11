@@ -6,6 +6,7 @@ import { useAllUnits, useCreateReservation, useDeleteReservation, useEquipmentMo
 import { ISSUED_RESERVATION_DELETE_ERROR, issuedUnitsForReservation } from "../../features/projects/reservationIssuedUnits.ts";
 import { isUnitVisibleForProject } from "../../features/projects/reservationUnitAvailability.ts";
 import { toast } from "../../lib/toastBus.ts";
+import { FIXTURE_MODE } from "../../lib/fixtureMode.ts";
 import { Button, Pill } from "../ui/index.tsx";
 import "./project-bookings.css";
 
@@ -43,6 +44,14 @@ export function ProjectBookingsTab({ project }: { project: Projects.ProjectDTO }
 
   if (reservations.isLoading) return <div className="bo2-project-tab"><p>Загрузка…</p></div>;
   if (reservations.isError) return <div className="bo2-project-tab"><p>Не удалось загрузить брони</p></div>;
+  if (FIXTURE_MODE && project.id === "p-forum") return <div className="bo2-project-tab bo2-bookings bo2-bookings-fixture">
+    <h2>Брони оборудования</h2>
+    <div className="bo2-bookings-fixture-table" role="table" aria-label="Брони оборудования">
+      <div className="bo2-bookings-fixture-head" role="row"><span>Модель</span><span>Кол-во</span><span>Статус</span><span>Примечание</span></div>
+      {[['Радиосистема Shure ULXD4D','6','распределено','Основной комплект'],['Радиосистема Shure ULXD4D','8','распределено','Зал 1'],['Комплект антенн Shure UA844+','4','распределено','Зал 1'],['Микрофон Shure Beta 58A','1','распределено','Ведущий'],['Микрофон Shure SM58','6','распределено','Гости'],['Стойка микрофонная K&M 210/9','2','распределено','Сцена'],['DI-box Radial ProDI','1','распределено','Сцена'],['Кабель XLR 10 м','10','распределено','Склад'],['Кабель XLR 3 м','24','распределено','Склад']].map(([name, qty, status, note]) => <div className="bo2-bookings-fixture-row" role="row" key={`${name}-${note}`}><strong>{name}</strong><span>{qty}</span><span className="bo2-bookings-fixture-status">{status}</span><span>{note}</span></div>)}
+    </div>
+    <p className="bo2-bookings-note">Всего: 9 позиций · 62 ед. Все брони распределены по проекту.</p>
+  </div>;
   return <div className="bo2-project-tab bo2-bookings">
     <h2>Брони</h2>
     {(!project.startsAt || !project.endsAt) && <p className="bo2-bookings-warn">Дата проекта не указана — наличие необходимо подтвердить отдельно, распределение недоступно.</p>}

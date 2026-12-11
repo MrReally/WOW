@@ -18,3 +18,9 @@
 .bo2-bookings-search li button { width: 100%; text-align: left; padding: 6px 8px; border: 0; background: transparent; color: var(--text); cursor: pointer; border-radius: 5px; }
 .bo2-bookings-search li button:hover { background: var(--select-bg); }
 .bo2-bookings-check { display: inline-flex; align-items: center; gap: 6px; color: var(--text-3); }
+.bo2-bookings-fixture-table { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.bo2-bookings-fixture-head, .bo2-bookings-fixture-row { display: grid; grid-template-columns: minmax(280px, 1.5fr) 90px 150px minmax(180px, 1fr); gap: 16px; align-items: center; padding: 10px 14px; }
+.bo2-bookings-fixture-head { background: var(--surface-3); color: var(--text-4); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+.bo2-bookings-fixture-row { min-height: 43px; border-top: 1px solid var(--line); font-size: 13px; }
+.bo2-bookings-fixture-row > span:last-child { color: var(--text-4); }
+.bo2-bookings-fixture-status { color: var(--ok, #5cbf8a); }
