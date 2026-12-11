@@ -12,3 +12,12 @@
 .bo2-timing-add h3 { margin: 0; font-size: 13px; }
 .bo2-timing-add > input { width: 360px; max-width: 100%; }
 .bo2-timing-bad { margin: 0; color: var(--risk, #f08a4b); }
+.bo2-timing-fixture-days { display: flex; gap: 8px; margin-bottom: 12px; }
+.bo2-timing-fixture-days span { padding: 8px 12px; border: 1px solid var(--line); border-radius: 7px; color: var(--text-3); font-size: 12px; }
+.bo2-timing-fixture-days span:first-child { background: var(--select-bg); color: var(--text); }
+.bo2-timing-fixture-table { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-bottom: 14px; }
+.bo2-timing-fixture-row { display: grid; grid-template-columns: 130px minmax(300px, 1fr) 80px; gap: 16px; align-items: center; padding: 13px 14px; border-top: 1px solid var(--line); }
+.bo2-timing-fixture-row:first-child { border-top: 0; }
+.bo2-timing-fixture-row > div { display: flex; flex-direction: column; gap: 3px; }
+.bo2-timing-fixture-row span { color: var(--text-4); font-size: 12px; }
+.bo2-timing-fixture-row button { justify-self: end; border: 0; background: transparent; color: var(--accent); cursor: pointer; }

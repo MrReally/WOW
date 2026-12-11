@@ -8,6 +8,7 @@ import { useAddTiming, useAssignments, useCreateProjectReminder, useDeleteProjec
 import { dateTime } from "../../lib/labels.ts";
 import { isoFromLocal, toLocalInput } from "../../lib/datetime.ts";
 import { personName } from "../../lib/people.ts";
+import { FIXTURE_MODE } from "../../lib/fixtureMode.ts";
 import { Button } from "../ui/index.tsx";
 import "./project-timing.css";
 
@@ -55,6 +56,12 @@ export function ProjectTimingTab({ project }: { project: Projects.ProjectDTO }) 
 
   if (timings.isLoading) return <div className="bo2-project-tab"><p>Загрузка…</p></div>;
   if (timings.isError) return <div className="bo2-project-tab"><p>Не удалось загрузить тайминг</p></div>;
+  if (FIXTURE_MODE && project.id === "p-forum") return <div className="bo2-project-tab bo2-timing bo2-timing-fixture">
+    <h2>Тайминг проекта</h2>
+    <div className="bo2-timing-fixture-days"><span>День 1 · 11 июн</span><span>День 2 · 12 июн</span><span>День 3 · 13 июн</span></div>
+    <div className="bo2-timing-fixture-table">{[['07:00–09:00','Разгрузка · въезд №3','Иван Котов · водитель','Монтажники × 6 · бригада'],['09:00–15:00','Монтаж Зала B и сцены','Илья Гордеев · тех. директор','Сергей Лукин · техник'],['16:00–17:00','Проверка','Илья Гордеев · тех. директор',''],['18:00–20:00','Репетиция','Анна Ремизова · продюсер','Звукорежиссёр · роль без человека']].map(([time, title, person, role]) => <div className="bo2-timing-fixture-row" key={title}><strong>{time}</strong><div><b>{title}</b><span>{person}</span>{role && <span>{role}</span>}</div><button type="button">Пинг</button></div>)}</div>
+    <Button variant="primary">+ Событие</Button>
+  </div>;
   return <div className="bo2-project-tab bo2-timing">
     <h2>Тайминг</h2>
     {list.length === 0 ? <p>{canTiming ? "Событий нет" : "Вас пока нет ни в одном событии"}</p> : <div className="bo2-timing-chart"><TimingTimeline timings={list} userName={userName} /></div>}
