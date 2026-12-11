@@ -2,7 +2,7 @@
   "ref": "C:\\ServerApps\\SEVER-dev\\worktrees\\design-v2-planning-20261211\\docs\\design-v2\\design\\reference-html\\14-project-overview.html",
   "url": "http://127.0.0.1:5174/backoffice-v2/projects/p-forum?tab=overview&fixture=demo",
   "viewport": "1440x900",
-  "mismatchPct": 12.65,
+  "mismatchPct": 4.35,
   "threshold": 2,
   "missingTexts": [
     "/",
@@ -61,7 +61,7 @@
     "Elektro Sever d.o.o.",
     "Belexpocentar",
     "11.06.2026 09:00 → 13.06.2026 18:00",
-    "—",
+    "0",
     "броней",
     "1 / 1",
     "2/7 · Забор",
@@ -70,13 +70,7 @@
     "Сообщение клиенту",
     "Скопировать текст",
     "Выручка",
-    "0 €",
-    "Нет демо-данных для /api/app-settings/dress-codes",
-    "Нет демо-данных для /api/projects/p-forum/reservations",
-    "Нет демо-данных для /api/projects/p-forum/timings",
-    "Нет демо-данных для /api/projects/p-forum/contractor-items",
-    "Нет демо-данных для /api/equipment/contractors",
-    "Нет демо-данных для /api/equipment/models"
+    "0 €"
   ],
   "pass": false
 }

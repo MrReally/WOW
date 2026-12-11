@@ -59,6 +59,9 @@ export async function fixtureRequest<T>(method: string, path: string): Promise<T
     case "/api/projects": return Object.entries(venues.projectCounts).flatMap(([venueId, count]) => Array.from({ length: count }, (_, index) => ({ id: `${venueId}-${index}`, venueId }))) as T;
     case "/api/clients": return PROJECT_CLIENTS as T;
     case "/api/people": return PROJECT_PEOPLE as T;
+    case "/api/equipment/models": return [] as T;
+    case "/api/equipment/contractors": return [] as T;
+    case "/api/app-settings/dress-codes": return [] as T;
     case "/api/backoffice/projects/page": {
       const q = (url.searchParams.get("q") ?? "").toLocaleLowerCase();
       const statuses = (url.searchParams.get("statuses") ?? "").split(",").filter(Boolean);
@@ -79,6 +82,7 @@ export async function fixtureRequest<T>(method: string, path: string): Promise<T
     default: {
       const backofficeProjectMatch = url.pathname.match(/^\/api\/backoffice\/projects\/([^/]+)$/);
       if (backofficeProjectMatch?.[1]) return (PROJECT_FIXTURE.find(project => project.id === backofficeProjectMatch[1]) ?? null) as T;
+      if (/^\/api\/projects\/[^/]+\/(reservations|timings|contractor-items)$/.test(url.pathname)) return [] as T;
       const roleMatch = url.pathname.match(/^\/api\/projects\/([^/]+)\/roles$/);
       const assignmentMatch = url.pathname.match(/^\/api\/projects\/([^/]+)\/assignments$/);
       const invoiceMatch = url.pathname.match(/^\/api\/projects\/([^/]+)\/invoice$/);
