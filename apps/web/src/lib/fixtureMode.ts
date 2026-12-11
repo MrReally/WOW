@@ -65,6 +65,7 @@ export async function fixtureRequest<T>(method: string, path: string): Promise<T
       const items = PROJECT_FIXTURE.filter(project => (!statuses.length || statuses.includes(project.status)) && (!q || `${project.name} ${project.clientId}`.toLocaleLowerCase().includes(q)));
       return { items, nextCursor: null, total: items.length } as T;
     }
+    case "/api/backoffice/projects": return PROJECT_FIXTURE as T;
     case "/api/venues": return PROJECT_VENUES as T;
     case "/api/app-settings/date-time": return { dateFormat: "DD.MM.YYYY", timeFormat: "24h" } as T;
     case "/api/today": return today["GET /api/today"] as T;
@@ -76,6 +77,8 @@ export async function fixtureRequest<T>(method: string, path: string): Promise<T
       return buildProfitSeries(daily, { from: url.searchParams.get("from")!, to: url.searchParams.get("to")!, bucket, now: FIXTURE_NOW }) as T;
     }
     default: {
+      const backofficeProjectMatch = url.pathname.match(/^\/api\/backoffice\/projects\/([^/]+)$/);
+      if (backofficeProjectMatch?.[1]) return (PROJECT_FIXTURE.find(project => project.id === backofficeProjectMatch[1]) ?? null) as T;
       const roleMatch = url.pathname.match(/^\/api\/projects\/([^/]+)\/roles$/);
       const assignmentMatch = url.pathname.match(/^\/api\/projects\/([^/]+)\/assignments$/);
       const invoiceMatch = url.pathname.match(/^\/api\/projects\/([^/]+)\/invoice$/);

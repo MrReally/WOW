@@ -1,0 +1,23 @@
+{
+  "ref": "C:\\ServerApps\\SEVER-dev\\worktrees\\design-v2-planning-20261211\\docs\\design-v2\\design\\reference-html\\13b-project-wizard.html",
+  "url": "http://127.0.0.1:5174/backoffice-v2/projects?tab=list&fixture=demo",
+  "viewport": "1440x900",
+  "mismatchPct": 3.71,
+  "threshold": 2,
+  "missingTexts": [
+    "Проблемы · 8",
+    "Джаз по четвергам · клуб серия",
+    "3/8",
+    "4/8"
+  ],
+  "extraTexts": [
+    "НАЗВАНИЕ ПРОЕКТА",
+    "КЛИЕНТ",
+    "Новый клиент",
+    "НАЗВАНИЕ КЛИЕНТА",
+    "Укажите название проекта",
+    "Джаз по четвергам · клуб серия 3/8",
+    "Джаз по четвергам · клуб серия 4/8"
+  ],
+  "pass": false
+}

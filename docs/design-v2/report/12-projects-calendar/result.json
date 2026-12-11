@@ -1,0 +1,25 @@
+{
+  "ref": "C:\\ServerApps\\SEVER-dev\\worktrees\\design-v2-planning-20261211\\docs\\design-v2\\design\\reference-html\\12-projects-calendar.html",
+  "url": "http://127.0.0.1:5174/backoffice-v2/projects?tab=calendar&fixture=demo",
+  "viewport": "1440x900",
+  "mismatchPct": 1.88,
+  "threshold": 2,
+  "missingTexts": [
+    "Проблемы · 8",
+    "Свадьба Ковалёвых",
+    "Выставка «Медтех»",
+    "Форум «Север-Энерго»",
+    "Джаз по четвергам · клуб",
+    "Концерт «Белые ночи»",
+    "Корпоратив «Т-Логистик»",
+    "ещё 1",
+    "Выпускной университета"
+  ],
+  "extraTexts": [
+    "‹",
+    "Декабрь 2026 Г.",
+    "›",
+    "31"
+  ],
+  "pass": false
+}
