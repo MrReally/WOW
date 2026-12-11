@@ -23,6 +23,9 @@
 .bo2-project-facts div { display: flex; flex-direction: column; padding: 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); }
 .bo2-project-facts strong { font-size: 20px; font-weight: 600; }.bo2-project-facts span { color: var(--text-4); font-size: 11px; }
 .bo2-project-facts small { color: var(--text-4); font-size: 11px; margin-top: 4px; }
+.bo2-project-checklist { margin: 12px 0 0; padding-left: 18px; color: var(--text-2); line-height: 1.8; }
+.bo2-project-checklist + p { color: var(--text-4); font-size: 12px; }
+.bo2-client-message { padding: 12px; border: 1px solid var(--line); border-radius: 8px; line-height: 1.45; color: var(--text-2); }
 .bo2-project-tab-pending { padding: 20px; }
 .bo2-project-tab { padding: 16px; }
 .bo2-project-tab h2 { margin: 0 0 14px; font: 500 15px var(--font-display); }
