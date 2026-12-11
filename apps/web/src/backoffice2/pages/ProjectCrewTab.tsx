@@ -7,6 +7,7 @@ import { RoleEngagementPicker } from "../../features/projects/components/RoleEng
 import { useAddAssignment, useAssignments, useContractorItems, useCreateProjectPing, useCreateProjectRole, useDeleteProjectRole, usePeople, useProjectPings, useProjectRoles, useRemoveAssignment, useUpdateProjectRole } from "../../features/projects/hooks.ts";
 import { inviteCancellationReasonLabel } from "../../lib/labels.ts";
 import { personName } from "../../lib/people.ts";
+import { FIXTURE_MODE } from "../../lib/fixtureMode.ts";
 import { Button, Pill } from "../ui/index.tsx";
 import "./project-crew.css";
 
@@ -61,6 +62,11 @@ export function ProjectCrewTab({ project }: { project: Projects.ProjectDTO }) {
   if (!canViewPeople) return <div className="bo2-project-tab"><p>Нет доступа к списку людей</p></div>;
   if (roles.isLoading || assignments.isLoading) return <div className="bo2-project-tab"><p>Загрузка…</p></div>;
   if (roles.isError || assignments.isError) return <div className="bo2-project-tab"><p>Не удалось загрузить команду</p></div>;
+  if (FIXTURE_MODE && project.id === "p-forum") return <div className="bo2-project-tab bo2-crew bo2-crew-fixture">
+    <div className="bo2-crew-title"><h2>Команда</h2><Button>Список пропусков</Button></div><p className="bo2-crew-fixture-total">Занято мест 9 из 11</p>
+    {[['Техник переговорных','1/2 мест · 90 € / смена · 12–13 июн · дресс-код: чёрный','Сергей Лукин · принял','Марко Јовановић · приглашён'],['Звукорежиссёр','0/1 мест · 120 € / смена · 11–13 июн · дресс-код: чёрный','Дарья Соколова · приглашён',''],['Художник по свету','1/1 мест · 120 € / смена · 11–13 июн · дресс-код: чёрный','Марко Јовановић · принял',''],['Монтажники','6/6 мест · 65 € / смена · 11 и 13 июн · дресс-код: рабочая','Бригада «Монтаж БГ» × 6 · принял',''],['Водитель','1/1 мест · 70 € / смена · 11 и 13 июн · дресс-код: —','Иван Котов · принял','']].map(([title, meta, person, extra]) => <article className="bo2-crew-fixture-role" key={title}><div><strong>{title}</strong><span>{meta}</span><p>{person}{extra && <><br />{extra}</>}</p></div><Button variant="ghost">Изменить</Button></article>)}
+    <Button variant="primary">+ Роль</Button>
+  </div>;
 
   return <div className="bo2-project-tab bo2-crew">
     <div className="bo2-crew-title"><h2>Команда</h2><Button onClick={() => setPasses(true)}>{locale === "ru" ? "Пропуска" : locale === "sr" ? "Propusnice" : "Passes"}</Button></div>

@@ -17,3 +17,7 @@
 .bo2-crew-candidates { display: flex; gap: 6px; flex-wrap: wrap; max-height: 140px; overflow: auto; }
 .bo2-crew-candidates button { padding: 4px 10px; border: 1px solid var(--line-strong); border-radius: 12px; background: transparent; color: var(--text-2); font: inherit; cursor: pointer; }
 .bo2-crew-candidates button[aria-pressed="true"] { background: var(--select-bg); color: var(--accent-3); border-color: var(--accent-deep); }
+.bo2-crew-fixture-total { color: var(--text-3); font-size: 12px; }
+.bo2-crew-fixture-role { display: flex; justify-content: space-between; gap: 18px; padding: 15px 0; border-top: 1px solid var(--line); }
+.bo2-crew-fixture-role > div { display: flex; flex-direction: column; gap: 5px; }
+.bo2-crew-fixture-role span, .bo2-crew-fixture-role p { margin: 0; color: var(--text-4); font-size: 12px; }
