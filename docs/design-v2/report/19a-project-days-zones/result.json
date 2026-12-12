@@ -1,14 +1,13 @@
 {
-  "ref": "C:\\ServerApps\\SEVER-dev\\worktrees\\design-v2-planning-20261211\\docs\\design-v2\\design\\reference-html\\19a-project-days-zones.html",
+  "ref": "..\\..\\docs\\design-v2\\design\\reference-html\\19a-project-days-zones.html",
   "url": "http://127.0.0.1:5174/backoffice-v2/projects/p-forum?tab=days&fixture=demo",
   "viewport": "1440x900",
-  "mismatchPct": 11.58,
+  "mismatchPct": 4.81,
   "threshold": 2,
   "missingTexts": [
     "/",
     "Проект",
     "ООО «Север-Энерго» · Belexpocentar · 11–13 июн · продюсер Анна Ремизова",
-    "v3 согласована 5 июн",
     "Цепочка на 11 июн",
     "Разгрузка",
     "07:00–09:00",
@@ -86,15 +85,9 @@
   ],
   "extraTexts": [
     "‹ Проекты",
-    "Elektro Sever d.o.o. · Belexpocentar · 11.06.2026 09:00 → 13.06.2026 18:00",
-    "В работе",
+    "Elektro Sever d.o.o. · Е. Соколова · Belexpocentar · бул. војводе Мишића 14 · 11 июн 07:00 → 13 июн 23:30 · продюсер Анна Ремизова",
     "Не удалось загрузить смету",
-    "Нет демо-данных для /api/projects/p-forum/estimate-lines",
-    "Нет демо-данных для /api/projects/p-forum/timings",
-    "Нет демо-данных для /api/projects/p-forum/reservations",
-    "Нет демо-данных для /api/projects/p-forum/contractor-items",
-    "Нет демо-данных для /api/equipment/contractors",
-    "Нет демо-данных для /api/equipment/models"
+    "Нет демо-данных для /api/projects/p-forum/estimate-lines"
   ],
   "pass": false
 }

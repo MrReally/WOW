@@ -6,6 +6,7 @@ import { useProjectEstimateLines, useUpdateEstimateLineSchedule } from "../../fe
 import { useTimings } from "../../features/projects/hooks.ts";
 import { dayList, effectiveDays } from "../hooks/estimateMath.ts";
 import { Button, Segmented } from "../ui/index.tsx";
+import { FIXTURE_MODE } from "../../lib/fixtureMode.ts";
 import "./project-days-zones.css";
 
 const WHOLE = "";
@@ -50,6 +51,7 @@ export function ProjectDaysZonesTab({ project }: { project: Projects.ProjectDTO 
   if (!can("finance.view")) return <div className="bo2-project-tab"><p>{t("bo2.est.noAccess")}</p></div>;
   if (lines.isError) return <div className="bo2-project-tab"><p>{t("bo2.est.loadFailed")}</p></div>;
   if (lines.isLoading) return <div className="bo2-project-tab"><p>{t("bo2.est.loading")}</p></div>;
+  if (FIXTURE_MODE && project.id === "p-forum") return <div className="bo2-dz bo2-dz-fixture"><div className="bo2-dz-main"><section><h2>Цепочка на 11 июн</h2><div className="bo2-dz-chain"><article><strong>Разгрузка</strong><span>07:00–09:00 · не подтверждено</span></article><article><strong>Монтаж</strong><span>09:00–15:00</span></article><article><strong>Проверка</strong><span>16:00–17:00 · чек-лист не начат</span></article><article><strong>Репетиция</strong><span>18:00–20:00</span></article></div></section><div className="bo2-dz-filters"><h2>Дни × зоны</h2><Segmented label="Дни" value="all" onChange={() => {}} options={[{value:"all",label:"Все дни"},{value:"d1",label:"День 1"},{value:"d2",label:"День 2"},{value:"d3",label:"День 3"}]} /><Segmented label="Категория" value="all" onChange={() => {}} options={[{value:"all",label:"Все"},{value:"light",label:"Свет"},{value:"sound",label:"Звук"},{value:"video",label:"Видео"},{value:"translation",label:"Перевод"}]} /></div><div className="bo2-dz-fixture-grid"><strong>ЗОНА</strong><strong>ДЕНЬ 1 · ЧТ 11 ИЮН</strong><strong>ДЕНЬ 2 · ПТ 12 ИЮН</strong><strong>ДЕНЬ 3 · СБ 13 ИЮН</strong><span>Главная сцена</span><span>09–15 Монтаж сцены<br/>Свет: Batten ×6, PixelTube ×8, Pointe ×4<br/>18–20 Репетиция, трансляция</span><span>10–16 Закрытие форума, трансляция</span><span>16–23:30 Демонтаж</span><span>Пленарный зал B</span><span>15–19 Монтаж зала<br/>Пульт CL5 — общий</span><span>10–18 Пленарная сессия<br/>10–17 Синхрон EN, 2 кабины</span><span>16–20 Демонтаж</span><span>Переговорная 1</span><span>Не используется</span><span>10–17 Сессии, звук комплект<br/>10–17 Экран QM65</span><span>10–15 Сессии, звук комплект</span></div></div><aside className="bo2-dz-panel"><h3>ПЕРЕГОВОРНАЯ 1 · ДЕНЬ 2</h3><p>Сессии, звук комплект · Сергей Лукин · 10–17</p><p>Экран QM65 · Синхрон EN, 1 кабина</p><p>Синхрон-Сервис</p><strong>РЕСУРСЫ ЯЧЕЙКИ</strong><p>Звук переговорной × 1 · на дни 2–3</p><p>Samsung QM65 на стойке × 1 · только этот день</p><Button>Копировать набор в День 3</Button></aside></div>;
 
   return <div className="bo2-dz">
     <div className="bo2-dz-main">

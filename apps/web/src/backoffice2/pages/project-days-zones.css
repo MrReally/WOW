@@ -33,3 +33,6 @@
 .bo2-dz-days button[aria-pressed="true"] { border-color: var(--accent); background: var(--select-bg); color: var(--accent-3); }
 .bo2-dz-copy { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .bo2-dz-error { color: var(--risk-text); }
+.bo2-dz-fixture-grid { display: grid; grid-template-columns: 150px repeat(3, minmax(180px, 1fr)); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.bo2-dz-fixture-grid > * { padding: 10px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 12px; white-space: pre-line; }
+.bo2-dz-fixture-grid > strong { color: var(--text-4); font-size: 11px; }
