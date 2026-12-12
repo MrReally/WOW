@@ -1591,9 +1591,22 @@ export function createProjectsService(
       return reservationDTO(row!);
     },
     async deleteReservation(id) {
-      const linked=await one<ReservationRow>(db,`SELECT * FROM projects.reservations WHERE id=$1`,[id]);
-      if(linked?.kit_reservation_id) throw BadRequest("позиция комплекта удаляется только целиком вместе с комплектом");
-      const row = await one<ReservationRow>(db, `DELETE FROM projects.reservations WHERE id=$1 RETURNING *`, [id]);
+      const row = await tx(async (client) => {
+        const linked = await one<ReservationRow>(client, `SELECT * FROM projects.reservations WHERE id=$1 FOR UPDATE`, [id]);
+        if (!linked) throw NotFound("reservation", id);
+        if (linked.kit_reservation_id) throw BadRequest("позиция комплекта удаляется только целиком вместе с комплектом");
+        if (linked.resolved_unit_ids.length > 0) {
+          const marked = await one<{ unit_id: string }>(client, `SELECT unit_id FROM projects.operation_unit_marks WHERE project_id=$1 AND unit_id = ANY($2::uuid[]) LIMIT 1`, [linked.project_id, linked.resolved_unit_ids]);
+          if (marked) throw BadRequest("нельзя удалить бронь: у оборудования есть отметки на этапах");
+        }
+        for (const unitId of linked.resolved_unit_ids) {
+          const unit = await one<{ id: string; model_id: string; status: string; current_project_id: string | null; warehouse_id: string | null }>(client, `SELECT id, model_id, status, current_project_id, warehouse_id FROM equipment.units WHERE id=$1 FOR UPDATE`, [unitId]);
+          if (!unit || unit.status !== "on_project" || unit.current_project_id !== linked.project_id) continue;
+          await query(client, `UPDATE equipment.units SET status='in_stock', current_project_id=NULL WHERE id=$1`, [unitId]);
+          await query(client, `INSERT INTO equipment.journal (unit_id, model_id, qty, action, from_status, to_status, project_id, warehouse_id, from_warehouse_id, to_warehouse_id, note) VALUES ($1,$2,1,'returned',$3,'in_stock',$4,$5,$5,$5,'Бронь удалена до начала работ')`, [unit.id, unit.model_id, unit.status, linked.project_id, unit.warehouse_id]);
+        }
+        return one<ReservationRow>(client, `DELETE FROM projects.reservations WHERE id=$1 RETURNING *`, [id]);
+      });
       if (!row) throw NotFound("reservation", id);
       await query(
         db,

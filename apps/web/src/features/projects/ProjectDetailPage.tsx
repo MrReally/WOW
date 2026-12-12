@@ -67,7 +67,7 @@ import { useWarehouses } from "../warehouse/hooks.ts";
 import { useRouteQuote, useTransportConfig, useVehicles } from "../transport/hooks.ts";
 import { staleDurationEstimateIds, withoutSourceEstimateLine } from "./estimateReconciliation.ts";
 import { isUnitVisibleForProject } from "./reservationUnitAvailability.ts";
-import { ISSUED_RESERVATION_DELETE_ERROR, issuedUnitsForReservation } from "./reservationIssuedUnits.ts";
+import { issuedUnitsForReservation } from "./reservationIssuedUnits.ts";
 import { type InvoiceMessageLang } from "./invoiceMessage.ts";
 import { useInvoiceMessageCopy } from "./useInvoiceMessageCopy.ts";
 import { PassListSheet } from "./components/PassListSheet.tsx";
@@ -603,10 +603,6 @@ export function ProjectDetailPage({ projectId, embedded = false }: { projectId?:
                       title="Удалить"
                       disabled={deleteReservation.isPending}
                       onClick={() => {
-                        if (issuedCount > 0) {
-                          toast("error", ISSUED_RESERVATION_DELETE_ERROR);
-                          return;
-                        }
                         if (confirm("Удалить эту бронь?")) {
                           deleteReservation.mutate(r.id, {
                             onSuccess: () => setEstimateDrafts((lines) => withoutSourceEstimateLine(lines, r.id)),
@@ -620,7 +616,7 @@ export function ProjectDetailPage({ projectId, embedded = false }: { projectId?:
                 )}
                 {issuedCount > 0 && canReserve && (
                   <p className="card__subtitle" style={{ marginTop: 6 }}>
-                    Бронь нельзя удалить, пока закреплённое за ней оборудование выдано на проект.
+                    Бронь нельзя удалить, пока у закреплённого оборудования есть отметки на этапах.
                   </p>
                 )}
               </Card>
