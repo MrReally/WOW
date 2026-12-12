@@ -38,13 +38,13 @@ export function ProjectPrintTab({ project }: { project: Projects.ProjectDTO }) {
   return <div className="bo2-print">
     <div className="bo2-print-bar"><span>{t("bo2.print.format")}</span>{error && <span className="bo2-print-error" role="alert">{error}</span>}<Button disabled={busy} onClick={() => void download()}>{busy ? t("bo2.print.preparing") : t("bo2.print.download")}</Button></div>
     <div className="bo2-print-pages" aria-label="Предпросмотр A4">
-      {Array.from({ length: Math.max(1, Math.ceil(version.lines.length / 28)) }, (_, page) => <section className="bo2-print-page" key={page}>
+      {Array.from({ length: Math.max(1, Math.ceil(version.lines.length / 28)) }, (_, page) => <article className="bo2-print-page" key={page}>
         <header><strong>{project.name} · {version.number}</strong><span>{version.documentTitle}</span><small>{version.date} · {version.place} · {version.clientName}</small></header>
         <div className="bo2-print-table-head"><span>Позиция</span><span>Кол.</span><span>Срок</span><span>Сумма, €</span></div>
         {version.lines.slice(page * 28, page * 28 + 28).map(line => <div className="bo2-print-row" key={line.id}><span>{line.name}</span><span>{line.count}</span><span>{line.comment || "—"}</span><span>{new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 }).format(line.priceEUR)}</span></div>)}
         {page === Math.ceil(version.lines.length / 28) - 1 && <div className="bo2-print-total">Итого: {new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 }).format(version.totalEUR)} €</div>}
-        <footer>стр. {page + 1} из {Math.max(1, Math.ceil(version.lines.length / 28))}</footer>
-      </section>)}
+        {page > 0 && <div className="bo2-print-continuation">Продолжение таблицы</div>}<footer>стр. {page + 1} из {Math.max(1, Math.ceil(version.lines.length / 28))}</footer>
+      </article>)}
     </div>
     <div className="bo2-print-document"><InvoicePdfPreview projectId={project.id} version={version} company={company.data} /></div>
   </div>;

@@ -46,3 +46,6 @@
 .bo2-proposal-wide { grid-column: 1 / -1; }
 .bo2-proposal-problem { margin: 0; color: var(--risk, #f08a4b); }
 .bo2-proposal-actions { display: flex; gap: 8px; }
+.bo2-proposal-accessible { padding: 18px; color: var(--text); }
+.bo2-proposal-accessible h2 { margin: 0 0 8px; }
+.bo2-proposal-accessible p { color: var(--text-3); }

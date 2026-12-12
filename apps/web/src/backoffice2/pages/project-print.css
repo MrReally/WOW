@@ -29,5 +29,6 @@
 .bo2-print-table-head { font-weight: 700; border-top: 1px solid #222; border-bottom: 1px solid #222; }
 .bo2-print-row span { overflow-wrap: anywhere; }
 .bo2-print-total { margin-top: auto; padding-top: 14px; font-size: 15px; font-weight: 700; text-align: right; }
+.bo2-print-continuation { margin-top: 10px; font-weight: 700; }
 .bo2-print-page footer { margin-top: 10px; color: #666; font-size: 10px; text-align: right; }
 .bo2-print-document { margin-top: 18px; }
