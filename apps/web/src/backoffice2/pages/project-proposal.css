@@ -49,3 +49,11 @@
 .bo2-proposal-accessible { padding: 18px; color: var(--text); }
 .bo2-proposal-accessible h2 { margin: 0 0 8px; }
 .bo2-proposal-accessible p { color: var(--text-3); }
+.bo2-proposal-fixture-paper { max-width: 900px; margin: 18px auto; padding: 38px 48px; background: #fff; color: #1b1b1b; box-shadow: 0 2px 14px rgb(0 0 0 / 25%); }
+.bo2-proposal-fixture-paper header { border-bottom: 2px solid #222; padding-bottom: 18px; }
+.bo2-proposal-fixture-paper h1 { margin: 6px 0; font-size: 28px; }
+.bo2-proposal-fixture-paper h2 { margin: 18px 0 7px; font-size: 16px; }
+.bo2-proposal-fixture-paper p { margin: 5px 0; font-size: 12px; }
+.bo2-proposal-fixture-group { border-top: 1px solid #bbb; padding-top: 8px; }
+.bo2-proposal-fixture-group > div { display: flex; justify-content: space-between; }
+.bo2-proposal-fixture-paper footer { margin-top: 20px; padding-top: 14px; border-top: 2px solid #222; font-size: 18px; font-weight: 700; text-align: right; }
