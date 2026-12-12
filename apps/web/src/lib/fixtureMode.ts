@@ -16,7 +16,7 @@ class FixtureError extends Error {
 
 const ME = {
   user: { id: "fixture-user", email: null, telegramId: null, telegramUsername: null, displayName: "Максим Белов", roleId: null, roleName: "менеджер проектов", firstName: "Максим", lastName: "Белов", patronymic: null, nickname: null, phone: null, hourlyRateEUR: null, mustChangePassword: false, active: true, usePhotoAsAvatar: false, photoUrl: null },
-  permissions: ["apex.view", "operations.view", "warehouse.view", "supplies.view", "venues.view", "venues.manage", "venues.archive", "projects.view", "projects.manage", "people.view", "finance.view", "backoffice.access"],
+  permissions: ["apex.view", "operations.view", "warehouse.view", "supplies.view", "venues.view", "venues.manage", "venues.archive", "projects.view", "projects.manage", "projects.reservation.manage", "projects.timing.manage", "projects.assignment.manage", "people.view", "finance.view", "backoffice.access"],
   isOwner: false,
 };
 /** Shell counters that are not part of the Today answers. */

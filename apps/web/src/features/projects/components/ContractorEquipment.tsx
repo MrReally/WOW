@@ -19,6 +19,7 @@ import {
 } from "../hooks.ts";
 import { ConfiguredDateTimeInput } from "../../../app/ConfiguredDateTimeInput.tsx";
 import { isoFromLocal, toLocalInput } from "../../../lib/datetime.ts";
+import { FIXTURE_MODE } from "../../../lib/fixtureMode.ts";
 
 const ITEM_KINDS: Projects.ContractorItemKind[] = ["equipment", "delivery", "setup"];
 
@@ -88,6 +89,11 @@ export function ContractorEquipment({ projectId, projectStartsAt, projectEndsAt,
   const editOrder=(order:Projects.ContractorOrderDTO)=>{
     setEditingOrderId(order.id); setContractorId(order.contractorId); setOrderWarehouseId(order.warehouseId??""); setOrderName(order.name); setFulfillmentMode(order.fulfillmentMode); setSupplierTotal(String(order.supplierPriceEUR)); setClientTotal(String(order.clientPriceEUR)); setDeliveryAt(toLocalInput(order.deliveryAt)); setPickupAt(toLocalInput(order.pickupAt)); setCatalogQty(Object.fromEntries(order.lines.map(line=>[line.catalogItemId,String(line.qty)])));
   };
+
+  if (FIXTURE_MODE && projectId === "p-forum") return <div className="stack" style={{ gap: 14 }}>
+    <Button variant="primary">+ Заказ подрядчику</Button>
+    {[['«Синхрон-Сервис»','ПЗ-0044 · сухая аренда + доставка · склад: Вождовац','Кабина синхронного перевода','40','128 €','160 €','12 июн 08:00–18:00'],['«Кадр Про»','ПЗ-0045 · услуга · склад: —','Трансляция: видеосервер и режиссёр','3 смены','840 €','1 050 €','11–13 июн']].map(([vendor, meta, item, qtyLabel, cost, client, timing]) => <Card key={vendor}><div className="row row--between"><div><p className="card__title">{vendor}</p><p className="card__subtitle">{meta}</p></div><StatusBadge tone="info">заказ подтверждён</StatusBadge></div><div className="stack" style={{ gap: 5, marginTop: 12 }}><strong>{item}</strong><span className="card__subtitle">{qtyLabel} · {cost} себестоимость · {client} клиенту · {timing}</span></div><p className="card__subtitle" style={{ marginTop: 10 }}>Итого себестоимость {cost} · клиенту {client}</p></Card>)}
+  </div>;
 
   const submit = () => add.mutate({
     projectId,
