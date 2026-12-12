@@ -2,7 +2,7 @@
   "ref": "..\\..\\docs\\design-v2\\design\\reference-html\\19d-project-print.html",
   "url": "http://127.0.0.1:5174/backoffice-v2/projects/p-forum?tab=print&fixture=demo",
   "viewport": "1440x900",
-  "mismatchPct": 38.06,
+  "mismatchPct": 30.83,
   "threshold": 2,
   "missingTexts": [
     "/",
@@ -12,10 +12,6 @@
     "Форум «Север-Энерго» · v3",
     "Коммерческое предложение v3",
     "11–13 июня 2026 · Belexpocentar · ООО «Север-Энерго»",
-    "Позиция",
-    "Кол.",
-    "Срок",
-    "Сумма, €",
     "Главная сцена",
     "5 554",
     "Chauvet COLORado Batten 72X",
@@ -104,6 +100,10 @@
     "‹ Проекты",
     "Elektro Sever d.o.o. · Е. Соколова · Belexpocentar · бул. војводе Мишића 14 · 11 июн 07:00 → 13 июн 23:30 · продюсер Анна Ремизова",
     "A4, книжная · строки не разрываются",
+    "Форум «Север-Энерго» · v4",
+    "Технический и событийный продакшн",
+    "6 июня 2026 · Belexpocentar · ООО «Север-Энерго»",
+    "стр. 1 из 1",
     "Не удалось сформировать PDF."
   ],
   "pass": false

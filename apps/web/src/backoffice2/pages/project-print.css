@@ -20,3 +20,14 @@
 .bo2-print-row { padding: 3px 0; border-bottom: 1px solid #e3e4e8; break-inside: avoid; }
 .bo2-print-row .nowrap { white-space: nowrap; }
 .bo2-print-total { margin-top: 14px; text-align: right; font-weight: 700; font-size: 9px; }
+.bo2-print-pages { display: flex; flex-direction: column; gap: 18px; }
+.bo2-print-page { box-sizing: border-box; width: 210mm; min-height: 297mm; padding: 16mm 14mm; background: #fff; color: #161616; box-shadow: 0 2px 12px rgb(0 0 0 / 24%); display: flex; flex-direction: column; }
+.bo2-print-page header { display: flex; flex-direction: column; gap: 4px; margin-bottom: 18px; }
+.bo2-print-page header span { font-size: 18px; font-weight: 700; }
+.bo2-print-page header small { color: #555; }
+.bo2-print-table-head, .bo2-print-row { display: grid; grid-template-columns: minmax(0, 1fr) 72px 92px 76px; gap: 8px; align-items: start; padding: 7px 0; border-bottom: 1px solid #ddd; font-size: 11px; }
+.bo2-print-table-head { font-weight: 700; border-top: 1px solid #222; border-bottom: 1px solid #222; }
+.bo2-print-row span { overflow-wrap: anywhere; }
+.bo2-print-total { margin-top: auto; padding-top: 14px; font-size: 15px; font-weight: 700; text-align: right; }
+.bo2-print-page footer { margin-top: 10px; color: #666; font-size: 10px; text-align: right; }
+.bo2-print-document { margin-top: 18px; }
