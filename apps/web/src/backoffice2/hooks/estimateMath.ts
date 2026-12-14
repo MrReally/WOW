@@ -64,3 +64,17 @@ export function dayList(startsAt: string | null, endsAt: string | null): string[
 }
 
 export const effectiveDays = (dayKeys: string[] | null | undefined, projectDays: string[]) => dayKeys?.length ? dayKeys.filter(day => projectDays.includes(day)) : projectDays;
+
+export const shortDate = (day: string) => day.slice(8) + "." + day.slice(5, 7);
+
+export function dayLabel(days: string[], projectDays: string[]) {
+  const selected = new Set(days);
+  const dates = projectDays.filter(day => selected.has(day));
+  if (!dates.length) return "—";
+  const first = dates[0]!;
+  const last = dates[dates.length - 1]!;
+  if (dates.length > 1 && projectDays.indexOf(last) - projectDays.indexOf(first) === dates.length - 1) {
+    return shortDate(first) + "–" + shortDate(last);
+  }
+  return dates.map(shortDate).join(", ");
+}

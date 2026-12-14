@@ -1,9 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { dayList, effectiveDays, estimateTotals, groupRows, lineAmount, priceForFinalAmount, unitPrice } from "./estimateMath.ts";
+import { dayLabel, dayList, effectiveDays, estimateTotals, groupRows, lineAmount, priceForFinalAmount, unitPrice } from "./estimateMath.ts";
 
 const row = (priceEUR: number, over = {}) => ({ qty: 2, priceEUR, costEUR: 0, discountType: "percent" as const, discountValue: 0, ...over });
 
 describe("estimateMath", () => {
+  it("labels selected project dates across New Year", () => {
+    const days = dayList("2026-12-18T23:00:00Z", "2027-01-01T17:00:00Z");
+    expect(dayLabel([0, 6, 7, 11, 12].map(i => days[i]!), days)).toBe("19.12, 25.12, 26.12, 30.12, 31.12");
+    expect(dayLabel(["2027-01-01", "2026-12-31"], days)).toBe("31.12–01.01");
+    expect(dayLabel(["2027-01-01"], days)).toBe("01.01");
+    expect(dayLabel(["2027-01-02"], days)).toBe("—");
+  });
+
   it("applies the line discount to the stored amount, not qty × price", () => {
     expect(lineAmount(row(200, { discountValue: 10 }), 0.0085)).toBe(180);
     expect(lineAmount(row(200, { discountType: "fixed_rsd", discountValue: 1000 }), 0.0085)).toBe(191.5);

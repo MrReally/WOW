@@ -4,13 +4,12 @@ import { useI18n } from "../../app/i18n.tsx";
 import { useSession } from "../../app/session.ts";
 import { useProjectEstimateLines, useUpdateEstimateLineSchedule } from "../../features/finance/hooks.ts";
 import { useTimings } from "../../features/projects/hooks.ts";
-import { dayList, effectiveDays } from "../hooks/estimateMath.ts";
+import { dayList, effectiveDays, shortDate } from "../hooks/estimateMath.ts";
 import { Button, Segmented } from "../ui/index.tsx";
 import { FIXTURE_MODE } from "../../lib/fixtureMode.ts";
 import "./project-days-zones.css";
 
 const WHOLE = "";
-const shortDate = (day: string) => `${day.slice(8)}.${day.slice(5, 7)}`;
 const timeOf = (iso: string) => new Intl.DateTimeFormat("ru-RU", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Belgrade" }).format(new Date(iso));
 const dayOf = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Belgrade" }).format(new Date(iso));
 
@@ -58,13 +57,13 @@ export function ProjectDaysZonesTab({ project }: { project: Projects.ProjectDTO 
       {chain.length > 0 && <section><h2>{t("bo2.dz.chain")} {chainDay ? shortDate(chainDay) : ""}</h2>
         <div className="bo2-dz-chain">{chain.map(item => <article key={item.id} title={item.title}><strong>{item.title}</strong><span>{timeOf(item.startsAt)}–{timeOf(item.endsAt)}</span></article>)}</div></section>}
       <div className="bo2-dz-filters"><h2>{t("bo2.dz.title")}</h2>
-        <Segmented label={t("bo2.dz.allDays")} value={dayFilter} onChange={setDayFilter} options={[{ value: "all", label: t("bo2.dz.allDays") }, ...days.map((day, index) => ({ value: day, label: `${t("bo2.dz.day")} ${index + 1}` }))]} />
+        <Segmented label={t("bo2.dz.allDays")} value={dayFilter} onChange={setDayFilter} options={[{ value: "all", label: t("bo2.dz.allDays") }, ...days.map(day => ({ value: day, label: shortDate(day) }))]} />
         <Segmented label={t("bo2.est.col.category")} value={categoryFilter} onChange={setCategoryFilter} options={[{ value: "all", label: t("bo2.dz.all") }, ...categories.map(category => ({ value: category, label: category }))]} />
       </div>
       {all.length === 0 ? <p className="bo2-dz-empty">{t("bo2.dz.empty")}</p> : <>
         {shared.length > 0 && <div className="bo2-dz-shared"><span>{t("bo2.dz.shared")}</span>{shared.map(line => <div key={line.id}><strong>{line.name} × {line.qty}</strong> <em>{line.dayKeys?.length ? line.dayKeys.map(shortDate).join(", ") : t("bo2.est.allDays")}</em></div>)}</div>}
         <div className="bo2-dz-grid" style={{ gridTemplateColumns: `140px repeat(${Math.max(1, shownDays.length)}, minmax(150px, 1fr))` }}>
-          <span />{shownDays.map(day => <span key={day} className="bo2-dz-head">{`${t("bo2.dz.day")} ${days.indexOf(day) + 1} · ${shortDate(day)}`}</span>)}
+          <span />{shownDays.map(day => <span key={day} className="bo2-dz-head">{shortDate(day)}</span>)}
           {zones.map(zone => [<strong key={`z-${zone}`} className="bo2-dz-zone">{zoneLabel(zone)}</strong>,
             ...shownDays.map(day => {
               const items = cellLines(zone, day);
@@ -77,17 +76,17 @@ export function ProjectDaysZonesTab({ project }: { project: Projects.ProjectDTO 
         </div></>}
     </div>
     <aside className="bo2-dz-panel">{selected ? <>
-      <h3>{zoneLabel(selected.zone)} · {t("bo2.dz.day")} {days.indexOf(selected.day) + 1}</h3>
+      <h3>{zoneLabel(selected.zone)} · {shortDate(selected.day)}</h3>
       {panelLines.length === 0 ? <p className="bo2-dz-unused">{t("bo2.dz.unused")}</p> : panelLines.map(line => <div key={line.id} className="bo2-dz-line">
         <div><strong>{line.name}</strong><span>{line.section} · ×{line.qty}</span></div>
         {canManage && <div className="bo2-dz-edit">
           <input list="bo2-dz-zones" aria-label={t("bo2.dz.setZone")} placeholder={t("bo2.dz.noZone")} defaultValue={line.zone ?? ""} key={`${line.id}-${line.zone}`} onBlur={event => { const next = event.target.value.trim() || null; if (next !== (line.zone ?? null)) save(line, { zone: next }); }} />
-          <div className="bo2-dz-days">{days.map((day, index) => <button type="button" key={day} aria-pressed={effectiveDays(line.dayKeys, days).includes(day)} title={shortDate(day)} onClick={() => toggleDay(line, day)}>{index + 1}</button>)}</div>
+          <div className="bo2-dz-days">{days.map(day => <button type="button" key={day} aria-pressed={effectiveDays(line.dayKeys, days).includes(day)} title={shortDate(day)} onClick={() => toggleDay(line, day)}>{shortDate(day)}</button>)}</div>
           <label><input type="checkbox" checked={line.isShared ?? false} onChange={event => save(line, { isShared: event.target.checked })} /> {t("bo2.dz.makeShared")}</label>
         </div>}
       </div>)}
       <datalist id="bo2-dz-zones">{knownZones.map(zone => <option key={zone} value={zone} />)}</datalist>
-      {canManage && panelLines.length > 0 && <div className="bo2-dz-copy">{days.filter(day => day !== selected.day && panelLines.some(line => !effectiveDays(line.dayKeys, days).includes(day))).map(day => <Button small key={day} disabled={patch.isPending} onClick={() => copyTo(day)}>{`${t("bo2.dz.copyDay")} ${days.indexOf(day) + 1}`}</Button>)}</div>}
+      {canManage && panelLines.length > 0 && <div className="bo2-dz-copy">{days.filter(day => day !== selected.day && panelLines.some(line => !effectiveDays(line.dayKeys, days).includes(day))).map(day => <Button small key={day} disabled={patch.isPending} onClick={() => copyTo(day)}>{`${t("bo2.dz.copyDay")} ${shortDate(day)}`}</Button>)}</div>}
       {patch.isError && <p className="bo2-dz-error" role="alert">{t("bo2.dz.failed")}</p>}
     </> : <p className="bo2-dz-unused">{t("bo2.dz.cell")}</p>}</aside>
   </div>;

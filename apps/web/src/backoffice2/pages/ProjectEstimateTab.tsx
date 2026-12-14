@@ -5,7 +5,7 @@ import { useSession } from "../../app/session.ts";
 import { DeliveryCalculator } from "../../features/projects/ProjectDetailPage.tsx";
 import { useAssignments, usePeople, useContractorItems, useContractors } from "../../features/projects/hooks.ts";
 import { ApiError } from "../../lib/api.ts";
-import { dayList, groupRows } from "../hooks/estimateMath.ts";
+import { dayLabel, dayList, groupRows, shortDate } from "../hooks/estimateMath.ts";
 import { rowIssue, useEstimateEditor, type EstimateDraftRow } from "../hooks/estimate.ts";
 import { Button, Segmented } from "../ui/index.tsx";
 import "./project-estimate.css";
@@ -14,13 +14,6 @@ type Grouping = "category" | "day" | "zone" | "contractor";
 const money = (value: number) => `${new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 }).format(value)} €`;
 const money2 = (value: number) => new Intl.NumberFormat("ru-RU", { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(value);
 const parse = (value: string) => Number(value.replace(",", "."));
-/** Day numbers inside the project ("1–3", "2", "1, 3"), as in the reference. */
-const dayLabel = (days: string[], projectDays: string[]) => {
-  const numbers = days.map(day => projectDays.indexOf(day) + 1).filter(number => number > 0).sort((a, b) => a - b);
-  if (numbers.length === 0) return "—";
-  const contiguous = numbers.every((number, index) => index === 0 || number === numbers[index - 1]! + 1);
-  return numbers.length === 1 ? String(numbers[0]) : contiguous ? `${numbers[0]}–${numbers[numbers.length - 1]}` : numbers.join(", ");
-};
 
 export function ProjectEstimateTab({ project }: { project: Projects.ProjectDTO }) {
   const { t } = useI18n();
@@ -48,7 +41,7 @@ export function ProjectEstimateTab({ project }: { project: Projects.ProjectDTO }
   };
   const visible = (editor.rows ?? []).filter(row => !row.hidden);
   const groups = groupRows(visible, keysFor);
-  const groupLabel = (key: string) => grouping === "day" && /^\d{4}-/.test(key) ? `${t("bo2.est.day")} ${projectDays.indexOf(key) + 1} · ${key.slice(8)}.${key.slice(5, 7)}` : key;
+  const groupLabel = (key: string) => grouping === "day" && /^\d{4}-/.test(key) ? shortDate(key) : key;
   const conflict = editor.saveError instanceof ApiError && editor.saveError.status === 409;
 
   if (!can("finance.view")) return <div className="bo2-project-tab"><p>{t("bo2.est.noAccess")}</p></div>;
@@ -88,7 +81,7 @@ export function ProjectEstimateTab({ project }: { project: Projects.ProjectDTO }
                 <td><div className="bo2-estimate-name">{canManage ? <input aria-label={t("bo2.est.col.name")} value={row.name} onChange={event => editor.update(row.key, { name: event.target.value })} /> : row.name}{row.isShared && <span className="bo2-estimate-tag">{t("bo2.est.shared")}</span>}</div></td>
                 <td>{canManage ? <input aria-label={t("bo2.est.col.category")} defaultValue={row.section} key={`s-${row.key}-${row.section}`} onBlur={event => { if (event.target.value !== row.section) editor.update(row.key, { section: event.target.value }); }} /> : row.section}</td>
                 <td className="muted">{row.zone ?? t("bo2.est.wholeSite")}</td>
-                <td className="muted">{days ? dayLabel(days, projectDays) : t("bo2.est.allDays")}</td>
+                <td className="muted bo2-estimate-days">{days ? dayLabel(days, projectDays) : t("bo2.est.allDays")}</td>
                 <td className="num">{canManage ? <input className="num" inputMode="decimal" aria-label={t("bo2.est.col.qty")} aria-invalid={issue === "qty"} defaultValue={row.qty} key={`q-${row.key}-${row.qty}`} onBlur={event => editor.update(row.key, { qty: parse(event.target.value) || 0 })} /> : row.qty}</td>
                 <td className="num muted">{unit == null ? "—" : money2(unit)}</td>
                 <td className="num">{canManage ? <input className="num strong" inputMode="decimal" aria-label={t("bo2.est.col.sum")} defaultValue={amount} key={`a-${row.key}-${amount}`} onBlur={event => { const next = parse(event.target.value); if (Number.isFinite(next) && Math.abs(next - amount) > 0.004) editor.setAmount(row.key, next); }} /> : <strong>{money2(amount)}</strong>}</td>

@@ -11,6 +11,7 @@
 .bo2-estimate-table td { padding: 0 10px; height: 30px; border-bottom: 1px solid var(--line-soft); }
 .bo2-estimate-table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .bo2-estimate-table .muted { color: var(--text-4); }
+.bo2-estimate-days { width: 164px; font-variant-numeric: tabular-nums; }
 .bo2-estimate-table .is-low { color: var(--risk-text); }
 .bo2-estimate-table .has-issue td { background: var(--risk-bg); }
 .bo2-estimate-group td { height: 32px; background: var(--surface-3); border-bottom: 1px solid var(--line); }
@@ -20,6 +21,11 @@
 .bo2-estimate-table input:focus { border-color: var(--accent); outline: 0; background: var(--bg); }
 .bo2-estimate-table input[aria-invalid="true"] { border-color: var(--risk); }
 .bo2-estimate-table input.num { text-align: right; width: 84px; }
+.bo2-estimate-table th:nth-child(3) { min-width: 144px; }
+@media (max-width: 1360px) {
+  .bo2-estimate-table th, .bo2-estimate-table td { padding-inline: 5px; }
+  .bo2-estimate-table input.num { width: 70px; }
+}
 .bo2-estimate-table input.strong { font-weight: 600; }
 .bo2-estimate-discount { display: flex; align-items: center; gap: 4px; min-width: 112px; }
 .bo2-estimate-discount select { height: 26px; padding: 0 2px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: inherit; font: inherit; }
