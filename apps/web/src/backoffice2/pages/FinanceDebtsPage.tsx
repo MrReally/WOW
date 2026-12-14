@@ -25,7 +25,7 @@ export function FinanceDebtsPage() {
       <DebtGroup title={t("bo2.fin.clientDebts")} total={clientTotal} columns={<><span>Проект</span><span>Выставлено</span><span>Оплачено</span><span>Долг</span><span>Срок</span><span /></>}>
         {clientRows.map((row: ClientDemo | (Finance.ProjectFinanceDTO & { projectName: string; clientName: string; due: string })) => <div className="bo2-debt-row" key={row.projectId}><div><strong>{row.projectName}</strong><small>{row.clientName}</small></div><span>{euro(row.revenueEUR)}</span><span className="is-ok">{euro(row.prepaidEUR)}</span><strong className={row.debtEUR ? "is-risk" : "is-ok"}>{euro(row.debtEUR)}</strong><span className={row.debtEUR ? "is-risk" : "is-ok"}>{row.due}</span>{row.debtEUR ? <Link to="/backoffice-v2/finance?tab=operations">Записать оплату</Link> : <span />}</div>)}
       </DebtGroup>
-      <DebtGroup title={t("bo2.fin.payablesDetailed")} total={contractorTotal} columns={<><span>Получатель</span><span /><span /><span /><span>Срок</span><span /></>}>
+      <DebtGroup title={t("bo2.fin.payablesDetailed")} total={contractorTotal} columns={<><span /><span /><span /><span /><span /><span /></>}>
         {contractorRows.map((row: ContractorDemo | (Projects.ContractorDebtDTO & { name: string; detail: string; kind: string; due: string })) => <div className="bo2-debt-row bo2-debt-row--payable" key={row.contractorId}><div><strong>{row.name}</strong><small>{row.detail}</small></div><span /><span /><span className="debt-kind">{row.kind}</span><span>{row.due}</span><strong>{euro(row.debtEUR)}</strong><Link to="/backoffice-v2/finance?tab=operations">Оплатить</Link></div>)}
       </DebtGroup>
     </>}
