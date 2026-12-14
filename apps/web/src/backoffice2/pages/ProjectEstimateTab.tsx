@@ -78,7 +78,7 @@ export function ProjectEstimateTab({ project }: { project: Projects.ProjectDTO }
               const days = row.dayKeys?.length ? row.dayKeys : null;
               return <tr key={`${group.key}-${row.key}`} className={issue ? "has-issue" : ""}>
                 <td className="muted">{counter}</td>
-                <td><div className="bo2-estimate-name">{canManage ? <input aria-label={t("bo2.est.col.name")} value={row.name} onChange={event => editor.update(row.key, { name: event.target.value })} /> : row.name}{row.isShared && <span className="bo2-estimate-tag">{t("bo2.est.shared")}</span>}</div></td>
+                <td><div className="bo2-estimate-name">{canManage ? <input aria-label={t("bo2.est.col.name")} value={row.name} onChange={event => editor.update(row.key, { name: event.target.value })} /> : row.name}</div></td>
                 <td>{canManage ? <input aria-label={t("bo2.est.col.category")} defaultValue={row.section} key={`s-${row.key}-${row.section}`} onBlur={event => { if (event.target.value !== row.section) editor.update(row.key, { section: event.target.value }); }} /> : row.section}</td>
                 <td className="muted">{row.zone ?? t("bo2.est.wholeSite")}</td>
                 <td className="muted bo2-estimate-days">{days ? dayLabel(days, projectDays) : t("bo2.est.allDays")}</td>
