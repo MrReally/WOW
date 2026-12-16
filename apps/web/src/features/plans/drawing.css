@@ -1,58 +1,100 @@
 .plot {
-  --plot-bg: #131c29;
-  --plot-text: #f0f6ff;
-  --plot-muted: #91a2b8;
-  --plot-light: #6ccaff;
-  --plot-u1: #ff95be;
-  --plot-u2: #c1abff;
-  --plot-u3: #acdf71;
-  --plot-audio: #5ce3cd;
-  --plot-power: #ffca68;
-  --plot-panel: #202e40;
-  --plot-line: #35465d;
+  --plot-bg: var(--s-grid-bg);
+  --plot-text: var(--label-primary);
+  --plot-muted: var(--label-secondary);
+  --plot-light: var(--blue-text);
+  --plot-u1: var(--red-text);
+  --plot-u2: var(--purple-text);
+  --plot-u3: var(--green-text);
+  --plot-audio: var(--green-text);
+  --plot-power: var(--orange-text);
+  --plot-panel: var(--sheet-group-bg);
+  --plot-line: var(--separator-strong);
   min-width: 0;
   max-width: 100%;
-  background: var(--plot-bg);
+  padding: 10px;
+  background: var(--glass-bg-strong);
+  box-shadow: var(--glass-highlight), var(--shadow-card);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: var(--blur-glass);
   color: var(--plot-text);
-  border-radius: 14px;
+  border-radius: var(--radius-card);
   overflow: hidden;
   font-family: var(--font-sans, sans-serif);
 }
 .plot-tools, .plot-universes, .fixture-sheet header, .fixture-title, .fixture-list button {
   display: flex; align-items: center; gap: 8px;
 }
-.plot-tools, .plot-universes { padding: 8px; overflow-x: auto; }
+.plot-tools, .plot-universes { padding: 0 0 8px; overflow-x: auto; scrollbar-width: none; }
 .plot-tools { justify-content: flex-end; }
-.plot-universes { padding-top: 0; border-bottom: 1px solid var(--plot-line); }
+.plot-universes { padding: 0 0 10px; }
 .plot button, .fixture-sheet input {
-  font: inherit; font-size: 14px; font-weight: 500; color: inherit; background: var(--plot-panel);
-  border: 1px solid transparent; border-radius: 9px; padding: 8px 12px; cursor: pointer; white-space: nowrap;
+  font: inherit; font-size: 14px; font-weight: 650; color: inherit; background: var(--plot-panel);
+  border: 1px solid transparent; border-radius: var(--radius-pill); min-height: 40px; padding: 8px 12px; cursor: pointer; white-space: nowrap;
 }
-.plot-tools button:first-child:not([aria-label]) { margin-right: auto; }
-.plot button:hover, .plot-universes button[aria-pressed=true] { border-color: currentColor; }
+.plot-tools button:first-child:not([aria-label]) { margin-right: auto; background: color-mix(in srgb, var(--blue) 17%, var(--s-grid-bg)); color: var(--blue-text); }
+@media (hover:hover) { .plot button:hover { border-color: currentColor; } }
+.plot-universes button[aria-pressed=true] { border-color: currentColor; background: color-mix(in srgb,currentColor 18%,var(--s-grid-bg)); }
+.plot-tools button[aria-label] { min-width: 40px; font-size: 17px; }
+.plot-tools button[aria-label="Вся схема"] { font-size: 14px; font-variant-numeric: tabular-nums; }
 .plot button:disabled { opacity: .5; }
-.plot-universes button { font-size: 13px; padding: 6px 12px; }
-.plot-scroll { overflow: auto; max-height: 76dvh; }
-.plot-scroll svg { font-family: inherit; }
-.fixture-sheet {
-  background: var(--plot-bg); color: var(--plot-text); padding: 0; margin: auto;
-  border: 1px solid var(--plot-line); border-radius: 20px; width: min(410px,94vw); max-height: 85dvh;
+.plot-universes button { background: color-mix(in srgb, currentColor 9%, var(--s-grid-bg)); font-size: 13px; min-height: 32px; padding: 5px 12px; }
+.plot-scroll {
+  overflow: auto; max-height: 76dvh; border-radius: var(--radius-cta);
+  background: repeating-linear-gradient(0deg,var(--s-grid-line) 0 1px,transparent 1px 24px),
+    repeating-linear-gradient(90deg,var(--s-grid-line) 0 1px,transparent 1px 24px),var(--plot-bg);
+  box-shadow: inset 0 0 0 1px var(--separator-strong);
 }
-.fixture-sheet::backdrop { background: color-mix(in srgb, var(--plot-bg) 62%, transparent); }
-.fixture-sheet section { display: grid; gap: 16px; padding: 18px; overflow-wrap: anywhere; }
+.plot-scroll svg { font-family: inherit; }
+.fixture-sheet section { display: grid; gap: 16px; padding: 8px 20px 20px; min-width: 0; overflow-wrap: anywhere; }
 .fixture-sheet header, .fixture-list button { justify-content: space-between; }
-.fixture-sheet h3 { font-size: 21px; margin: 4px 0; color: var(--plot-text); }
+.fixture-sheet h3 { font: 550 19px/1.3 var(--font-display); margin: 4px 0; color: var(--plot-text); }
 .fixture-sheet small, .fixture-data { font-size: 13px; color: var(--plot-muted); }
-.fixture-title img { width: 82px; height: 82px; object-fit: contain; border-radius: 12px; background: var(--plot-text); }
-.fixture-data { display: grid; grid-template-columns: 1fr 1fr 1.35fr; gap: 6px; }
-.fixture-data div { background: var(--plot-panel); border-radius: 12px; padding: 12px 9px; }
-.fixture-data b { display: block; color: var(--plot-text); font-size: 20px; margin-top: 6px; }
-.fixture-sheet .fixture-action { background: var(--plot-audio); color: var(--plot-bg); font-weight: 650; min-height: 48px; }
-.fixture-sheet .fixture-action[aria-pressed=true] { background: var(--plot-panel); color: var(--plot-audio); }
-.fixture-list { display: grid; gap: 5px; max-height: 52dvh; overflow: auto; }
-.fixture-list button { min-height: 44px; text-align: left; white-space: normal; }
+.fixture-title img { width: 82px; height: 82px; object-fit: contain; border-radius: 12px; background: var(--fill-gray); }
+.fixture-data { display: grid; grid-template-columns: 1fr 1fr 1.35fr; background: var(--sheet-group-bg); border-radius: var(--radius-row-card); padding: 14px 0; }
+.fixture-data div { text-align: center; padding: 0 6px; min-width: 0; }
+.fixture-data div + div { border-left: 1px solid var(--separator-strong); }
+.fixture-data b { font-family: var(--font-display); font-weight: 500; display: block; color: var(--plot-text); font-size: 17px; margin-top: 6px; }
+.fixture-sheet .fixture-action { background: var(--blue); color: var(--label-on-accent); font-weight: 750; font-size: 16px; border-radius: var(--radius-cta); box-shadow: var(--shadow-accent); min-height: 52px; }
+.fixture-sheet .fixture-action[aria-pressed=true] { background: var(--tint-green); color: var(--green-text); box-shadow: none; }
+.fixture-sheet input { min-width: 0; border-radius: var(--radius-field); font-size: 16px; cursor: text; }
+.fixture-list { display: grid; border-radius: var(--radius-row-card); background: var(--sheet-group-bg); max-height: 52dvh; overflow: auto; }
+.fixture-list button { background: transparent; border-radius: 0; border-bottom: 1px solid var(--separator); min-height: 50px; text-align: left; white-space: normal; }
 .fixture-list small { white-space: nowrap; }
 @media(max-width:600px) {
-  .fixture-sheet { margin: auto auto 8px; }
-  .plot-tools button { padding: 9px; }
+  .fixture-sheet section { padding-bottom: max(20px,env(safe-area-inset-bottom)); }
+  .plot-tools button { padding: 8px; }
+  .plot-tools { gap: 5px; }
+}
+.fixture-sheet, .plan-files {
+  background: var(--sheet-bg);
+  color: var(--label-primary);
+  backdrop-filter: var(--blur-sheet);
+  box-shadow: var(--shadow-sheet), var(--glass-highlight);
+  font-family: var(--font-sans);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sheet);
+  margin: auto;
+  width: min(420px, 94vw);
+  max-height: 85dvh;
+  box-sizing: border-box;
+}
+.fixture-sheet { padding: 0; }
+.fixture-sheet::backdrop, .plan-files::backdrop { background: var(--scrim); }
+@media (max-width: 600px) {
+  .fixture-sheet, .plan-files {
+    margin: auto auto 0;
+    width: 100%;
+    max-width: 100%;
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  }
+  .fixture-sheet::before, .plan-files::before {
+    display: block;
+    content: "";
+    width: 40px;
+    height: 5px;
+    margin: 10px auto 2px;
+    border-radius: var(--radius-pill);
+    background: var(--grabber);
+  }
 }

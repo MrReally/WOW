@@ -142,7 +142,7 @@ export function StageCanvas({ plan, elements, visible, editable, selectedId, onS
       ref={svgRef}
       textAnchor="middle"
       viewBox={`0 0 ${plan.stageW} ${plan.stageH}`}
-      style={{ width: zoom*100+"%", maxWidth: "none", display: "block", background: "var(--plot-bg)", border: 0, touchAction: editable ? "none" : "pan-x pan-y" }}
+      style={{ width: zoom*100+"%", maxWidth: "none", display: "block", background: "transparent", border: 0, touchAction: editable ? "none" : "pan-x pan-y" }}
       onPointerMove={(e) => {
         if (!dragging) return;
         const { x, y } = toStage(e.clientX, e.clientY);
@@ -162,13 +162,6 @@ export function StageCanvas({ plan, elements, visible, editable, selectedId, onS
         }
       }}
     >
-      {/* grid */}
-      <defs>
-        <pattern id="plan-grid" width={20} height={20} patternUnits="userSpaceOnUse">
-          <path d={`M 20 0 L 0 0 0 20`} fill="none" stroke="var(--bdr)" strokeWidth={0.6} />
-        </pattern>
-      </defs>
-      {!detailed && <rect width={plan.stageW} height={plan.stageH} fill="url(#plan-grid)" />}
       {!detailed && <><rect x={6} y={6} width={plan.stageW - 12} height={plan.stageH - 12} rx={2} fill="none" stroke="var(--text3)" strokeWidth={1} strokeDasharray="5 4" />
       <text x={plan.stageW / 2} y={18} textAnchor="middle" fontSize={9} fill="var(--text3)" fontFamily="var(--font-mono)">СЦЕНА</text></>}
       {points.filter(e => floorOrder(e) < 4 && (visible.has(e.layer) || (e.kind === "label" && !editable))).map(e => (

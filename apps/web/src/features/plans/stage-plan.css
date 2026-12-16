@@ -28,3 +28,25 @@
 .stage-plan__add-tabs { margin-bottom:10px; }
 @media(max-width:720px){.stage-plan__topbar,.stage-plan__header,.stage-plan__health-head,.stage-plan__inspector-head,.stage-plan__versions,.stage-plan__create{align-items:stretch;flex-direction:column}.stage-plan__metrics,.stage-plan__form-grid{grid-template-columns:1fr 1fr}.stage-plan__schedule button{display:grid}.stage-plan__mode{display:grid;grid-template-columns:1fr 1fr}.stage-plan__mode button{width:100%}}
 @media(max-width:460px){.stage-plan__metrics,.stage-plan__form-grid{grid-template-columns:1fr}}
+.stage-plan { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.stage-plan__mode { background: var(--fill-gray); border: 0; border-radius: var(--radius-segment); gap: 2px; }
+.stage-plan__mode button { font: 650 13px var(--font-sans); min-height: 36px; }
+.stage-plan__mode button.is-active { background: var(--segment-selected-bg); box-shadow: var(--shadow-knob); }
+.stage-plan__layers {
+  border: 0; background: transparent; flex-wrap: nowrap; padding: 0;
+  overflow-x: auto; scrollbar-width: none; gap: 8px;
+}
+.stage-plan__layers button {
+  flex-shrink: 0; padding: 0 14px; min-height: 36px; font: 650 14px var(--font-sans);
+  border-radius: var(--radius-pill); background: var(--chip-bg); color: var(--label-primary);
+  box-shadow: inset 0 0 0 1px var(--glass-border); backdrop-filter: var(--blur-chip);
+}
+.stage-plan__layers button.is-active { background: var(--tint-blue); color: var(--blue-text); }
+.stage-plan__layers button[aria-pressed=true] { background: var(--blue); color: var(--label-on-accent); }
+.stage-plan__metrics > div { border-radius: var(--radius-cta); background: var(--sheet-group-bg); }
+@media(max-width:720px) {
+  .stage-plan__layers { gap: 5px; }
+  .stage-plan__layers button { padding: 0 9px; font-size: 13px; }
+  .stage-plan__topbar { display: grid; grid-template-columns: 1fr auto; align-items: center; }
+  .stage-plan__mode { grid-column: 1 / -1; }
+}

@@ -35,7 +35,7 @@ export function PlanFiles({ projectId, plan }: { projectId: string; plan: Plans.
           Без адреса DMX · {file.elements.filter(e => e?.kind === "fixture" && !e.attrs?.dmxAddress).length}
           <br/>Без режима · {file.elements.filter(e => e?.kind === "fixture" && !e.attrs?.dmxMode && !e.attrs?.mode).length}
         </p>}
-        <button type="button" className="plan-file-button" disabled={create.isPending}
+        <button type="button" className="plan-file-button primary" disabled={create.isPending}
           onClick={() => create.mutate({ file }, {
             onSuccess: () => dialog.current?.close(),
             onError: e => setError(e.message),

@@ -1,12 +1,19 @@
-.plan-files, .plan-file-button {
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--line-strong, currentColor);
-  border-radius: 8px;
+.plan-file-button {
+  color: var(--blue-text);
+  background: var(--tint-blue);
+  font: 700 14px var(--font-sans);
+  padding: 9px 14px;
+  cursor: pointer;
+  border-radius: var(--radius-pill);
+  border: 1px solid transparent;
+  white-space: nowrap;
 }
-.plan-file-button { padding: 6px 10px; font-size: 13px; cursor: pointer; white-space: nowrap; }
 .plan-file-button:hover { border-color: currentColor; }
-.plan-files { margin: auto; width: min(390px, 92vw); padding: 20px; overflow-wrap: anywhere; }
-.plan-files[open] { display: grid; gap: 10px; }
-.plan-files p { margin: 0; font-size: 14px; }
-.plan-files::backdrop { background: color-mix(in srgb, var(--text) 30%, transparent); }
+.plan-files { padding: 0 20px max(20px, env(safe-area-inset-bottom)); overflow-wrap: anywhere; }
+.plan-files[open] { display: grid; gap: 12px; }
+.plan-files strong { font: 500 17px var(--font-display); }
+.plan-files p { margin: 0; font-size: 14px; color: var(--label-secondary); }
+.plan-files p[role=alert] { color: var(--red-text); }
+.plan-files .plan-file-button { border-radius: var(--radius-cta); min-height: 48px; }
+.plan-files .plan-file-button:last-child { background: var(--fill-gray); color: var(--label-primary); }
+.plan-files .plan-file-button.primary { background: var(--blue); color: var(--label-on-accent); }
