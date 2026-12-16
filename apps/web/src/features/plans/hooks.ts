@@ -35,7 +35,7 @@ function invalidate(qc: ReturnType<typeof useQueryClient>, projectId: string) {
 export function useCreatePlan(projectId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { name: string; venueId?: string | null }) => api.post<Plans.PlanDTO>("/api/plans", { projectId, ...input }),
+    mutationFn: (input: { name: string; venueId?: string | null } | { file: Plans.PlanFile }) => api.post<Plans.PlanDTO>("file" in input ? "/api/plans/import" : "/api/plans", { projectId, ...input }),
     meta: { successMessage: "План создан" },
     onSuccess: () => invalidate(qc, projectId),
   });

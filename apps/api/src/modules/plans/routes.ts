@@ -55,6 +55,34 @@ const addElementSchema = z.object({
   unitId: z.string().uuid().nullable().optional(),
   attrs: attrsSchema.nullable().optional(),
 });
+const localId = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/);
+const coordinate = z.number().min(0).max(9999999.99).multipleOf(0.01);
+export const planFileSchema = z.object({
+  format: z.literal("sever.plan.v1"),
+  instructions: z.string().max(4000).optional(),
+  name: z.string().trim().min(1).max(120),
+  stageW: z.number().int().positive().max(9999999),
+  stageH: z.number().int().positive().max(9999999),
+  elements: z.array(addElementSchema.omit({ planId: true, modelId: true, unitId: true }).extend({
+    id: localId,
+    fromId: localId.optional(),
+    toId: localId.optional(),
+    x: coordinate, y: coordinate,
+    w: coordinate.optional(), h: coordinate.optional(),
+    rotation: z.number().min(-99999.99).max(99999.99).multipleOf(0.01).optional(),
+  }).strict()).min(1).max(1000),
+}).strict().superRefine(({ elements }, ctx) => {
+  const ids = new Set<string>();
+  const nodes = new Set(elements.filter(e => e.kind !== "cable").map(e => e.id));
+  elements.forEach((e, i) => {
+    const issue = (message: string) => ctx.addIssue({ code: "custom", path: ["elements", i], message });
+    if (ids.has(e.id)) issue("Повторяется id " + e.id);
+    ids.add(e.id);
+    if (e.kind === "cable" && (!nodes.has(e.fromId ?? "") || !nodes.has(e.toId ?? ""))) {
+      issue("Не найдены точки подключения " + e.id);
+    }
+  });
+});
 const updateElementSchema = z.object({
   layer: layerEnum.optional(),
   label: z.string().optional(),
@@ -88,6 +116,12 @@ export function registerPlansRoutes(app: FastifyInstance, ctx: RouteContext, ser
     const auth = await ctx.auth(req);
     requirePermission(auth, "plans.view", "plans.manage", "operations.view");
     return service.getPlan(req.params.id);
+  });
+  app.post("/api/plans/import", async (req) => {
+    const auth = await ctx.auth(req);
+    requirePermission(auth, "plans.manage");
+    const { projectId, file } = z.object({ projectId: z.string().uuid(), file: planFileSchema }).parse(req.body);
+    return service.createPlan({ projectId, ...file } as Plans.CreatePlanInput);
   });
   app.post("/api/plans", async (req) => {
     const auth = await ctx.auth(req);

@@ -79,11 +79,21 @@ export interface PlanSummaryDTO {
 }
 
 export interface CreatePlanInput {
+  elements?: PlanFile["elements"];
   projectId: ID;
   name: string;
   venueId?: ID | null;
   stageW?: number;
   stageH?: number;
+}
+
+export interface PlanFile {
+  format: "sever.plan.v1";
+  name: string;
+  stageW: number;
+  stageH: number;
+  instructions?: string;
+  elements: Array<Omit<AddElementInput, "planId" | "unitId" | "modelId"> & { id: string }>;
 }
 
 export interface AddElementInput {

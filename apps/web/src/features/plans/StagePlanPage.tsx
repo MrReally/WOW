@@ -1,3 +1,4 @@
+import { PlanFiles } from "./PlanFiles.tsx";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import type { Equipment, Plans } from "@sever/contracts";
@@ -97,6 +98,7 @@ export function StagePlanPage() {
     <div className="stage-plan">
       <div className="stage-plan__topbar">
         <Button variant="ghost" onClick={() => navigate(`/projects/${projectId}`)}>← К проекту</Button>
+        {canManage && <PlanFiles key={projectId} projectId={projectId} plan={data} />}
         {canManage && data && (
           <div className="stage-plan__mode" aria-label="Режим схемы">
             <button className={!editMode ? "is-active" : ""} onClick={() => setEditMode(false)}>Просмотр</button>

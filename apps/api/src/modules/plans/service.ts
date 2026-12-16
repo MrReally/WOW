@@ -90,6 +90,34 @@ export function createPlansService(db: Sql): Plans.PlansService {
     if (endpoints.some((endpoint) => endpoint.kind === "cable")) throw BadRequest("кабель нельзя подключить к другому кабелю");
   }
 
+  async function insertElement(sql: Sql, plan: PlanRow, input: Plans.AddElementInput) {
+    validatePlanGeometry(plan, input);
+    validatePlanAttrs(input.attrs);
+    await validateCable(sql, input.planId, input.layer, input.kind, input.fromId ?? null, input.toId ?? null);
+    const row = await one<ElementRow>(
+      sql,
+      `INSERT INTO plans.elements (plan_id, layer, kind, label, x, y, rotation, w, h, from_id, to_id, model_id, unit_id, attrs)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
+      [
+        input.planId,
+        input.layer,
+        input.kind,
+        input.label,
+        input.x,
+        input.y,
+        input.rotation ?? 0,
+        input.w ?? null,
+        input.h ?? null,
+        input.fromId ?? null,
+        input.toId ?? null,
+        input.modelId ?? null,
+        input.unitId ?? null,
+        input.attrs ? JSON.stringify(input.attrs) : null,
+      ]
+    );
+    return elementDTO(row!);
+  }
+
   async function withElements(plan: PlanRow, sql: Sql = db): Promise<Plans.PlanDTO> {
     const els = await query<ElementRow>(sql, `SELECT * FROM plans.elements WHERE plan_id=$1 ORDER BY created_at`, [plan.id]);
     return { ...planBase(plan), elements: els.map(elementDTO) };
@@ -144,7 +172,27 @@ export function createPlansService(db: Sql): Plans.PlansService {
            VALUES ($1,$2,$3,$4,true,$5,$6) RETURNING *`,
           [input.projectId, input.venueId ?? null, input.name, version, input.stageW ?? 400, input.stageH ?? 560]
         );
-        return { ...planBase(row!), elements: [] };
+        const elements: Plans.PlanElementDTO[] = [];
+        const ids = new Map<string, string>();
+        const resolve = (id?: string | null) => {
+          if (id == null) return null;
+          const mapped = ids.get(id);
+          if (!mapped) throw BadRequest("Unknown endpoint " + id);
+          return mapped;
+        };
+        // Insert nodes before cables, regardless of file order.
+        for (const cable of [false, true]) {
+          for (const { id, fromId, toId, ...item } of input.elements ?? []) {
+            if ((item.kind === "cable") !== cable) continue;
+            validateCableShape(item.layer, item.kind, fromId ?? null, toId ?? null);
+            const element = await insertElement(client, row!, {
+              ...item, planId: row!.id, fromId: resolve(fromId), toId: resolve(toId),
+            });
+            ids.set(id, element.id);
+            elements.push(element);
+          }
+        }
+        return { ...planBase(row!), elements };
       });
     },
 
@@ -270,32 +318,7 @@ export function createPlansService(db: Sql): Plans.PlansService {
     },
 
     async addElement(input) {
-      const plan = await getPlanRow(input.planId);
-      validatePlanGeometry(plan, input);
-      validatePlanAttrs(input.attrs);
-      await validateCable(db, input.planId, input.layer, input.kind, input.fromId ?? null, input.toId ?? null);
-      const row = await one<ElementRow>(
-        db,
-        `INSERT INTO plans.elements (plan_id, layer, kind, label, x, y, rotation, w, h, from_id, to_id, model_id, unit_id, attrs)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
-        [
-          input.planId,
-          input.layer,
-          input.kind,
-          input.label,
-          input.x,
-          input.y,
-          input.rotation ?? 0,
-          input.w ?? null,
-          input.h ?? null,
-          input.fromId ?? null,
-          input.toId ?? null,
-          input.modelId ?? null,
-          input.unitId ?? null,
-          input.attrs ? JSON.stringify(input.attrs) : null,
-        ]
-      );
-      return elementDTO(row!);
+      return insertElement(db, await getPlanRow(input.planId), input);
     },
 
     async updateElement(id, input) {

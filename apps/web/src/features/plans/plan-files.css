@@ -1,0 +1,12 @@
+.plan-files, .plan-file-button {
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line-strong, currentColor);
+  border-radius: 8px;
+}
+.plan-file-button { padding: 6px 10px; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.plan-file-button:hover { border-color: currentColor; }
+.plan-files { margin: auto; width: min(390px, 92vw); padding: 20px; overflow-wrap: anywhere; }
+.plan-files[open] { display: grid; gap: 10px; }
+.plan-files p { margin: 0; font-size: 14px; }
+.plan-files::backdrop { background: color-mix(in srgb, var(--text) 30%, transparent); }

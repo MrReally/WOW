@@ -1,3 +1,4 @@
+import { PlanFiles } from "../../features/plans/PlanFiles.tsx";
 import { useEffect, useMemo, useState } from "react";
 import type { Plans, Projects } from "@sever/contracts";
 import { PLAN_LAYERS } from "@sever/contracts";
@@ -62,7 +63,8 @@ export function ProjectStagePlanTab({ project }: { project: Projects.ProjectDTO 
   if (!canView) return <div className="bo2-project-tab"><p>{t("bo2.est.noAccess")}</p></div>;
   if (plan.isLoading || modelsQuery.isLoading) return <div className="bo2-project-tab"><p>{t("bo2.est.loading")}</p></div>;
   if (plan.isError || modelsQuery.isError) return <div className="bo2-project-tab"><p>{t("bo2.plan.loadFailed")}</p></div>;
-  if (!data) return <div className="bo2-plan-empty"><h2>{t("bo2.plan.empty")}</h2>{canManage ? <div><input aria-label={t("bo2.plan.name")} value={planName} maxLength={120} onChange={event => setPlanName(event.target.value)} /><Button variant="primary" disabled={!planName.trim() || createPlan.isPending} onClick={() => createPlan.mutate({ name: planName.trim() })}>{t("bo2.plan.create")}</Button></div> : null}</div>;
+  const files = canManage && <PlanFiles key={projectId} projectId={projectId} plan={data ?? null} />;
+  if (!data) return <div className="bo2-plan-empty"><h2>{t("bo2.plan.empty")}</h2>{files}{canManage ? <div><input aria-label={t("bo2.plan.name")} value={planName} maxLength={120} onChange={event => setPlanName(event.target.value)} /><Button variant="primary" disabled={!planName.trim() || createPlan.isPending} onClick={() => createPlan.mutate({ name: planName.trim() })}>{t("bo2.plan.create")}</Button></div> : null}</div>;
 
   const toggle = (layer: Layer) => setVisible(current => { const next = new Set(current); if (next.has(layer)) next.delete(layer); else next.add(layer); return next; });
   const remove = (id: string) => { const element = elements.find(item => item.id === id); if (element && confirm(`Удалить «${elementLabel(element, modelOf(element.modelId))}»? Связанные линии тоже будут удалены.`)) deleteElement.mutate(id); };
@@ -74,6 +76,7 @@ export function ProjectStagePlanTab({ project }: { project: Projects.ProjectDTO 
     <div className="bo2-plan-bar">
       <div className="bo2-plan-versions" role="tablist" aria-label={t("bo2.plan.versions")}>{(versions.data ?? []).map(version => <button type="button" role="tab" key={version.id} aria-selected={version.id === data.id} disabled={!canManage || setCurrent.isPending} title={version.isCurrent ? t("bo2.plan.current") : undefined} onClick={() => { if (version.id !== data.id) setCurrent.mutate(version.id); }}>v{version.version}{version.isCurrent ? ` · ${t("bo2.plan.current")}` : ""}</button>)}</div>
       <span className="bo2-plan-spacer" />
+      {files}
       {canManage && <Segmented label={t("bo2.plan.mode")} value={editMode ? "edit" : "view"} onChange={value => setEditMode(value === "edit")} options={[{ value: "view", label: t("bo2.plan.view") }, { value: "edit", label: t("bo2.plan.edit") }]} />}
       {canManage && <Button variant="primary" disabled={newVersion.isPending} onClick={() => newVersion.mutate(data.id)}>{t("bo2.plan.saveVersion")}</Button>}
     </div>
