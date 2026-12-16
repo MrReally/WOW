@@ -152,7 +152,7 @@ export function OperationsProjectPage({ projectId: projectIdOverride }: { projec
   const contractorTransactions=useTransactions(id, true, canViewOperationsFinance);
   const contractorAccounts=useAccounts(canViewOperationsFinance);
   const contractorDirectory=useContractors();
-  const canOpenPlan = can("plans.view", "plans.manage");
+  const canOpenPlan = can("plans.view", "plans.manage", "operations.view");
   const canOpenProject = can("projects.view");
   const people = usePeople(canListPeople);
   const [activeTab, setActiveTab] = useState<OperationsTab>("turnover");

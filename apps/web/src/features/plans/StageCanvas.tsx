@@ -1,3 +1,6 @@
+import { DeviceMark, FloorMark, floorOrder, ink, universe } from "./drawing.tsx";
+import { FixtureSheet } from "./FixtureSheet.tsx";
+import "./drawing.css";
 import { useRef, useState } from "react";
 import type { Equipment, Plans } from "@sever/contracts";
 import { elementLabel, LAYER_COLOR, stageSymbol } from "./planUtils.ts";
@@ -20,7 +23,7 @@ function Marker({ el, model, color, selected, muted }: { el: Plans.PlanElementDT
   const symbol = stageSymbol(model);
   const width = el.w ?? symbol.width;
   const height = el.h ?? symbol.height;
-  const paint = symbol.color ?? color;
+  const paint = el.mounted ? "var(--plot-audio)" : symbol.color ?? color;
   const labelOffset = height / 2 + 13;
   const ring = selected ? <rect x={-width / 2 - 5} y={-height / 2 - 5} width={width + 10} height={height + 10} rx={5} fill="none" stroke={paint} strokeWidth={1.5} opacity={0.7} /> : null;
   let shape;
@@ -43,7 +46,7 @@ function Marker({ el, model, color, selected, muted }: { el: Plans.PlanElementDT
       {shape}
       {label && (
         <text y={labelOffset} textAnchor="middle" fontSize={9} fill={paint} fontFamily="var(--font-mono)" transform={`rotate(${-el.rotation})`}>
-          {label}
+          {el.mounted ? "✓ " : ""}{label}
         </text>
       )}
     </g>
@@ -54,6 +57,7 @@ export function StageCanvas({ plan, elements, visible, editable, selectedId, onS
   const svgRef = useRef<SVGSVGElement>(null);
   const [dragging, setDragging] = useState<string | null>(null);
 
+  const pinch = useRef<{ distance: number; zoom: number; x: number; y: number } | null>(null);
   const toStage = (clientX: number, clientY: number) => {
     const rect = svgRef.current!.getBoundingClientRect();
     const x = ((clientX - rect.left) / rect.width) * plan.stageW;
@@ -64,14 +68,81 @@ export function StageCanvas({ plan, elements, visible, editable, selectedId, onS
   const byId = new Map(elements.map((e) => [e.id, e]));
   const modelById = new Map(models.map((model) => [model.id, model]));
   const cables = elements.filter((e) => e.kind === "cable" && visible.has(e.layer));
-  const points = elements.filter((e) => e.kind !== "cable");
+  const points = elements.filter(e => e.kind !== "cable").sort((a,b) => floorOrder(a)-floorOrder(b) || (b.w ?? 0)*(b.h ?? 0)-(a.w ?? 0)*(a.h ?? 0));
+  const devices = plan.elements.filter(e => e.kind === "fixture" || e.kind === "audio")
+    .sort((a,b) => a.y-b.y || a.x-b.x || a.id.localeCompare(b.id));
+  const detailed = points.length > 24 || points.some(e => e.kind === "label" && e.w && e.h);
+  const [zoom, setZoom] = useState(1);
+  const [sheet, setSheet] = useState<string | null>(null);
+  const [active, setActive] = useState(0);
+  const openDevice = (id: string) => {
+    onSelect(id);
+    setSheet(id);
+  };
+  const locate = (id: string) => {
+    onSelect(id);
+    const point = byId.get(id);
+    const box = viewport.current;
+    if (!point || !box) return;
+    const next = Math.max(zoom, detailed ? 2 : 1);
+    setZoom(next);
+    requestAnimationFrame(() => box.scrollTo(
+      box.scrollWidth * point.x / plan.stageW - box.clientWidth/2,
+      box.scrollHeight * point.y / plan.stageH - box.clientHeight/3));
+  };
+  const groups = [...new Set([...devices, ...cables].map(universe).filter(Boolean))].sort((a,b) => a-b);
+  const viewport = useRef<HTMLDivElement>(null);
+  const scale = (next: number) => {
+    const box = viewport.current!;
+    const left = (box.scrollLeft + box.clientWidth/2) * next/zoom - box.clientWidth/2;
+    const top = (box.scrollTop + Math.min(box.clientHeight,box.scrollHeight)/2) * next/zoom - box.clientHeight/2;
+    setZoom(next);
+    requestAnimationFrame(() => box.scrollTo(left,top));
+  };
   const visibleCableEndpoints = new Set(cables.flatMap((cable) => [cable.fromId, cable.toId]).filter((id): id is string => !!id));
 
   return (
+    <div className="plot">
+    <div className="plot-tools">
+      {!editable && devices.length > 0 && <button onClick={() => setSheet("")}>Монтаж · {devices.filter(e => e.mounted).length}/{devices.length}</button>}
+      <button aria-label="Уменьшить" disabled={zoom === 1} onClick={() => scale(Math.max(1,zoom/2))}>−</button>
+      <button aria-label="Вся схема" onClick={() => scale(1)}>{Number(zoom.toFixed(1))}×</button>
+      <button aria-label="Увеличить" disabled={zoom === 8} onClick={() => scale(Math.min(8,zoom*2))}>+</button>
+    </div>
+    {!!groups.length && <div className="plot-universes">
+      {groups.map(u => <button key={u} aria-pressed={active === u} style={{color:ink(u)}} onClick={() => setActive(active === u ? 0 : u)}>● U{u}</button>)}
+    </div>}
+    <div ref={viewport} className="plot-scroll"
+      onTouchStart={event => {
+        const [a,b] = Array.from(event.touches);
+        if (editable || !a || !b) return;
+        const rect = event.currentTarget.getBoundingClientRect();
+        pinch.current = {
+          distance: Math.max(1, Math.hypot(a.clientX-b.clientX, a.clientY-b.clientY)), zoom,
+          x: event.currentTarget.scrollLeft+(a.clientX+b.clientX)/2-rect.left,
+          y: event.currentTarget.scrollTop+(a.clientY+b.clientY)/2-rect.top,
+        };
+      }}
+      onTouchMove={event => {
+        const [a,b] = Array.from(event.touches);
+        const origin = pinch.current;
+        if (!origin || !a || !b) return;
+        const box = event.currentTarget;
+        const rect = box.getBoundingClientRect();
+        const next = Math.max(1, Math.min(8, origin.zoom*Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)/origin.distance));
+        setZoom(next);
+        requestAnimationFrame(() => box.scrollTo(
+          origin.x*next/origin.zoom-(a.clientX+b.clientX)/2+rect.left,
+          origin.y*next/origin.zoom-(a.clientY+b.clientY)/2+rect.top));
+      }}
+      onTouchEnd={() => { pinch.current = null; }}
+      onTouchCancel={() => { pinch.current = null; }}>
+
     <svg
       ref={svgRef}
+      textAnchor="middle"
       viewBox={`0 0 ${plan.stageW} ${plan.stageH}`}
-      style={{ width: "100%", display: "block", background: "var(--canvas-bg, var(--s2))", borderRadius: 14, border: "1px solid var(--bdr)", touchAction: "none" }}
+      style={{ width: zoom*100+"%", maxWidth: "none", display: "block", background: "var(--plot-bg)", border: 0, touchAction: editable ? "none" : "pan-x pan-y" }}
       onPointerMove={(e) => {
         if (!dragging) return;
         const { x, y } = toStage(e.clientX, e.clientY);
@@ -83,6 +154,7 @@ export function StageCanvas({ plan, elements, visible, editable, selectedId, onS
           setDragging(null);
         }
       }}
+      onPointerCancel={() => { if (dragging) onDrop(dragging); setDragging(null); }}
       onPointerLeave={() => {
         if (dragging) {
           onDrop(dragging);
@@ -96,9 +168,19 @@ export function StageCanvas({ plan, elements, visible, editable, selectedId, onS
           <path d={`M 20 0 L 0 0 0 20`} fill="none" stroke="var(--bdr)" strokeWidth={0.6} />
         </pattern>
       </defs>
-      <rect width={plan.stageW} height={plan.stageH} fill="url(#plan-grid)" />
-      <rect x={6} y={6} width={plan.stageW - 12} height={plan.stageH - 12} rx={2} fill="none" stroke="var(--text3)" strokeWidth={1} strokeDasharray="5 4" />
-      <text x={plan.stageW / 2} y={18} textAnchor="middle" fontSize={9} fill="var(--text3)" fontFamily="var(--font-mono)">СЦЕНА</text>
+      {!detailed && <rect width={plan.stageW} height={plan.stageH} fill="url(#plan-grid)" />}
+      {!detailed && <><rect x={6} y={6} width={plan.stageW - 12} height={plan.stageH - 12} rx={2} fill="none" stroke="var(--text3)" strokeWidth={1} strokeDasharray="5 4" />
+      <text x={plan.stageW / 2} y={18} textAnchor="middle" fontSize={9} fill="var(--text3)" fontFamily="var(--font-mono)">СЦЕНА</text></>}
+      {points.filter(e => floorOrder(e) < 4 && (visible.has(e.layer) || (e.kind === "label" && !editable))).map(e => (
+        <g key={e.id} transform={`translate(${e.x} ${e.y}) rotate(${e.rotation})`} onPointerDown={event => {
+          onSelect(e.id);
+          if (editable) { event.currentTarget.setPointerCapture(event.pointerId); setDragging(e.id); }
+        }}>
+          <title>{e.label}</title>
+          <FloorMark e={e} editable={editable}/>
+          {selectedId === e.id && <circle r={14} stroke="var(--plot-text)" fill="none" strokeWidth={2}/>}
+        </g>
+      ))}
 
       {/* Cables first, so the lines sit under the devices they connect. A cable
           tracks its two endpoints live (positions include drag overrides). */}
@@ -106,31 +188,38 @@ export function StageCanvas({ plan, elements, visible, editable, selectedId, onS
         const a = byId.get(el.fromId ?? "");
         const b = byId.get(el.toId ?? "");
         if (!a || !b) return null;
-        const color = LAYER_COLOR[el.layer];
+        const color = el.layer === "dmx" ? ink(universe(el)) : LAYER_COLOR[el.layer];
         const sel = selectedId === el.id;
         const mx = (a.x + b.x) / 2;
         const my = (a.y + b.y) / 2;
         return (
-          <g key={el.id} style={{ cursor: "pointer" }} onPointerDown={() => onSelect(el.id)}>
+          <g key={el.id} opacity={active && universe(el) !== active ? .12 : 1} style={{ cursor: "pointer" }} onPointerDown={() => onSelect(el.id)}>
             {/* fat transparent hit-line */}
             <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="transparent" strokeWidth={14} />
             <line
               x1={a.x} y1={a.y} x2={b.x} y2={b.y}
-              stroke={color} strokeWidth={sel ? 3 : 1.8} strokeLinecap="round"
-              strokeDasharray={el.layer === "power" ? "6 3" : undefined} opacity={sel ? 1 : 0.85}
+              stroke={color} strokeWidth={sel ? 5 : detailed ? 3.5 : 1.8} strokeLinecap="round"
+              strokeDasharray={el.layer === "power" ? "6 3" : el.layer === "dmx" ? "12 6" : undefined} opacity={sel ? 1 : 0.85}
             />
-            {el.label && (
+            {el.label && (!detailed || sel) && (
               <text x={mx} y={my - 4} textAnchor="middle" fontSize={8} fill={color} fontFamily="var(--font-mono)">{el.label}</text>
             )}
           </g>
         );
       })}
 
+      {/* Keep larger touch targets below the real symbols in dense clusters. */}
+      {!editable && devices.filter(e => visible.has(e.layer)).map(e =>
+        <circle key={e.id} cx={e.x} cy={e.y} r={1} fill="transparent" stroke="transparent"
+          strokeWidth={38} vectorEffect="non-scaling-stroke" onClick={() => openDevice(e.id)} />
+      )}
       {points
-        .filter((el) => visible.has(el.layer) || visibleCableEndpoints.has(el.id))
+        .filter(el => floorOrder(el) === 4 && (visible.has(el.layer) || visibleCableEndpoints.has(el.id)))
         .map((el) => (
           <g
             key={el.id}
+            opacity={active && universe(el) !== active ? .24 : 1}
+            onClick={() => { if (!editable && (el.kind === "fixture" || el.kind === "audio")) openDevice(el.id); }}
             style={{ cursor: editable ? "grab" : "pointer" }}
             onPointerDown={(e) => {
               onSelect(el.id);
@@ -140,9 +229,16 @@ export function StageCanvas({ plan, elements, visible, editable, selectedId, onS
               }
             }}
           >
-            <Marker el={el} model={el.modelId ? modelById.get(el.modelId) : undefined} color={LAYER_COLOR[el.layer]} selected={selectedId === el.id} muted={!visible.has(el.layer)} />
+            {detailed ? <g transform={`translate(${el.x} ${el.y}) rotate(${el.rotation})`}>
+              <title>{el.label}</title>
+              {selectedId === el.id && <circle r={31} fill="none" stroke="var(--plot-text)" strokeWidth={3}/>}
+              <DeviceMark e={el} code={String(el.attrs?.fixtureId ?? (devices.findIndex(d => d.id === el.id)+1))}/>
+            </g> : <Marker el={el} model={el.modelId ? modelById.get(el.modelId) : undefined} color={el.kind === "fixture" ? ink(universe(el)) : LAYER_COLOR[el.layer]} selected={selectedId === el.id} muted={!visible.has(el.layer)} />}
           </g>
         ))}
     </svg>
+    </div>
+    {sheet !== null && !editable && <FixtureSheet key={plan.id} plan={plan} devices={devices} models={models} initial={sheet} close={() => setSheet(null)} focus={locate}/>}
+    </div>
   );
 }

@@ -4,6 +4,7 @@ import { api } from "../../lib/api.ts";
 
 export function useCurrentPlan(projectId: string) {
   return useQuery({
+    refetchInterval: 20000,
     queryKey: ["plans", "current", projectId],
     queryFn: () => api.get<Plans.PlanDTO | null>(`/api/projects/${projectId}/plan`),
   });
@@ -30,6 +31,15 @@ export function useVenues(includeArchived = false) {
 function invalidate(qc: ReturnType<typeof useQueryClient>, projectId: string) {
   qc.invalidateQueries({ queryKey: ["plans", "current", projectId] });
   qc.invalidateQueries({ queryKey: ["plans", "versions", projectId] });
+}
+
+export function useMountFixture(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { elementId: string; mounted: boolean }) =>
+      api.post<Plans.PlanElementDTO>("/api/projects/" + projectId + "/plan/mounted", input),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["plans", "current", projectId] }),
+  });
 }
 
 export function useCreatePlan(projectId: string) {

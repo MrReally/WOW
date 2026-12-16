@@ -15,6 +15,7 @@ interface PlanRow {
   created_at: Date;
 }
 interface ElementRow {
+  mounted: boolean;
   id: string;
   plan_id: string;
   layer: Plans.PlanLayer;
@@ -36,6 +37,7 @@ interface ElementRow {
 const elementDTO = (r: ElementRow): Plans.PlanElementDTO => ({
   id: r.id,
   planId: r.plan_id,
+  mounted: r.mounted,
   layer: r.layer,
   kind: r.kind,
   label: r.label,
@@ -124,6 +126,16 @@ export function createPlansService(db: Sql): Plans.PlansService {
   }
 
   return {
+    async setMounted(projectId, elementId, mounted) {
+      const row = await one<ElementRow>(db,
+        "UPDATE plans.elements e SET mounted=$3 FROM plans.plans p " +
+        "WHERE e.id=$1 AND e.plan_id=p.id AND p.project_id=$2 AND p.is_current " +
+        "AND e.kind IN ('fixture','audio') RETURNING e.*",
+        [elementId, projectId, mounted]);
+      if (!row) throw NotFound("current fixture", elementId);
+      return elementDTO(row);
+    },
+
     async listPlans(projectId) {
       const rows = await query<PlanRow & { n: string }>(
         db,
@@ -254,9 +266,9 @@ export function createPlansService(db: Sql): Plans.PlansService {
         for (const e of src_els.filter((e) => e.kind !== "cable")) {
           const ins = await one<{ id: string }>(
             client,
-            `INSERT INTO plans.elements (plan_id, layer, kind, label, x, y, rotation, w, h, model_id, unit_id, attrs)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
-            [dst!.id, e.layer, e.kind, e.label, e.x, e.y, e.rotation, e.w, e.h, e.model_id, e.unit_id, e.attrs ? JSON.stringify(e.attrs) : null]
+            `INSERT INTO plans.elements (plan_id, layer, kind, label, x, y, rotation, w, h, model_id, unit_id, attrs, mounted)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
+            [dst!.id, e.layer, e.kind, e.label, e.x, e.y, e.rotation, e.w, e.h, e.model_id, e.unit_id, e.attrs ? JSON.stringify(e.attrs) : null, e.mounted]
           );
           idMap.set(e.id, ins!.id);
         }

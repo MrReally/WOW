@@ -4,10 +4,11 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import type { Equipment, Plans } from "@sever/contracts";
 
-const data=vi.hoisted(()=>{const now="2026-07-17T00:00:00.000Z";const fixture={id:"fixture",planId:"plan",layer:"light",kind:"fixture",label:"BAR1",x:50,y:50,rotation:0,w:null,h:null,fromId:null,toId:null,modelId:"model",unitId:"unit",attrs:{dmxUniverse:1,dmxAddress:101,dmxChannels:16,powerW:200,requiredOutlets:1,note:"Front truss"},createdAt:now};return {now,fixture,plan:{id:"plan",projectId:"project",venueId:null,name:"Main stage",version:1,isCurrent:true,stageW:400,stageH:300,createdAt:now,elements:[fixture]},model:{id:"model",typeId:"type",trackingMode:"serial",name:"Robe Bar",manufacturer:"Robe",imageUrl:null,unitCostEUR:0,dailyPriceEUR:0,attrs:{stageSymbol:{shape:"bar",code:"BAR",width:80,height:10,color:"#123456"}},requiredComponentModelIds:[],createdAt:now},unit:{id:"unit",modelId:"model",assetTag:"LIGHT-001",serial:null,status:"on_project",warehouseId:null,zoneId:null,currentProjectId:"project",notes:null,createdAt:now}};});
+const data=vi.hoisted(()=>{const now="2026-07-17T00:00:00.000Z";const fixture={id:"fixture",planId:"plan",layer:"light",kind:"fixture",label:"BAR1",x:50,y:50,rotation:0,w:null,h:null,fromId:null,toId:null,modelId:"model",unitId:"unit",attrs:{dmxUniverse:1,dmxAddress:101,dmxChannels:16,powerW:200,requiredOutlets:1,note:"Front truss"},createdAt:now};return {now,fixture,mount:vi.fn(),plan:{canMount:true,id:"plan",projectId:"project",venueId:null,name:"Main stage",version:1,isCurrent:true,stageW:400,stageH:300,createdAt:now,elements:[fixture]},model:{id:"model",typeId:"type",trackingMode:"serial",name:"Robe Bar",manufacturer:"Robe",imageUrl:null,unitCostEUR:0,dailyPriceEUR:0,attrs:{stageSymbol:{shape:"bar",code:"BAR",width:80,height:10,color:"#123456"}},requiredComponentModelIds:[],createdAt:now},unit:{id:"unit",modelId:"model",assetTag:"LIGHT-001",serial:null,status:"on_project",warehouseId:null,zoneId:null,currentProjectId:"project",notes:null,createdAt:now}};});
 
 vi.mock("../src/app/session.ts",()=>({useSession:()=>({can:()=>true})}));
 vi.mock("../src/features/plans/hooks.ts",()=>({
+  useMountFixture:()=>({mutate:data.mount,reset:vi.fn()}),
   useCurrentPlan:()=>({data:data.plan as Plans.PlanDTO,isLoading:false,error:null,refetch:vi.fn()}),
   usePlanVersions:()=>({data:[{id:"plan",projectId:"project",name:"Main stage",version:1,isCurrent:true,elementCount:1,createdAt:data.now}]}),
   useProjectModels:()=>({data:[data.model as Equipment.EquipmentModelDTO],isLoading:false,error:null,refetch:vi.fn()}),
@@ -28,6 +29,16 @@ describe("stage plan view/edit workflow",()=>{
     expect(screen.getByText("LIGHT-001")).toBeTruthy();
     expect(screen.getByText("U1 · 101–116")).toBeTruthy();
     expect(screen.getByText("Front truss")).toBeTruthy();
+    const show = HTMLDialogElement.prototype.showModal;
+    HTMLDialogElement.prototype.showModal = function() { this.open = true; };
+    fireEvent.click(screen.getByText("BAR1", { selector:"text" }));
+    const sheet = screen.getByRole("dialog", {name:"Монтаж приборов"});
+    expect(sheet.textContent).toContain("Robe Bar");
+    expect(sheet.textContent).toContain("101");
+    fireEvent.click(screen.getByText("Отметить монтаж"));
+    expect(data.mount).toHaveBeenCalledWith({ elementId:"fixture", mounted:true });
+    fireEvent(sheet,new Event("close"));
+    HTMLDialogElement.prototype.showModal = show;
     await user.click(screen.getByRole("button",{name:"Редактирование"}));
     expect(screen.getByRole("button",{name:"Редактирование"}).className).toContain("is-active");
     expect(screen.getByText("Добавить на схему")).toBeTruthy();

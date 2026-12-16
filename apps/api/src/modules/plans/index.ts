@@ -5,12 +5,12 @@ import { plansMigration } from "./migration.js";
 import { createPlansService } from "./service.js";
 import { registerPlansRoutes } from "./routes.js";
 
-export function createPlansModule(db: Sql): SeverModule<Plans.PlansService> {
+export function createPlansModule(db: Sql, assigned: (projectId: string, userId: string) => Promise<boolean>): SeverModule<Plans.PlansService> {
   const service = createPlansService(db);
   return {
     name: "plans",
     migration: plansMigration,
     service,
-    registerRoutes: (app, ctx) => registerPlansRoutes(app, ctx, service),
+    registerRoutes: (app, ctx) => registerPlansRoutes(app, ctx, service, assigned),
   };
 }

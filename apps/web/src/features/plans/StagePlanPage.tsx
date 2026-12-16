@@ -211,10 +211,11 @@ export function PlanHealth({ elements, models, power, conflicts, onSelect }: {
   const hasWarnings = conflicts.length > 0 || power.unconnectedIds.length > 0 || power.undersizedCableIds.length > 0 || incompatibleCableIds.length>0 || power.requiredOutlets > power.availableOutlets || (power.capacityW > 0 && power.totalPowerW > power.capacityW);
   return (
     <Card className="stage-plan__health">
-      <div className="stage-plan__health-head">
-        <div><p className="card__title">Питание и проверка</p><p className="card__subtitle">Значения введены вручную; сводка пересчитывается из схемы.</p></div>
+      <details>
+      <summary className="stage-plan__health-head" style={{ cursor: "pointer" }}>
+        <div><p className="card__title">Питание и проверка ▾</p></div>
         <Chip label={hasWarnings ? "Есть замечания" : "Проверено"} tone={hasWarnings ? "warn" : "ok"} />
-      </div>
+      </summary>
       <div className="stage-plan__metrics">
         <Metric value={`${power.totalPowerW} Вт`} label="нагрузка" warn={power.capacityW > 0 && power.totalPowerW > power.capacityW} />
         <Metric value={power.capacityW ? `${power.capacityW} Вт` : "—"} label="доступная мощность" />
@@ -240,6 +241,7 @@ export function PlanHealth({ elements, models, power, conflicts, onSelect }: {
         {power.requiredOutlets > power.availableOutlets && <p>Не хватает розеток: {power.requiredOutlets - power.availableOutlets}</p>}
         {power.capacityW > 0 && power.totalPowerW > power.capacityW && <p>Превышение мощности: {power.totalPowerW - power.capacityW} Вт</p>}
       </div>
+      </details>
     </Card>
   );
 }
@@ -284,6 +286,8 @@ export function ElementInspector({ element, elements, models, units, editable, s
           <dt>Модель</dt><dd>{model?.name ?? "Не привязана"}</dd>
           <dt>Единица</dt><dd>{unit ? unitLabel(unit) : "Не привязана"}</dd>
           <dt>Координаты</dt><dd>{Math.round(element.x)}, {Math.round(element.y)} · {element.rotation}°</dd>
+          {element.attrs?.dmxMode != null && <><dt>Режим</dt><dd>{String(element.attrs.dmxMode)}</dd></>}
+          {numberAttr(element, "dmxUniverse") && !numberAttr(element, "dmxAddress") && <><dt>Universe</dt><dd>{element.attrs?.dmxUniverse}</dd></>}
           {numberAttr(element, "dmxAddress") && <><dt>DMX</dt><dd>U{numberAttr(element, "dmxUniverse") ?? 1} · {numberAttr(element, "dmxAddress")}{dmxEnd ? `–${dmxEnd}` : ""}</dd></>}
           {numberAttr(element, "powerW") != null && <><dt>Потребление</dt><dd>{numberAttr(element, "powerW")} Вт · {numberAttr(element, "requiredOutlets") ?? 1} роз.</dd></>}
           {element.kind === "power" && <><dt>Точка питания</dt><dd>{numberAttr(element, "availableOutlets") ?? 0} роз. · {numberAttr(element, "maxPowerW") ?? "—"} Вт</dd></>}
@@ -303,7 +307,7 @@ export function ElementInspector({ element, elements, models, units, editable, s
     h: optionalPositive(height),
     fromId: isCable ? fromId || null : null,
     toId: isCable ? toId || null : null,
-    attrs: draftToAttrs(attrs),
+    attrs: { ...Object.fromEntries(Object.entries(element.attrs ?? {}).filter(([key]) => !(key in attrs))), ...draftToAttrs(attrs) },
   });
 
   return (
@@ -316,6 +320,7 @@ export function ElementInspector({ element, elements, models, units, editable, s
         <Field label="Поворот, °"><Input type="number" value={rotation} onChange={(event) => setRotation(event.target.value)} /></Field>
         {!isCable && <><Field label="Ширина (пусто = модель)"><Input type="number" min="1" value={width} onChange={(event) => setWidth(event.target.value)} /></Field><Field label="Высота (пусто = модель)"><Input type="number" min="1" value={height} onChange={(event) => setHeight(event.target.value)} /></Field></>}
         {isCable && <><Field label="От"><Select value={fromId} onChange={(event) => setFromId(event.target.value)} options={devices.map((item) => ({ value: item.id, label: item.label || item.id.slice(0, 6) }))} /></Field><Field label="К"><Select value={toId} onChange={(event) => setToId(event.target.value)} options={devices.map((item) => ({ value: item.id, label: item.label || item.id.slice(0, 6) }))} /></Field><NumberField label="Требуемая длина, м" value={attrs.cableLengthM ?? ""} onChange={(value) => setAttr("cableLengthM", value)} /><NumberField label="Количество кабелей" value={attrs.cableQuantity ?? "1"} onChange={(value) => setAttr("cableQuantity", value)} /></>}
+        {element.kind === "fixture" && <Field label="Режим DMX"><Input value={attrs.dmxMode ?? ""} maxLength={100} placeholder="Например, Standard" onChange={e => setAttr("dmxMode", e.target.value)} /></Field>}
         {!isCable && element.layer === "light" && <><NumberField label="DMX Universe" value={attrs.dmxUniverse ?? ""} onChange={(value) => setAttr("dmxUniverse", value)} /><NumberField label="DMX адрес" value={attrs.dmxAddress ?? ""} onChange={(value) => setAttr("dmxAddress", value)} /><NumberField label="DMX каналов" value={attrs.dmxChannels ?? ""} onChange={(value) => setAttr("dmxChannels", value)} /></>}
         {!isCable && element.kind !== "power" && <><NumberField label="Потребление, Вт" value={attrs.powerW ?? ""} onChange={(value) => setAttr("powerW", value)} /><NumberField label="Требуется розеток" value={attrs.requiredOutlets ?? "1"} onChange={(value) => setAttr("requiredOutlets", value)} /></>}
         {element.kind === "power" && <><NumberField label="Доступно розеток" value={attrs.availableOutlets ?? ""} onChange={(value) => setAttr("availableOutlets", value)} /><NumberField label="Макс. мощность, Вт" value={attrs.maxPowerW ?? ""} onChange={(value) => setAttr("maxPowerW", value)} /><NumberField label="Напряжение, В" value={attrs.voltage ?? "230"} onChange={(value) => setAttr("voltage", value)} /><Field label="Линия / автомат"><Input value={attrs.circuit ?? ""} onChange={(event) => setAttr("circuit", event.target.value)} /></Field></>}
@@ -411,7 +416,7 @@ function NumberField({ label, value, onChange }: { label: string; value: string;
 }
 
 function attrsToDraft(attrs: Plans.PlanElementAttrs | null): Record<string, string> {
-  const keys: (keyof Plans.PlanElementAttrs)[] = ["note", "dmxUniverse", "dmxAddress", "dmxChannels", "powerW", "requiredOutlets", "availableOutlets", "voltage", "maxPowerW", "circuit", "cableLengthM", "cableQuantity"];
+  const keys: (keyof Plans.PlanElementAttrs)[] = ["note", "dmxMode", "modelName", "dmxUniverse", "dmxAddress", "dmxChannels", "powerW", "requiredOutlets", "availableOutlets", "voltage", "maxPowerW", "circuit", "cableLengthM", "cableQuantity"];
   return Object.fromEntries(keys.map((key) => [key, attrs?.[key] == null ? "" : String(attrs[key])]));
 }
 

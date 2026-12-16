@@ -32,6 +32,7 @@ export interface PlanElementAttrs extends Record<string, unknown> {
 }
 
 export interface PlanElementDTO {
+  mounted?: boolean;
   id: ID;
   planId: ID;
   layer: PlanLayer;
@@ -55,6 +56,7 @@ export interface PlanElementDTO {
 }
 
 export interface PlanDTO {
+  canMount?: boolean;
   id: ID;
   projectId: ID;
   venueId: ID | null;
@@ -129,6 +131,7 @@ export interface UpdateElementInput {
 }
 
 export interface PlansService {
+  setMounted(projectId: ID, elementId: ID, mounted: boolean): Promise<PlanElementDTO>;
   listPlans(projectId: ID): Promise<PlanSummaryDTO[]>;
   getPlan(id: ID): Promise<PlanDTO | null>;
   getCurrentPlan(projectId: ID): Promise<PlanDTO | null>;

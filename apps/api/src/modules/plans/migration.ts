@@ -51,4 +51,5 @@ ALTER TABLE plans.elements ADD COLUMN IF NOT EXISTS from_id uuid;
 ALTER TABLE plans.elements ADD COLUMN IF NOT EXISTS to_id   uuid;
 CREATE INDEX IF NOT EXISTS elements_from_idx ON plans.elements(from_id) WHERE from_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS elements_to_idx ON plans.elements(to_id) WHERE to_id IS NOT NULL;
+ALTER TABLE plans.elements ADD COLUMN IF NOT EXISTS mounted boolean NOT NULL DEFAULT false;
 `;

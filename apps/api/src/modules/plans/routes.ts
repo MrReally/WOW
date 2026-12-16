@@ -3,11 +3,15 @@ import { z } from "zod";
 import type { Plans } from "@sever/contracts";
 import { PLAN_LAYERS } from "@sever/contracts";
 import type { RouteContext } from "../../core/module.js";
+import { Forbidden } from "../../core/errors.js";
 import { requirePermission } from "../../core/auth.js";
 
 const layerEnum = z.enum(PLAN_LAYERS as [string, ...string[]]);
 const kindEnum = z.enum(["fixture", "truss", "power", "audio", "label", "cable"]);
 const attrsSchema = z.object({
+  dmxMode: z.string().max(100).optional(),
+  modelName: z.string().max(160).optional(),
+  symbol: z.enum(["bar", "par", "spot", "wash", "wall", "table", "chair", "column", "zone", "waypoint", "window", "stairs"]).optional(),
   note: z.string().max(2000).optional(),
   dmxUniverse: z.number().int().min(1).max(64).optional(),
   dmxAddress: z.number().int().min(1).max(512).optional(),
@@ -101,7 +105,19 @@ const moveSchema = z.object({
   items: z.array(z.object({ id: z.string().uuid(), x: z.number(), y: z.number(), rotation: z.number().optional() })),
 });
 
-export function registerPlansRoutes(app: FastifyInstance, ctx: RouteContext, service: Plans.PlansService): void {
+export function registerPlansRoutes(app: FastifyInstance, ctx: RouteContext, service: Plans.PlansService,
+  assigned: (projectId: string, userId: string) => Promise<boolean>): void {
+  const canMount = async (auth: Awaited<ReturnType<RouteContext["auth"]>>, projectId: string) =>
+    auth.permissions.includes("plans.manage") ||
+    (auth.permissions.includes("operations.view") && await assigned(projectId, auth.userId));
+
+  app.post("/api/projects/:projectId/plan/mounted", async req => {
+    const auth = await ctx.auth(req);
+    const { projectId } = z.object({ projectId: z.string().uuid() }).parse(req.params);
+    if (!await canMount(auth, projectId)) throw Forbidden("Нужна роль монтажника на этом проекте");
+    const { elementId, mounted } = z.object({ elementId: z.string().uuid(), mounted: z.boolean() }).strict().parse(req.body);
+    return service.setMounted(projectId, elementId, mounted);
+  });
   app.get<{ Params: { projectId: string } }>("/api/projects/:projectId/plans", async (req) => {
     const auth = await ctx.auth(req);
     requirePermission(auth, "plans.view", "plans.manage", "operations.view");
@@ -110,7 +126,8 @@ export function registerPlansRoutes(app: FastifyInstance, ctx: RouteContext, ser
   app.get<{ Params: { projectId: string } }>("/api/projects/:projectId/plan", async (req) => {
     const auth = await ctx.auth(req);
     requirePermission(auth, "plans.view", "plans.manage", "operations.view");
-    return service.getCurrentPlan(req.params.projectId);
+    const plan = await service.getCurrentPlan(req.params.projectId);
+    return plan && { ...plan, canMount: await canMount(auth, req.params.projectId) };
   });
   app.get<{ Params: { id: string } }>("/api/plans/:id", async (req) => {
     const auth = await ctx.auth(req);

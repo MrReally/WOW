@@ -31,6 +31,10 @@ export function PlanFiles({ projectId, plan }: { projectId: string; plan: Plans.
       <button type="button" className="plan-file-button" disabled={create.isPending} onClick={() => input.current?.click()}>Выбрать файл</button>
       {file && <>
         <p>{file.name} · элементов {file.elements.length}</p>
+        {file.elements.some(e => e?.kind === "fixture") && <p>
+          Без адреса DMX · {file.elements.filter(e => e?.kind === "fixture" && !e.attrs?.dmxAddress).length}
+          <br/>Без режима · {file.elements.filter(e => e?.kind === "fixture" && !e.attrs?.dmxMode && !e.attrs?.mode).length}
+        </p>}
         <button type="button" className="plan-file-button" disabled={create.isPending}
           onClick={() => create.mutate({ file }, {
             onSuccess: () => dialog.current?.close(),

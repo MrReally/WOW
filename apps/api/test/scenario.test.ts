@@ -1142,9 +1142,15 @@ describe("Tech pickup/return → некомплект", () => {
     await expect(plans.service.moveElements(plan.id, [{ id: fixture.id, x: 20, y: 20 }, { id: fixture.id, x: 30, y: 30 }])).rejects.toThrow(/более одного раза/);
     await expect(plans.service.updatePlan(plan.id, { stageW: 40 })).rejects.toThrow(/переместите элементы/);
 
+    await expect(plans.service.setMounted(otherProject.id, fixture.id, true)).rejects.toThrow();
+    await expect(plans.service.setMounted(project.id, power.id, true)).rejects.toThrow();
+    expect((await plans.service.setMounted(project.id, fixture.id, true)).mounted).toBe(true);
     const version = await plans.service.newVersion(plan.id);
+    await expect(plans.service.setMounted(project.id, fixture.id, false)).rejects.toThrow();
     expect(version.elements.find((element) => element.label === "BAR1")?.attrs).toMatchObject({ dmxAddress: 1, powerW: 240 });
     const versionFixture = version.elements.find((element) => element.label === "BAR1")!;
+    expect(versionFixture.mounted).toBe(true);
+    expect((await plans.service.setMounted(project.id, versionFixture.id, false)).mounted).toBe(false);
     await plans.service.deleteElement(versionFixture.id);
     const afterDelete = await plans.service.getPlan(version.id);
     expect(afterDelete?.elements.some((element) => element.fromId === versionFixture.id || element.toId === versionFixture.id)).toBe(false);
