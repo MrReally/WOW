@@ -1,9 +1,10 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import type { Plans } from "@sever/contracts";
+import { buildCatalog, checkFile } from "./catalog.js";
+import { BadRequest, Forbidden } from "../../core/errors.js";
+import type { Plans, Equipment } from "@sever/contracts";
 import { PLAN_LAYERS } from "@sever/contracts";
 import type { RouteContext } from "../../core/module.js";
-import { Forbidden } from "../../core/errors.js";
 import { requirePermission } from "../../core/auth.js";
 
 const layerEnum = z.enum(PLAN_LAYERS as [string, ...string[]]);
@@ -67,7 +68,7 @@ export const planFileSchema = z.object({
   name: z.string().trim().min(1).max(120),
   stageW: z.number().int().positive().max(9999999),
   stageH: z.number().int().positive().max(9999999),
-  elements: z.array(addElementSchema.omit({ planId: true, modelId: true, unitId: true }).extend({
+  elements: z.array(addElementSchema.omit({ planId: true, unitId: true }).extend({
     id: localId,
     fromId: localId.optional(),
     toId: localId.optional(),
@@ -106,7 +107,8 @@ const moveSchema = z.object({
 });
 
 export function registerPlansRoutes(app: FastifyInstance, ctx: RouteContext, service: Plans.PlansService,
-  assigned: (projectId: string, userId: string) => Promise<boolean>): void {
+  assigned: (projectId: string, userId: string) => Promise<boolean>,
+  models: () => Promise<Equipment.EquipmentModelDTO[]>): void {
   const canMount = async (auth: Awaited<ReturnType<RouteContext["auth"]>>, projectId: string) =>
     auth.permissions.includes("plans.manage") ||
     (auth.permissions.includes("operations.view") && await assigned(projectId, auth.userId));
@@ -134,10 +136,21 @@ export function registerPlansRoutes(app: FastifyInstance, ctx: RouteContext, ser
     requirePermission(auth, "plans.view", "plans.manage", "operations.view");
     return service.getPlan(req.params.id);
   });
+  app.get("/api/plans/catalog", async req => {
+    requirePermission(await ctx.auth(req), "plans.manage");
+    return buildCatalog(await models());
+  });
+  app.post("/api/plans/preview", async req => {
+    requirePermission(await ctx.auth(req), "plans.manage");
+    const file = planFileSchema.parse(req.body) as Plans.PlanFile;
+    return checkFile(file, buildCatalog(await models()));
+  });
   app.post("/api/plans/import", async (req) => {
     const auth = await ctx.auth(req);
     requirePermission(auth, "plans.manage");
     const { projectId, file } = z.object({ projectId: z.string().uuid(), file: planFileSchema }).parse(req.body);
+    const checked = checkFile(file as Plans.PlanFile, buildCatalog(await models()));
+    if (checked.errors.length) throw BadRequest(checked.errors.join("; "));
     return service.createPlan({ projectId, ...file } as Plans.CreatePlanInput);
   });
   app.post("/api/plans", async (req) => {

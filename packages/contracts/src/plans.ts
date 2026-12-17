@@ -89,13 +89,20 @@ export interface CreatePlanInput {
   stageH?: number;
 }
 
+export interface PlanCatalog {
+  format: "sever.catalog.v1";
+  models: Array<{ modelId: ID; name: string; manufacturer: string | null;
+    dmxModes: import("./equipment.js").DmxMode[]; dmxNote?: string }>;
+}
+export interface ImportCheck { errors: string[]; warnings: string[]; matched: number }
+
 export interface PlanFile {
   format: "sever.plan.v1";
   name: string;
   stageW: number;
   stageH: number;
   instructions?: string;
-  elements: Array<Omit<AddElementInput, "planId" | "unitId" | "modelId"> & { id: string }>;
+  elements: Array<Omit<AddElementInput, "planId" | "unitId"> & { id: string }>;
 }
 
 export interface AddElementInput {

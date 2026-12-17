@@ -8,6 +8,7 @@ const data=vi.hoisted(()=>{const now="2026-07-17T00:00:00.000Z";const fixture={i
 
 vi.mock("../src/app/session.ts",()=>({useSession:()=>({can:(key:string)=>key!=="projects.reservation.manage"})}));
 vi.mock("../src/features/plans/hooks.ts",()=>({
+  usePlanFiles:()=>({catalog:{},preview:{}}),
   useMountFixture:()=>({mutate:data.mount,reset:vi.fn()}),
   useCurrentPlan:()=>({data:data.plan as Plans.PlanDTO,isLoading:false,error:null,refetch:vi.fn()}),
   usePlanVersions:()=>({data:[{id:"plan",projectId:"project",name:"Main stage",version:1,isCurrent:true,elementCount:1,createdAt:data.now}]}),
@@ -16,9 +17,16 @@ vi.mock("../src/features/plans/hooks.ts",()=>({
   useCreatePlan:()=>({mutate:vi.fn(),isPending:false}),useNewVersion:()=>({mutate:vi.fn(),isPending:false}),useSetCurrentPlan:()=>({mutate:vi.fn(),isPending:false}),useAddElement:()=>({mutate:vi.fn(),isPending:false}),useUpdateElement:()=>({mutate:vi.fn(),isPending:false}),useDeleteElement:()=>({mutate:vi.fn(),isPending:false}),useMoveElements:()=>({mutate:vi.fn(),isPending:false}),
 }));
 
+import { portablePlan } from "../src/features/plans/planFile.ts";
 import { StagePlanPage } from "../src/features/plans/StagePlanPage.tsx";
 
 describe("stage plan view/edit workflow",()=>{
+  it("exports the model reference and DMX snapshot without inventory binding",()=>{
+    const plan = {...data.plan, elements:[{...data.fixture,attrs:{...data.fixture.attrs,dmxMode:"Basic"}}]};
+    const file = portablePlan(plan as Plans.PlanDTO);
+    expect(file.elements[0]).toMatchObject({modelId:"model",label:"BAR1",attrs:{dmxMode:"Basic",dmxChannels:16}});
+    expect(file.elements[0]).not.toHaveProperty("unitId");
+  });
   it("starts safely in view mode, opens a rich card, and explicitly enters edit mode",async()=>{
     const user=userEvent.setup();
     render(<MemoryRouter initialEntries={["/projects/project/plan"]}><Routes><Route path="/projects/:id/plan" element={<StagePlanPage/>}/></Routes></MemoryRouter>);

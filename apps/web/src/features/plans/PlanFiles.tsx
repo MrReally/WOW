@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import type { Plans } from "@sever/contracts";
-import { useCreatePlan } from "./hooks.ts";
+import { useCreatePlan, usePlanFiles } from "./hooks.ts";
 import { downloadPlan, portablePlan, readPlan, template } from "./planFile.ts";
 import "./plan-files.css";
 
@@ -9,15 +9,19 @@ export function PlanFiles({ projectId, plan }: { projectId: string; plan: Plans.
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<Plans.PlanFile>();
   const [error, setError] = useState("");
+  const {catalog,preview}=usePlanFiles();
   const create = useCreatePlan(projectId);
   return <>
     <button type="button" className="plan-file-button" onClick={() => dialog.current?.showModal()}>Импорт / экспорт</button>
     <dialog className="plan-files" ref={dialog} aria-label="Файлы схемы"
       onCancel={event => { if (create.isPending) event.preventDefault(); }}
-      onClose={() => { setFile(undefined); setError(""); }}>
+      onClose={() => { setFile(undefined); preview.reset(); setError(""); }}>
       <strong>Схема · .sever.json</strong>
-      <p>Импорт создаст новую текущую версию. Прежние версии сохранятся. Привязки к складу не переносятся.</p>
+      <p>Импорт создаст новую текущую версию. Прежние версии сохранятся. Модели сохраняются без инвентарных номеров. Брони не меняются.</p>
       <button type="button" className="plan-file-button" onClick={() => downloadPlan(template, "template")}>Скачать шаблон</button>
+      <button type="button" className="plan-file-button" disabled={catalog.isPending}
+        onClick={()=>catalog.mutate(undefined,{onSuccess:data=>downloadPlan(data,"catalog")})}>Скачать каталог для схемы</button>
+      {catalog.error && <p role="alert">{catalog.error.message}</p>}
       {!!plan?.elements.length && <button type="button" className="plan-file-button" onClick={() => downloadPlan(portablePlan(plan), "stage")}>Экспорт схемы</button>}
       <input ref={input} hidden type="file" accept=".json,application/json" onChange={async event => {
         const selected = event.target.files?.[0];
@@ -25,7 +29,8 @@ export function PlanFiles({ projectId, plan }: { projectId: string; plan: Plans.
         if (!selected) return;
         setFile(undefined);
         setError("");
-        try { setFile(await readPlan(selected)); }
+        preview.reset();
+        try { const parsed=await readPlan(selected); setFile(parsed); preview.mutate(parsed); }
         catch (e) { setError(e instanceof SyntaxError ? "Некорректный JSON" : (e as Error).message); }
       }} />
       <button type="button" className="plan-file-button" disabled={create.isPending} onClick={() => input.current?.click()}>Выбрать файл</button>
@@ -35,7 +40,15 @@ export function PlanFiles({ projectId, plan }: { projectId: string; plan: Plans.
           Без адреса DMX · {file.elements.filter(e => e?.kind === "fixture" && !e.attrs?.dmxAddress).length}
           <br/>Без режима · {file.elements.filter(e => e?.kind === "fixture" && !e.attrs?.dmxMode && !e.attrs?.mode).length}
         </p>}
-        <button type="button" className="plan-file-button primary" disabled={create.isPending}
+        {preview.isPending && <p>Проверяем модели и режимы…</p>}
+        {preview.error && <p role="alert">{preview.error.message}</p>}
+        {preview.data && <>
+          <p>Сопоставлено с каталогом · {preview.data.matched}</p>
+          {preview.data.errors.map((msg,i)=><p role="alert" key={i}>{msg}</p>)}
+          {!!preview.data.warnings.length && <details><summary>Предупреждения · {preview.data.warnings.length}</summary>
+            {preview.data.warnings.map((msg,i)=><p key={i}>{msg}</p>)}</details>}
+        </>}
+        <button type="button" className="plan-file-button primary" disabled={create.isPending || !preview.data || !!preview.data.errors.length}
           onClick={() => create.mutate({ file }, {
             onSuccess: () => dialog.current?.close(),
             onError: e => setError(e.message),

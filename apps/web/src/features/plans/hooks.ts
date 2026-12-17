@@ -42,6 +42,12 @@ export function useMountFixture(projectId: string) {
   });
 }
 
+export function usePlanFiles() {
+  const catalog = useMutation({ mutationFn: () => api.get<Plans.PlanCatalog>("/api/plans/catalog") });
+  const preview = useMutation({ mutationFn: (file: Plans.PlanFile) => api.post<Plans.ImportCheck>("/api/plans/preview",file) });
+  return {catalog,preview};
+}
+
 export function useCreatePlan(projectId: string) {
   const qc = useQueryClient();
   return useMutation({

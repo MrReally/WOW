@@ -38,7 +38,7 @@ export function FixtureSheet({ plan, devices, models, initial, close, focus }: {
         {e.kind === "fixture" && <div className="fixture-data">
           <div>Universe<b>{universe(e) || "—"}</b></div>
           <div>Адрес<b>{address ? String(address).padStart(3,"0") : "—"}</b></div>
-          <div>Режим<b>{mode ? String(mode) : "—"}</b>{channels && <small>{channels} каналов</small>}</div>
+          <div>Режим<b>{mode ? String(mode) : "—"}</b>{e.attrs?.dmxUnverified === true && <small>Не проверен по каталогу</small>}{channels && <small>{channels} каналов</small>}</div>
         </div>}
         {e.attrs?.note && <p>{String(e.attrs.note)}</p>}
         {plan.canMount ? <button className="fixture-action" aria-pressed={!!e.mounted} disabled={mutation.isPending}

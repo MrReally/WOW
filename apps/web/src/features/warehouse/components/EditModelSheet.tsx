@@ -33,6 +33,8 @@ export function EditModelSheet({ model, types = [], categories = [], onClose }: 
   const [symbolShape,setSymbolShape]=useState<Equipment.StageSymbol["shape"]>("circle");
   const [symbolCode,setSymbolCode]=useState("");
   const [symbolWidth,setSymbolWidth]=useState("24"),[symbolHeight,setSymbolHeight]=useState("24"),[symbolColor,setSymbolColor]=useState("#6f8cff");
+  const [modes,setModes]=useState<{name:string;channels:string}[]>([]);
+  const [defaultChanged,setDefaultChanged]=useState(false);
   const [powerW,setPowerW]=useState(""),[dmxChannels,setDmxChannels]=useState("");
 
   useEffect(() => {
@@ -57,9 +59,11 @@ export function EditModelSheet({ model, types = [], categories = [], onClose }: 
       setSideAEnds(attrs?.sideAEnds?.length?attrs.sideAEnds:Array.from({length:attrs?.sideAQty??1},()=>attrs?.sideAConnector??""));
       setSideBEnds(attrs?.sideBEnds?.length?attrs.sideBEnds:Array.from({length:attrs?.sideBQty??1},()=>attrs?.sideBConnector??""));
       const common=model.attrs as Equipment.ModelAttrs|null;
+      setDefaultChanged(false);
+      setModes((common?.dmxModes??[]).map(m=>({name:m.name,channels:String(m.channels)})));
       const symbol=common?.stageSymbol;
       setSymbolShape(symbol?.shape??"circle");setSymbolCode(symbol?.code??"");setSymbolWidth(String(symbol?.width??24));setSymbolHeight(String(symbol?.height??24));setSymbolColor(symbol?.color??"#6f8cff");
-      setPowerW(typeof common?.powerW==="number"?String(common.powerW):"");setDmxChannels(typeof common?.dmxChannels==="number"?String(common.dmxChannels):"");
+      setPowerW(typeof common?.powerW==="number"?String(common.powerW):"");setDmxChannels(String(common?.dmxChannels??""));
     }
   }, [model]);
 
@@ -85,7 +89,16 @@ export function EditModelSheet({ model, types = [], categories = [], onClose }: 
     for (const key of ["cableType", "lengthM", "sideAConnector", "sideAQty", "sideBConnector", "sideBQty", "sideAEnds", "sideBEnds", "connectors"]) delete commonAttrs[key];
   }
   if(powerW!=="")commonAttrs.powerW=Math.max(0,Number(powerW)||0);else delete commonAttrs.powerW;
-  if(dmxChannels!=="")commonAttrs.dmxChannels=Math.max(1,Math.trunc(Number(dmxChannels)||1));else delete commonAttrs.dmxChannels;
+  const keys=modes.map(m=>m.name.normalize("NFKC").trim().toLowerCase().replace(/\s+/g," "));
+  const valid=(s:string)=>Number.isInteger(Number(s)) && Number(s)>=1 && Number(s)<=512;
+  const invalidModes=modes.some((m,i)=>!keys[i] || !valid(m.channels)) || new Set(keys).size!==keys.length;
+  const invalidDefault=defaultChanged && !!dmxChannels && !valid(dmxChannels);
+  if(defaultChanged) {
+    if(dmxChannels) commonAttrs.dmxChannels=Number(dmxChannels);
+    else delete commonAttrs.dmxChannels;
+  }
+  if(modes.length || commonAttrs.dmxModes || commonAttrs.dmxChannels!=null)
+    commonAttrs.dmxModes=modes.map(m=>({name:m.name.trim(),channels:Number(m.channels)}));
   const save = () =>
     update.mutate(
       {
@@ -98,7 +111,7 @@ export function EditModelSheet({ model, types = [], categories = [], onClose }: 
           imageUrl,
           unitCostEUR: unitCost === "" ? undefined : Number(unitCost),
           dailyPriceEUR: dailyPrice === "" ? undefined : Number(dailyPrice),
-          attrs: model.trackingMode === "cable" || serialExtension ? { ...nextCableAttrs, stageSymbol } : commonAttrs,
+          attrs: model.trackingMode === "cable" || serialExtension ? { ...commonAttrs, ...nextCableAttrs, stageSymbol } : commonAttrs,
           reservationAssignmentMode: selectedType?.reservationAssignmentMode ? null : reservationMode || null,
         },
       },
@@ -166,9 +179,20 @@ export function EditModelSheet({ model, types = [], categories = [], onClose }: 
           <Field label="Короткий код"><Input value={symbolCode} maxLength={16} onChange={e=>setSymbolCode(e.target.value)} placeholder="BAR, MH, SUB"/></Field>
         </div>
         <div className="row"><Field label="Ширина"><Input type="number" min="4" value={symbolWidth} onChange={e=>setSymbolWidth(e.target.value)}/></Field><Field label="Высота"><Input type="number" min="4" value={symbolHeight} onChange={e=>setSymbolHeight(e.target.value)}/></Field><Field label="Цвет"><Input type="color" value={symbolColor} onChange={e=>setSymbolColor(e.target.value)}/></Field></div>
-        {model.trackingMode!=="cable"&&<div className="row"><Field label="Потребление по умолчанию, Вт"><Input type="number" min="0" value={powerW} onChange={e=>setPowerW(e.target.value)}/></Field><Field label="DMX-каналов по умолчанию"><Input type="number" min="1" max="512" value={dmxChannels} onChange={e=>setDmxChannels(e.target.value)}/></Field></div>}
+        {model.trackingMode!=="cable"&&<div className="row"><Field label="Потребление по умолчанию, Вт"><Input type="number" min="0" value={powerW} onChange={e=>setPowerW(e.target.value)}/></Field><Field label="DMX-каналов по умолчанию"><Input inputMode="numeric" value={dmxChannels} onChange={e=>{setDefaultChanged(true);setDmxChannels(e.target.value);}}/></Field></div>}
+        {model.trackingMode!=="cable" && <>
+          {invalidDefault && <p role="alert">Укажите целое число каналов от 1 до 512.</p>}
+          {!modes.length && (dmxChannels || commonAttrs.dmxModes) && <p>Режимы не указаны</p>}
+          {modes.map((m,i)=><div className="row" key={i}>
+            <Field label="Режим DMX"><Input maxLength={100} value={m.name} onChange={e=>setModes(modes.map((r,j)=>j===i?{...r,name:e.target.value}:r))}/></Field>
+            <Field label="Каналы"><Input type="number" min="1" max="512" value={m.channels} onChange={e=>setModes(modes.map((r,j)=>j===i?{...r,channels:e.target.value}:r))}/></Field>
+            <Button variant="ghost" onClick={()=>setModes(modes.filter((_,j)=>j!==i))}>Убрать</Button>
+          </div>)}
+          {invalidModes && <p role="alert">Для каждого режима нужны уникальное название и целое число каналов от 1 до 512.</p>}
+          <Button variant="secondary" onClick={()=>setModes([...modes,{name:"",channels:""}])}>Добавить режим DMX</Button>
+        </>}
       </div>
-      <Button block disabled={!name || update.isPending} onClick={save}>Сохранить</Button>
+      <Button block disabled={!name || invalidModes || invalidDefault || update.isPending} onClick={save}>Сохранить</Button>
       <Button block variant="secondary" disabled={update.isPending} onClick={toggleArchive} style={{ marginTop: 10 }}>
         {model.archivedAt ? "Вернуть модель из архива" : "В архив"}
       </Button>

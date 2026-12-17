@@ -278,6 +278,11 @@ export function ElementInspector({ element, elements, models, units, editable, s
   const [toId, setToId] = useState(element.toId ?? "");
   const [attrs, setAttrs] = useState<Record<string, string>>(() => attrsToDraft(element.attrs));
   const model = (modelId ? models.find((item) => item.id === modelId) : undefined) ?? (element.modelId ? models.find((item) => item.id === element.modelId) : undefined);
+  const modes = modelId ? modelAttrs(model).dmxModes ?? [] : [];
+  const selectedMode = modes.find(m => m.name.toLowerCase() === attrs.dmxMode?.trim().toLowerCase());
+  const modeChanged = attrs.dmxMode !== (element.attrs?.dmxMode ?? "") || modelId !== (element.modelId ?? "")
+    || attrs.dmxChannels !== String(element.attrs?.dmxChannels ?? "");
+  const mismatch = modeChanged && selectedMode && attrs.dmxChannels && Number(attrs.dmxChannels) !== selectedMode.channels;
   const unit = units.find((item) => item.id === element.unitId);
   const devices = elements.filter((item) => item.kind !== "cable");
   const isCable = element.kind === "cable";
@@ -314,7 +319,12 @@ export function ElementInspector({ element, elements, models, units, editable, s
     h: optionalPositive(height),
     fromId: isCable ? fromId || null : null,
     toId: isCable ? toId || null : null,
-    attrs: { ...Object.fromEntries(Object.entries(element.attrs ?? {}).filter(([key]) => !(key in attrs))), ...draftToAttrs(attrs) },
+    attrs: {
+      ...Object.fromEntries(Object.entries(element.attrs ?? {}).filter(([key]) => !(key in attrs))),
+      ...draftToAttrs(attrs),
+      ...(modeChanged && {dmxUnverified: !!attrs.dmxMode?.trim() && !selectedMode}),
+      ...(modeChanged && selectedMode && !attrs.dmxChannels && {dmxChannels:selectedMode.channels}),
+    },
   });
 
   return (
@@ -327,13 +337,21 @@ export function ElementInspector({ element, elements, models, units, editable, s
         <Field label="Поворот, °"><Input type="number" value={rotation} onChange={(event) => setRotation(event.target.value)} /></Field>
         {!isCable && <><Field label="Ширина (пусто = модель)"><Input type="number" min="1" value={width} onChange={(event) => setWidth(event.target.value)} /></Field><Field label="Высота (пусто = модель)"><Input type="number" min="1" value={height} onChange={(event) => setHeight(event.target.value)} /></Field></>}
         {isCable && <><Field label="От"><Select value={fromId} onChange={(event) => setFromId(event.target.value)} options={devices.map((item) => ({ value: item.id, label: item.label || item.id.slice(0, 6) }))} /></Field><Field label="К"><Select value={toId} onChange={(event) => setToId(event.target.value)} options={devices.map((item) => ({ value: item.id, label: item.label || item.id.slice(0, 6) }))} /></Field><NumberField label="Требуемая длина, м" value={attrs.cableLengthM ?? ""} onChange={(value) => setAttr("cableLengthM", value)} /><NumberField label="Количество кабелей" value={attrs.cableQuantity ?? "1"} onChange={(value) => setAttr("cableQuantity", value)} /></>}
+        {element.kind === "fixture" && !!modes.length &&
+          <Field label="Из каталога"><Select value="" options={[{value:"",label:"Выбрать режим"},...modes.map(m=>({value:m.name,label:m.name+" · "+m.channels+" каналов"}))]}
+            onChange={event=>{
+              const pair=modes.find(m=>m.name===event.target.value);
+              if(pair) setAttrs(current=>({...current,dmxMode:pair.name,dmxChannels:String(pair.channels)}));
+            }}/></Field>}
         {element.kind === "fixture" && <Field label="Режим DMX"><Input value={attrs.dmxMode ?? ""} maxLength={100} placeholder="Например, Standard" onChange={e => setAttr("dmxMode", e.target.value)} /></Field>}
+        {mismatch && <small role="alert">В каталоге {selectedMode?.channels} каналов. Проверьте режим или число каналов.</small>}
+        {modeChanged && attrs.dmxMode && !selectedMode && <small>Режим не проверен по каталогу</small>}
         {!isCable && element.layer === "light" && <><NumberField label="DMX Universe" value={attrs.dmxUniverse ?? ""} onChange={(value) => setAttr("dmxUniverse", value)} /><NumberField label="DMX адрес" value={attrs.dmxAddress ?? ""} onChange={(value) => setAttr("dmxAddress", value)} /><NumberField label="DMX каналов" value={attrs.dmxChannels ?? ""} onChange={(value) => setAttr("dmxChannels", value)} /></>}
         {!isCable && element.kind !== "power" && <><NumberField label="Потребление, Вт" value={attrs.powerW ?? ""} onChange={(value) => setAttr("powerW", value)} /><NumberField label="Требуется розеток" value={attrs.requiredOutlets ?? "1"} onChange={(value) => setAttr("requiredOutlets", value)} /></>}
         {element.kind === "power" && <><NumberField label="Доступно розеток" value={attrs.availableOutlets ?? ""} onChange={(value) => setAttr("availableOutlets", value)} /><NumberField label="Макс. мощность, Вт" value={attrs.maxPowerW ?? ""} onChange={(value) => setAttr("maxPowerW", value)} /><NumberField label="Напряжение, В" value={attrs.voltage ?? "230"} onChange={(value) => setAttr("voltage", value)} /><Field label="Линия / автомат"><Input value={attrs.circuit ?? ""} onChange={(event) => setAttr("circuit", event.target.value)} /></Field></>}
       </div>
       <Field label="Примечание"><Textarea value={attrs.note ?? ""} maxLength={2000} onChange={(event) => setAttr("note", event.target.value)} /></Field>
-      <Button block disabled={saving || (isCable && (!fromId || !toId || fromId === toId))} onClick={save}>Сохранить изменения</Button>
+      <Button block disabled={saving || !!mismatch || (isCable && (!fromId || !toId || fromId === toId))} onClick={save}>Сохранить изменения</Button>
     </Card>
   );
 }
@@ -367,7 +385,7 @@ export function AddElementPanel({ plan, elements, models, units, pending, onAdd,
   const addDevice = () => {
     const defaults = modelAttrs(chosenModel);
     const symbol = stageSymbol(chosenModel);
-    const channels = typeof defaults.dmxChannels === "number" ? defaults.dmxChannels : Number.parseInt(String(defaults.dmxChannels ?? ""), 10);
+    const channels = typeof defaults.dmxChannels === "number" ? defaults.dmxChannels : Number(defaults.dmxChannels);
     onAdd({
       planId: plan.id,
       layer,
@@ -379,7 +397,7 @@ export function AddElementPanel({ plan, elements, models, units, pending, onAdd,
       unitId: unitId || null,
       attrs: {
         ...(typeof defaults.powerW === "number" ? { powerW: defaults.powerW, requiredOutlets: 1 } : {}),
-        ...(Number.isFinite(channels) && channels > 0 ? { dmxChannels: channels } : {}),
+        ...(Number.isInteger(channels) && channels > 0 && channels <= 512 ? { dmxChannels: channels } : {}),
       },
     });
     setLabel("");

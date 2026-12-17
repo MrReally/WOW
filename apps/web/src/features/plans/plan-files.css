@@ -17,3 +17,4 @@
 .plan-files .plan-file-button { border-radius: var(--radius-cta); min-height: 48px; }
 .plan-files .plan-file-button:last-child { background: var(--fill-gray); color: var(--label-primary); }
 .plan-files .plan-file-button.primary { background: var(--blue); color: var(--label-on-accent); }
+.plan-files .plan-file-button:disabled { opacity: .5; cursor: not-allowed; }

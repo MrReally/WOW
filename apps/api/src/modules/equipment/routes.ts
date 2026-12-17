@@ -43,7 +43,12 @@ const zoneKindSchema = z.enum(["room","rack","shelf","bin","floor","other"]);
 const storageZoneSchema = z.object({ warehouseId:z.string().uuid(), parentId:z.string().uuid().nullable().optional(), name:z.string().min(1), code:z.string().min(1), kind:zoneKindSchema, sortOrder:z.number().int().optional() });
 const updateStorageZoneSchema = z.object({ parentId:z.string().uuid().nullable().optional(), name:z.string().min(1).optional(), code:z.string().min(1).optional(), kind:zoneKindSchema.optional(), active:z.boolean().optional(), sortOrder:z.number().int().optional() });
 const stageSymbolSchema=z.object({shape:z.enum(["circle","square","rectangle","bar","diamond"]),code:z.string().max(16),width:z.number().min(4).max(2000),height:z.number().min(4).max(2000),color:z.string().regex(/^#[0-9a-f]{6}$/i).nullable().optional()});
-const modelAttrsSchema=z.object({stageSymbol:stageSymbolSchema.optional(),powerW:z.number().nonnegative().max(1_000_000).optional(),dmxChannels:z.union([z.number().int().min(1).max(512),z.string().max(80)]).optional()}).passthrough();
+export const modeListSchema = z.array(z.object({
+  name: z.string().trim().min(1).max(100),
+  channels: z.number().int().min(1).max(512),
+}).strict()).refine(rows => new Set(rows.map(r => r.name.normalize("NFKC").toLowerCase().replace(/\s+/g, " "))).size === rows.length,
+  "Названия режимов DMX должны быть уникальными");
+const modelAttrsSchema=z.object({dmxModes:modeListSchema.optional(),stageSymbol:stageSymbolSchema.optional(),powerW:z.number().nonnegative().max(1_000_000).optional(),dmxChannels:z.union([z.number().int().min(1).max(512),z.string().max(80)]).optional()}).passthrough();
 
 const createModelSchema = z.object({
   typeId: z.string().uuid(),

@@ -106,7 +106,10 @@ export interface StageSymbol {
 }
 
 /** Common model attributes. Other technical attributes remain extensible. */
+export interface DmxMode { name: string; channels: number }
+
 export interface ModelAttrs extends Record<string, unknown> {
+  dmxModes?: DmxMode[];
   stageSymbol?: StageSymbol;
   /** Nominal consumption copied into a newly placed plan element. */
   powerW?: number;
