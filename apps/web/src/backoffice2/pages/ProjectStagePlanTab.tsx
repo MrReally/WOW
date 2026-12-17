@@ -1,3 +1,4 @@
+import { BookingCheck } from "../../features/plans/BookingCheck.tsx";
 import { PlanFiles } from "../../features/plans/PlanFiles.tsx";
 import { useEffect, useMemo, useState } from "react";
 import type { Plans, Projects } from "@sever/contracts";
@@ -90,6 +91,7 @@ export function ProjectStagePlanTab({ project }: { project: Projects.ProjectDTO 
         <StageCanvas plan={data} elements={elements} models={models} visible={visible} editable={editMode} selectedId={selectedId} onSelect={setSelectedId}
           onDrag={(id, x, y) => setDrag(current => ({ ...current, [id]: { x, y } }))}
           onDrop={id => { const element = elements.find(item => item.id === id); if (!element) return; moveElements.mutate({ planId: data.id, items: [{ id, x: element.x, y: element.y, rotation: element.rotation }] }, { onSettled: () => setDrag(current => { const next = { ...current }; delete next[id]; return next; }) }); }} />
+        {can("projects.reservation.manage") && <BookingCheck plan={data} models={models}/>}
         <PlanHealth elements={elements} models={models} power={power} conflicts={conflicts} onSelect={setSelectedId} />
       </div>
       <aside className="bo2-plan-side">

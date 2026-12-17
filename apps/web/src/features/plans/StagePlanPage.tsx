@@ -1,3 +1,4 @@
+import { BookingCheck } from "./BookingCheck.tsx";
 import { PlanFiles } from "./PlanFiles.tsx";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -167,6 +168,7 @@ export function StagePlanPage() {
             }}
           />
 
+          {can("projects.reservation.manage") && <BookingCheck plan={data} models={models}/>}
           <PlanHealth
             elements={elements}
             models={models}

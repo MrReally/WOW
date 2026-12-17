@@ -267,6 +267,17 @@ export interface CreateReservationInput {
   endsAt?: ISODateTime | null;
 }
 
+export interface PlanBookingInput {
+  projectId: ID;
+  modelId: ID;
+  reservationId: ID | null;
+  startsAt: ISODateTime;
+  endsAt: ISODateTime;
+  expectedTotal: number;
+  expectedQty: number;
+  add: number;
+}
+
 export interface UpdateReservationInput {
   qty: number;
 }
@@ -744,6 +755,7 @@ export interface ProjectsService {
   deleteReservation(id: ID): Promise<void>;
   /** Reservations overlapping [from,to] for a model — used for conflict checks. */
   findOverlapping(modelId: ID, from: ISODateTime, to: ISODateTime): Promise<ReservationDTO[]>;
+  addPlanBooking(input: PlanBookingInput): Promise<ReservationDTO>;
   reservationAvailability(modelId: ID, from: ISODateTime, to: ISODateTime): Promise<ReservationAvailabilityDTO>;
 
   // Timings + assignments

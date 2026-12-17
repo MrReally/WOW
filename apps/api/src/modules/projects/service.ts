@@ -539,10 +539,19 @@ export function createProjectsService(
        WHERE status='confirmed' AND starts_at IS NOT NULL AND starts_at <= now() + interval '1 hour'`
     );
   }
-  async function computeReservationAvailability(modelId: ID, from: ISODateTime, to: ISODateTime): Promise<Projects.ReservationAvailabilityDTO> {
+  function insertReservation(sql: Sql, input: Projects.CreateReservationInput, startsAt: string | null, endsAt: string | null) {
+    return one<ReservationRow>(
+      sql,
+      `INSERT INTO projects.reservations (project_id, model_id, qty, is_reserve, starts_at, ends_at)
+       VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+      [input.projectId, input.modelId, input.qty, input.isReserve ?? false, startsAt, endsAt]
+    );
+  }
+
+  async function computeReservationAvailability(modelId: ID, from: ISODateTime, to: ISODateTime, sql: Sql = db): Promise<Projects.ReservationAvailabilityDTO> {
     assertRange(from, to);
     const model = await one<{ tracking_mode: "serial" | "quantity" | "cable" }>(
-      db,
+      sql,
       `SELECT t.tracking_mode
        FROM equipment.models m
        JOIN equipment.types t ON t.id=m.type_id
@@ -552,12 +561,12 @@ export function createProjectsService(
     if (!model) throw NotFound("model", modelId);
     const totalRow = model.tracking_mode === "quantity" || model.tracking_mode === "cable"
       ? await one<{ total: string }>(
-          db,
+          sql,
           `SELECT COALESCE(SUM(total_qty),0)::text AS total FROM equipment.model_stock WHERE model_id=$1`,
           [modelId]
         )
       : await one<{ total: string }>(
-          db,
+          sql,
           `SELECT COUNT(*)::text AS total
            FROM equipment.units
            WHERE model_id=$1 AND archived_at IS NULL
@@ -565,7 +574,7 @@ export function createProjectsService(
           [modelId]
         );
     const bookingRows = await query<{ starts_at: Date; ends_at: Date; qty: number }>(
-      db,
+      sql,
       `SELECT r.starts_at, r.ends_at, r.qty
        FROM projects.reservations r
        JOIN projects.projects p ON p.id=r.project_id
@@ -1491,18 +1500,45 @@ export function createProjectsService(
     async reservationAvailability(modelId, from, to) {
       return computeReservationAvailability(modelId, from, to);
     },
+    async addPlanBooking(input) {
+      const { projectId, modelId, startsAt, endsAt, reservationId, expectedTotal, expectedQty, add } = input;
+      assertRange(startsAt, endsAt);
+      if (!Number.isSafeInteger(add) || add <= 0) throw BadRequest("Нужно положительное количество");
+      const saved = await tx(async client => {
+        // Other reservation writers include kits and site imports. Serialize the short
+        // read/check/write section with their INSERT/UPDATE statements too.
+        await query(client, "LOCK TABLE projects.reservations IN SHARE ROW EXCLUSIVE MODE");
+        const project = await one<ProjectRow>(client, "SELECT * FROM projects.projects WHERE id=$1", [projectId]);
+        if (!project || project.status === "cancelled") throw Conflict("Проект недоступен для бронирования");
+        const rows = await query<ReservationRow>(client,
+          "SELECT * FROM projects.reservations WHERE project_id=$1 AND model_id=$2 AND NOT is_reserve",
+          [projectId, modelId]);
+        const same = (a: Date | null, b: string) => a?.getTime() === Date.parse(b);
+        const period = rows.filter(r => same(r.starts_at, startsAt) && same(r.ends_at, endsAt));
+        const selected = period.find(r => r.id === reservationId);
+        const stale = reservationId
+          ? !selected || selected.kit_reservation_id || selected.qty !== expectedQty
+          : rows.length || expectedQty || !same(project.starts_at, startsAt) || !same(project.ends_at, endsAt);
+        if (stale || period.reduce((n,r) => n+r.qty,0) !== expectedTotal)
+          throw Conflict("Брони изменились. Проверьте обновлённый список");
+        const { free } = await computeReservationAvailability(modelId, startsAt, endsAt, client);
+        if (free < add) throw Conflict("Свободно " + free + ", требуется ещё " + add);
+        const row = selected
+          ? await one<ReservationRow>(client, "UPDATE projects.reservations SET qty=qty+$2 WHERE id=$1 RETURNING *", [selected.id, add])
+          : await insertReservation(client, { projectId, modelId, qty: add }, startsAt, endsAt);
+        return reservationDTO(row!);
+      });
+      await syncReservationAvailabilityProblems(modelId, startsAt, endsAt);
+      if (reservationId) await bus.publish({ type: "reservation.updated", reservationId, projectId, at: new Date().toISOString() });
+      return saved;
+    },
     async createReservation(input) {
       const project = await one<ProjectRow>(db, `SELECT * FROM projects.projects WHERE id=$1`, [input.projectId]);
       if (!project) throw NotFound("project", input.projectId);
       const startsAt = input.startsAt === undefined ? project.starts_at?.toISOString() ?? null : input.startsAt;
       const endsAt = input.endsAt === undefined ? project.ends_at?.toISOString() ?? null : input.endsAt;
       assertRange(startsAt, endsAt);
-      const row = await one<ReservationRow>(
-        db,
-        `INSERT INTO projects.reservations (project_id, model_id, qty, is_reserve, starts_at, ends_at)
-         VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-        [input.projectId, input.modelId, input.qty, input.isReserve ?? false, startsAt, endsAt]
-      );
+      const row = await insertReservation(db, input, startsAt, endsAt);
       if (startsAt && endsAt) await syncReservationAvailabilityProblems(input.modelId, startsAt, endsAt);
       return reservationDTO(row!);
     },

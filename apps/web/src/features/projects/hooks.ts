@@ -539,8 +539,9 @@ export function useOverlappingReservations(reservation: Projects.ReservationDTO 
   });
 }
 
-export function useReservationAvailability(modelId: string, startsAt: string, endsAt: string, enabled = true) {
+export function useReservationAvailability(modelId: string, startsAt: string, endsAt: string, enabled = true, refetchInterval?: number) {
   return useQuery({
+    refetchInterval,
     enabled: enabled && !!modelId && !!startsAt && !!endsAt,
     queryKey: ["projects", "reservations", "availability", modelId, startsAt, endsAt],
     queryFn: () =>

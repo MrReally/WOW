@@ -6,7 +6,7 @@ import type { Equipment, Plans } from "@sever/contracts";
 
 const data=vi.hoisted(()=>{const now="2026-07-17T00:00:00.000Z";const fixture={id:"fixture",planId:"plan",layer:"light",kind:"fixture",label:"BAR1",x:50,y:50,rotation:0,w:null,h:null,fromId:null,toId:null,modelId:"model",unitId:"unit",attrs:{dmxUniverse:1,dmxAddress:101,dmxChannels:16,powerW:200,requiredOutlets:1,note:"Front truss"},createdAt:now};return {now,fixture,mount:vi.fn(),plan:{canMount:true,id:"plan",projectId:"project",venueId:null,name:"Main stage",version:1,isCurrent:true,stageW:400,stageH:300,createdAt:now,elements:[fixture]},model:{id:"model",typeId:"type",trackingMode:"serial",name:"Robe Bar",manufacturer:"Robe",imageUrl:null,unitCostEUR:0,dailyPriceEUR:0,attrs:{stageSymbol:{shape:"bar",code:"BAR",width:80,height:10,color:"#123456"}},requiredComponentModelIds:[],createdAt:now},unit:{id:"unit",modelId:"model",assetTag:"LIGHT-001",serial:null,status:"on_project",warehouseId:null,zoneId:null,currentProjectId:"project",notes:null,createdAt:now}};});
 
-vi.mock("../src/app/session.ts",()=>({useSession:()=>({can:()=>true})}));
+vi.mock("../src/app/session.ts",()=>({useSession:()=>({can:(key:string)=>key!=="projects.reservation.manage"})}));
 vi.mock("../src/features/plans/hooks.ts",()=>({
   useMountFixture:()=>({mutate:data.mount,reset:vi.fn()}),
   useCurrentPlan:()=>({data:data.plan as Plans.PlanDTO,isLoading:false,error:null,refetch:vi.fn()}),

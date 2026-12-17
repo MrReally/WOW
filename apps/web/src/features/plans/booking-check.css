@@ -1,0 +1,9 @@
+.booking-check { padding: 14px; background:var(--glass-bg-strong); border-radius:var(--radius-cta); color:var(--label-primary); font-size:14px; }
+.booking-check summary { cursor:pointer; font-weight:700; }
+.booking-row { margin-top:10px; padding-top:10px; border-top:1px solid var(--separator); overflow-wrap:anywhere; }
+.booking-row small { display:block; color:var(--label-secondary); margin:4px 0; }
+.booking-row button,.booking-row select { padding:8px 12px; border:0; border-radius:var(--radius-pill); background:var(--tint-blue); color:var(--blue-text); font:inherit; cursor:pointer; }
+.booking-row button:disabled {opacity:.55; cursor:default}
+.booking-warning button {color:var(--orange-text); background:var(--tint-orange);border:1px solid currentColor; border-radius:50%; width:32px;height:32px;padding:0;margin-left:8px;font-weight:800}
+.booking-warning span {display:none;color:var(--orange-text)}
+.booking-warning:hover span,.booking-warning:focus-within span,.booking-warning span[data-open=true] {display:block}

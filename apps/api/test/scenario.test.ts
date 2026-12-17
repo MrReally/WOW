@@ -1118,6 +1118,27 @@ describe("Tech pickup/return → некомплект", () => {
     expect(cable.toId).not.toBe(b.id);
   });
 
+  it("plan bookings check stock, reject stale retries and change one row only", async () => {
+    const { projects, equipment } = wiring;
+    const client = await projects.service.createClient({name:"Plan check"});
+    const startsAt="2031-09-10T10:00:00.000Z", endsAt="2031-09-10T13:00:00.000Z";
+    const project = await projects.service.createProject({name:"Plan check",clientId:client.id,startsAt,endsAt});
+    const type = await equipment.service.createType({name:"K-"+Date.now(),trackingMode:"serial"});
+    const model = await equipment.service.createModel({typeId:type.id,name:"K10",unitCostEUR:1,dailyPriceEUR:1});
+    for (let i=0;i<3;i++) await equipment.service.createUnit({modelId:model.id,assetTag:"plan-"+Date.now()+"-"+i});
+    const input={projectId:project.id,modelId:model.id,startsAt,endsAt,reservationId:null,expectedTotal:0,expectedQty:0,add:1};
+    const first=await projects.service.addPlanBooking(input);
+    await expect(projects.service.addPlanBooking(input)).rejects.toThrow(/изменились/);
+    const second=await projects.service.createReservation({...input,qty:1});
+    const increase={...input,reservationId:second.id,expectedTotal:2,expectedQty:1};
+    const results=await Promise.allSettled([projects.service.addPlanBooking(increase),projects.service.addPlanBooking(increase)]);
+    expect(results.filter(r=>r.status==="fulfilled")).toHaveLength(1);
+    const rows=await projects.service.listReservations(project.id);
+    expect(rows.find(r=>r.id===first.id)?.qty).toBe(1);
+    expect(rows.find(r=>r.id===second.id)?.qty).toBe(2);
+    await expect(projects.service.addPlanBooking({...increase,expectedTotal:3,expectedQty:2})).rejects.toThrow(/Свободно 0/);
+  });
+
   it("technical plans reject corrupt geometry and connections and cascade dependent cables", async () => {
     const { plans, projects } = wiring;
     const client = await projects.service.createClient({ name: `Plan hardening ${Date.now()}` });

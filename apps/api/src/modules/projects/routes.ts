@@ -408,6 +408,16 @@ export function registerProjectsRoutes(
     const q = z.object({ modelId: z.string().uuid(), startsAt: z.string(), endsAt: z.string() }).parse(req.query);
     return service.reservationAvailability(q.modelId, q.startsAt, q.endsAt);
   });
+  app.post("/api/reservations/from-plan", async req => {
+    const auth = await ctx.auth(req);
+    requirePermission(auth, "projects.reservation.manage");
+    return service.addPlanBooking(z.object({
+      projectId: z.string().uuid(), modelId: z.string().uuid(), reservationId: z.string().uuid().nullable(),
+      startsAt: z.string().datetime({ offset: true }), endsAt: z.string().datetime({ offset: true }),
+      expectedTotal: z.number().int().nonnegative(), expectedQty: z.number().int().nonnegative(),
+      add: z.number().int().positive(),
+    }).strict().parse(req.body));
+  });
   app.post("/api/reservations", async (req) => {
     const auth = await ctx.auth(req);
     requirePermission(auth, "projects.reservation.manage");
