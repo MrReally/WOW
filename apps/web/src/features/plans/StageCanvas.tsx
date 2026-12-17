@@ -1,4 +1,4 @@
-import { DeviceMark, FloorMark, floorOrder, ink, universe } from "./drawing.tsx";
+import { DeviceMark, FloorMark, fohCode, floorOrder, ink, universe } from "./drawing.tsx";
 import { FixtureSheet } from "./FixtureSheet.tsx";
 import "./drawing.css";
 import { useRef, useState } from "react";
@@ -71,6 +71,8 @@ export function StageCanvas({ plan, elements, visible, editable, selectedId, onS
   const points = elements.filter(e => e.kind !== "cable").sort((a,b) => floorOrder(a)-floorOrder(b) || (b.w ?? 0)*(b.h ?? 0)-(a.w ?? 0)*(a.h ?? 0));
   const devices = plan.elements.filter(e => e.kind === "fixture" || e.kind === "audio")
     .sort((a,b) => a.y-b.y || a.x-b.x || a.id.localeCompare(b.id));
+  const foh = points.filter(e => fohCode(e) && (visible.has(e.layer) || !editable))
+    .sort((a,b) => fohCode(a)!.localeCompare(fohCode(b)!));
   const detailed = points.length > 24 || points.some(e => e.kind === "label" && e.w && e.h);
   const [zoom, setZoom] = useState(1);
   const [sheet, setSheet] = useState<string | null>(null);
@@ -231,6 +233,9 @@ export function StageCanvas({ plan, elements, visible, editable, selectedId, onS
         ))}
     </svg>
     </div>
+    {foh.length > 0 && <div className="plot-foh">
+      {foh.map(e => <span key={e.id}><b>{fohCode(e)}</b>{e.label.replace(/ FOH$/i, "")}</span>)}
+    </div>}
     {sheet !== null && !editable && <FixtureSheet key={plan.id} plan={plan} devices={devices} models={models} initial={sheet} close={() => setSheet(null)} focus={locate}/>}
     </div>
   );

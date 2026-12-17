@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { render } from "@testing-library/react";
 import type { Equipment, Plans } from "@sever/contracts";
+import { FloorMark } from "../src/features/plans/drawing.tsx";
 import { StageCanvas } from "../src/features/plans/StageCanvas.tsx";
 import { calculatePower, findDmxConflicts, isCableCompatible, stageSymbol } from "../src/features/plans/planUtils.ts";
 import { extensionAssetTagPrefix, formatCableModel, formatExtensionModel, nameFormatForInput, nameFormatFromInput } from "../src/features/warehouse/cables.ts";
@@ -8,6 +9,14 @@ import { extensionAssetTagPrefix, formatCableModel, formatExtensionModel, nameFo
 const now = "2026-07-17T00:00:00.000Z";
 const model = (id: string, attrs: Record<string, unknown>, trackingMode: Equipment.TrackingMode = "serial"): Equipment.EquipmentModelDTO => ({ id, typeId: "type", trackingMode, name: id, manufacturer: null, imageUrl: null, unitCostEUR: 0, dailyPriceEUR: 0, attrs, requiredComponentModelIds: [], createdAt: now });
 const element = (id: string, layer: Plans.PlanLayer, kind: Plans.PlanElementKind, attrs: Plans.PlanElementAttrs = {}, extra: Partial<Plans.PlanElementDTO> = {}): Plans.PlanElementDTO => ({ id, planId: "plan", layer, kind, label: id, x: 50, y: 50, rotation: 0, w: null, h: null, fromId: null, toId: null, modelId: null, unitId: null, attrs, createdAt: now, ...extra });
+
+it("labels the bar and FOH equipment without labelling ordinary furniture", () => {
+  const marks = [["БАР","table"], ["Стол","table"], ["Стул FOH","chair"], ["Консоль FOH","zone"],
+    ["Ноутбук / контроллер FOH","zone"], ["Устройство FOH","zone"]] as const;
+  const { container } = render(<svg>{marks.map(([name,symbol]) =>
+    <FloorMark key={name} editable={false} e={element(name,"light","label",{symbol},{w:60,h:40})}/>)}</svg>);
+  expect(Array.from(container.querySelectorAll("text"), t => t.textContent)).toEqual(["БАР","A","B","C"]);
+});
 
 describe("stage plan calculations and abuse cases", () => {
   it("builds a serial extension name from the configured template", () => {
