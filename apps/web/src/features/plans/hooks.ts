@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Plans, Equipment, Venues } from "@sever/contracts";
+import { platform } from "../../app/platform/telegram.ts";
 import { api } from "../../lib/api.ts";
 
 export function useCurrentPlan(projectId: string) {
@@ -45,7 +46,13 @@ export function useMountFixture(projectId: string) {
 export function usePlanFiles() {
   const catalog = useMutation({ mutationFn: () => api.get<Plans.PlanCatalog>("/api/plans/catalog") });
   const preview = useMutation({ mutationFn: (file: Plans.PlanFile) => api.post<Plans.ImportCheck>("/api/plans/preview",file) });
-  return {catalog,preview};
+  const delivery = useMutation({
+    retry: false,
+    mutationFn: (document: Plans.DocumentRequest) =>
+      api.post<{filename:string}>("/api/plans/document", {document,initData:platform.initData}),
+  });
+  return {catalog,preview,delivery,telegram:platform.kind === "telegram"};
+
 }
 
 export function useCreatePlan(projectId: string) {

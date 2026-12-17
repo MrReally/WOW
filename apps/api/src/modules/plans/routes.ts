@@ -2,10 +2,12 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { buildCatalog, checkFile } from "./catalog.js";
 import { BadRequest, Forbidden } from "../../core/errors.js";
-import type { Plans, Equipment } from "@sever/contracts";
+import { Plans, type Equipment } from "@sever/contracts";
 import { PLAN_LAYERS } from "@sever/contracts";
 import type { RouteContext } from "../../core/module.js";
-import { requirePermission } from "../../core/auth.js";
+import { env } from "../../env.js";
+import { sendTelegramDocument } from "../../core/telegram.js";
+import { requirePermission, verifyTelegramInitData } from "../../core/auth.js";
 
 const layerEnum = z.enum(PLAN_LAYERS as [string, ...string[]]);
 const kindEnum = z.enum(["fixture", "truss", "power", "audio", "label", "cable"]);
@@ -135,6 +137,39 @@ export function registerPlansRoutes(app: FastifyInstance, ctx: RouteContext, ser
     const auth = await ctx.auth(req);
     requirePermission(auth, "plans.view", "plans.manage", "operations.view");
     return service.getPlan(req.params.id);
+  });
+  app.post("/api/plans/document", async req => {
+    const auth = await ctx.auth(req);
+    requirePermission(auth, "plans.manage");
+    const { initData, document } = z.object({
+      initData: z.string().min(1).max(16384),
+      document: z.union([
+        z.object({ kind: z.enum(["template", "catalog"]) }).strict(),
+        z.object({ kind: z.literal("stage"), projectId: z.string().uuid(), planId: z.string().uuid() }).strict(),
+      ]),
+    }).strict().parse(req.body);
+    // A stale bearer session must never route a document to another Telegram account.
+    const recipient = auth.telegramId;
+    const token = env.auth.telegramBotToken;
+    if (!token) throw BadRequest("Бот не настроен для отправки документов");
+    const tg = verifyTelegramInitData(initData, token);
+    const date = Number(new URLSearchParams(initData).get("auth_date"));
+    if (!Number.isSafeInteger(date) || date <= 0 || date > Date.now()/1000 + 60 ||
+        !recipient || !/^[1-9]\d*$/.test(recipient) || !tg || String(tg.id) !== recipient)
+      throw Forbidden("Откройте SEVER заново из личного чата с ботом");
+    let file: Plans.PlanFile | Plans.PlanCatalog;
+    if (document.kind === "stage") {
+      const current = await service.getCurrentPlan(document.projectId);
+      if (!current?.elements.length || current.id !== document.planId)
+        throw BadRequest("Схема изменилась или пуста. Обновите страницу");
+      file = Plans.portablePlan(current);
+    } else {
+      file = document.kind === "catalog" ? buildCatalog(await models()) : Plans.template;
+    }
+    const filename = document.kind + ".sever.json";
+    const sent = await sendTelegramDocument(recipient, Buffer.from(Plans.serializeFile(file)), filename, undefined, "application/json");
+    if (!sent) throw BadRequest("Не удалось отправить документ. Откройте личный чат с ботом и нажмите «Старт»");
+    return { filename };
   });
   app.get("/api/plans/catalog", async req => {
     requirePermission(await ctx.auth(req), "plans.manage");

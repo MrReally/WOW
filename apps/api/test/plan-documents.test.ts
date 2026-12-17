@@ -1,0 +1,70 @@
+import Fastify from "fastify";
+import { createHmac, randomUUID } from "node:crypto";
+import { afterEach, expect, it, vi } from "vitest";
+import { Plans, type Equipment, type People } from "@sever/contracts";
+import { resolveAuth } from "../src/core/auth.js";
+import { env } from "../src/env.js";
+import { registerPlansRoutes } from "../src/modules/plans/routes.js";
+
+const originalToken = env.auth.telegramBotToken;
+afterEach(() => {
+  env.auth.telegramBotToken = originalToken;
+  vi.unstubAllGlobals();
+});
+
+function signed(id: number) {
+  const data = new URLSearchParams({auth_date:String(Math.floor(Date.now()/1000)), user:JSON.stringify({id})});
+  const key = createHmac("sha256","WebAppData").update(env.auth.telegramBotToken).digest();
+  data.set("hash",createHmac("sha256",key).update([...data].map(([k,v])=>k+"="+v).sort().join("\n")).digest("hex"));
+  return data.toString();
+}
+
+it("delivers only generated JSON to the private account matching the verified session", async () => {
+  env.auth.telegramBotToken = "synthetic-token";
+  const transport = vi.fn(async (_url:string, _opts:RequestInit) =>
+    Response.json({ok:true,result:{message_id:1}}));
+  vi.stubGlobal("fetch",transport);
+  const app = Fastify();
+  const projectId=randomUUID(), planId=randomUUID(), modelId=randomUUID();
+  const plan = {...Plans.template, id:planId, projectId,
+    elements:[{...Plans.template.elements[1],modelId,unitId:"private-unit"}]} as unknown as Plans.PlanDTO;
+  let telegramId="12345";
+  let permissions=["plans.manage"];
+  const people={resolveSession:async()=>({user:{id:"owner",telegramId},permissions})} as unknown as People.PeopleService;
+  registerPlansRoutes(app,{auth:req=>resolveAuth(req,{people})},
+    {getCurrentPlan:async()=>plan} as unknown as Plans.PlansService,async()=>false,
+    async()=>[{id:modelId,name:"Beam",manufacturer:null,unitCostEUR:10,imageUrl:"secret",attrs:null}] as Equipment.EquipmentModelDTO[]);
+  const post=(document:object, extra:object={})=>app.inject({method:"POST",url:"/api/plans/document",
+    headers:{authorization:"Bearer synthetic"},payload:{initData:signed(12345),document,...extra}});
+  try {
+    for (const kind of ["template","catalog","stage"]) {
+      const response=await post(kind==="stage"?{kind,projectId,planId}:{kind});
+      expect(response.statusCode).toBe(200);
+      const [url,opts]=transport.mock.calls.at(-1)!;
+      expect(url.endsWith("/sendDocument")).toBe(true);
+      const data=opts.body as FormData;
+      expect(data.get("chat_id")).toBe("12345");
+      const file=data.get("document") as File;
+      expect(file.name).toBe(kind+".sever.json");
+      expect(file.type).toBe("application/json");
+      const expected=kind==="stage"?Plans.portablePlan(plan):kind==="template"?Plans.template:
+        {format:"sever.catalog.v1",models:[{modelId,name:"Beam",manufacturer:null,dmxModes:[]}]} as Plans.PlanCatalog;
+      expect(await file.text()).toBe(Plans.serializeFile(expected));
+    }
+    const doc={kind:"template"};
+    await post(doc,{chatId:"999"});
+    await post({...doc,chat_id:"-1"});
+    await post(doc,{initData:"invalid"});
+    await post(doc,{initData:signed(999)});
+    await post({kind:"stage",projectId,planId:randomUUID()});
+    telegramId="-12345";
+    await post(doc,{initData:signed(-12345)});
+    telegramId="12345";
+    permissions=["plans.view"];
+    await post(doc);
+    expect(transport).toHaveBeenCalledTimes(3);
+    permissions=["plans.manage"];
+    transport.mockResolvedValueOnce(Response.json({ok:false}));
+    expect((await post(doc)).body).toContain("Не удалось отправить");
+  } finally { await app.close(); }
+});

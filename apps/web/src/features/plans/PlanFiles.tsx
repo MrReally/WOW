@@ -9,20 +9,40 @@ export function PlanFiles({ projectId, plan }: { projectId: string; plan: Plans.
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<Plans.PlanFile>();
   const [error, setError] = useState("");
-  const {catalog,preview}=usePlanFiles();
+  const {catalog,preview,delivery,telegram}=usePlanFiles();
+  const sending = telegram && delivery.isPending;
+  function deliver(document: Plans.DocumentRequest) {
+    if (telegram) {
+      if (!sending) delivery.mutate(document);
+      return;
+    }
+    if (document.kind === "catalog") {
+      catalog.mutate(undefined,{onSuccess:data=>downloadPlan(data,"catalog")});
+    } else if (document.kind === "template") {
+      downloadPlan(template,"template");
+    } else if (plan) {
+      downloadPlan(portablePlan(plan),"stage");
+    }
+  }
   const create = useCreatePlan(projectId);
   return <>
-    <button type="button" className="plan-file-button" onClick={() => dialog.current?.showModal()}>Импорт / экспорт</button>
+    <button type="button" className="plan-file-button" onClick={() => { if (telegram && !sending) delivery.reset(); dialog.current?.showModal(); }}>Импорт / экспорт</button>
     <dialog className="plan-files" ref={dialog} aria-label="Файлы схемы"
       onCancel={event => { if (create.isPending) event.preventDefault(); }}
       onClose={() => { setFile(undefined); preview.reset(); setError(""); }}>
       <strong>Схема · .sever.json</strong>
       <p>Импорт создаст новую текущую версию. Прежние версии сохранятся. Модели сохраняются без инвентарных номеров. Брони не меняются.</p>
-      <button type="button" className="plan-file-button" onClick={() => downloadPlan(template, "template")}>Скачать шаблон</button>
-      <button type="button" className="plan-file-button" disabled={catalog.isPending}
-        onClick={()=>catalog.mutate(undefined,{onSuccess:data=>downloadPlan(data,"catalog")})}>Скачать каталог для схемы</button>
+      <button type="button" className="plan-file-button" disabled={sending} onClick={() => deliver({kind:"template"})}>Скачать шаблон</button>
+      <button type="button" className="plan-file-button" disabled={sending || catalog.isPending}
+        onClick={()=>deliver({kind:"catalog"})}>Скачать каталог для схемы</button>
       {catalog.error && <p role="alert">{catalog.error.message}</p>}
-      {!!plan?.elements.length && <button type="button" className="plan-file-button" onClick={() => downloadPlan(portablePlan(plan), "stage")}>Экспорт схемы</button>}
+      {!!plan?.elements.length && <button type="button" className="plan-file-button" disabled={sending} onClick={() => deliver({kind:"stage",projectId,planId:plan.id})}>Экспорт схемы</button>}
+      {telegram && <p aria-live="polite" role={delivery.error ? "alert" : "status"}>
+        {sending ? "Отправляем документ в личный чат…" : delivery.error ?
+          ("status" in delivery.error ? delivery.error.message : "Не удалось подтвердить отправку. Проверьте личный чат с ботом.") :
+          delivery.data ? delivery.data.filename + " отправлен в личный чат с ботом" :
+          "Файлы придут в личный чат с ботом"}
+      </p>}
       <input ref={input} hidden type="file" accept=".json,application/json" onChange={async event => {
         const selected = event.target.files?.[0];
         event.target.value = "";
