@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import type { Plans } from "@sever/contracts";
+import { Plans } from "@sever/contracts";
 import { VenuePreview } from "./VenuePlans.tsx";
 import { useProjectVenue, useCreatePlan, usePlanFiles } from "./hooks.ts";
 import { downloadPlan, portablePlan, readPlan, template } from "./planFile.ts";
@@ -26,6 +26,8 @@ export function PlanFiles({ projectId, plan, canUpdate }: { canUpdate?: boolean;
       catalog.mutate(undefined,{onSuccess:data=>downloadPlan(data,"catalog")});
     } else if (document.kind === "template") {
       downloadPlan(template,"template");
+    } else if (document.kind==="venue" && plan?.baseVersion) {
+      downloadPlan(Plans.pinnedFloor(plan),"venue");
     } else if (document.kind==="venue" && current) {
       downloadPlan(current.file,"venue");
     } else if (plan) {
@@ -49,7 +51,8 @@ export function PlanFiles({ projectId, plan, canUpdate }: { canUpdate?: boolean;
       {venue.error && <p role="alert">{venue.error.message}</p>}
       {venue.data && <p>{!venueId?"Площадка не выбрана":!current?"У площадки пока нет плана":"План площадки · v"+current.version}
         {plan?.baseVersion && " · Закреплена основа v"+plan.baseVersion}</p>}
-      {current && venueId && <button className="plan-file-button" disabled={sending} onClick={()=>deliver({kind:"venue",venueId,version:current.version})}>Скачать план площадки</button>}
+      {plan?.baseVersion ? <button className="plan-file-button" disabled={sending} onClick={()=>deliver({kind:"venue",projectId,planId:plan.id})}>Скачать план площадки</button>
+        : current && venueId && <button className="plan-file-button" disabled={sending} onClick={()=>deliver({kind:"venue",venueId,version:current.version})}>Скачать план площадки</button>}
       {canUpdate && plan && venueId && (!plan.venueId || plan.venueId===venueId) && <button className="plan-file-button" onClick={()=>toggle(true)}>Обновить план площадки из мероприятия</button>}
       {catalog.error && <p role="alert">{catalog.error.message}</p>}
       {!!plan?.elements.length && <button type="button" className="plan-file-button" disabled={sending} onClick={() => deliver({kind:"stage",projectId,planId:plan.id})}>Экспорт схемы</button>}

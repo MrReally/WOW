@@ -51,14 +51,23 @@ function Canvas({file,change}:{file:FilePlan;change?:(file:FilePlan)=>void}) {
 }
 
 export function VenuePreview({plan,venueId,close}:{plan:Plans.PlanDTO;venueId:string;close:(success:boolean)=>void}) {
-  const [file] = useState(()=>Plans.venueCopy(Plans.portablePlan({...plan,elements:plan.elements.filter(e=>!e.unitId)})));
+  const [source] = useState(()=>Plans.venueCopy(Plans.portablePlan({...plan,elements:plan.elements.filter(e=>!e.unitId)})));
+  const [excluded,exclude] = useState<string[]>([]);
+  const file = {...source,elements:source.elements.filter(e=>!excluded.includes(e.id))};
   const save = useVenueWrite(venueId);
   return <section className="venue-editor">
     <strong>Предпросмотр плана площадки</strong>
     <p>{file.stageW} × {file.stageH} см · объектов {file.elements.length} · исключено {plan.elements.length-file.elements.length}</p>
     {!file.elements.length && <p>Нет объектов площадки для сохранения.</p>}
     <Canvas file={file}/>
-    <details><summary>Состав копии</summary>{file.elements.map(e=><div key={e.id}>{e.label} · {e.x}, {e.y}</div>)}</details>
+    <details><summary>Состав копии</summary>
+      <p>Снимите отметки с временных объектов.</p>
+      {source.elements.map(e=><label className="venue-choice" key={e.id}>
+        <input type="checkbox" disabled={save.isPending} checked={!excluded.includes(e.id)}
+          onChange={event=>exclude(event.target.checked ? excluded.filter(id=>id!==e.id) : [...excluded,e.id])}/>
+        {e.label} · {e.x}, {e.y} {e.attrs?.circuit}
+      </label>)}
+    </details>
     {save.error && <p role="alert">{save.error.message}</p>}
     <div className="venue-tools"><button disabled={save.isPending || !file.elements.length} onClick={()=>save.mutate(file,{onSuccess:()=>close(true)})}>Сохранить новую версию</button>
     <button disabled={save.isPending} onClick={()=>close(false)}>Отмена</button></div>

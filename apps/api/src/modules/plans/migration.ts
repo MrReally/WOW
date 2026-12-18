@@ -54,6 +54,7 @@ CREATE INDEX IF NOT EXISTS elements_to_idx ON plans.elements(to_id) WHERE to_id 
 ALTER TABLE plans.elements ADD COLUMN IF NOT EXISTS mounted boolean NOT NULL DEFAULT false;
 ALTER TABLE plans.plans ADD COLUMN IF NOT EXISTS base_version integer;
 ALTER TABLE plans.elements ADD COLUMN IF NOT EXISTS locked boolean NOT NULL DEFAULT false;
+ALTER TABLE plans.elements ADD COLUMN IF NOT EXISTS floor_id text;
 CREATE TABLE IF NOT EXISTS plans.venue_versions (
   version serial PRIMARY KEY, venue_id uuid NOT NULL, file jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
 );

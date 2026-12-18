@@ -8,3 +8,5 @@
 .venue-map {overflow:auto;max-height:65vh}
 .plan-files:has(.venue-editor) {width:min(92vw,820px);max-width:92vw}
 .plan-files .plan-file-button {white-space:normal}
+.venue-choice {display:flex;align-items:center;gap:10px;min-height:44px}
+.venue-tools label, .venue-tools input[type=file] {max-width:100%;min-width:0}

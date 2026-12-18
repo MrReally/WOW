@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import type { Plans } from "@sever/contracts";
 
@@ -88,4 +89,63 @@ test("venue floor survives imports, preview, restore and deletion", async ({page
   await expect.poll(async ()=>(await history()).length).toBe(3);
   expect((await history())[0]!.file.elements).toHaveLength(3);
   expect((await current(second.id)).elements).toEqual(other.elements);
+});
+
+test("mobile: pinned floor survives deletion, distinct overlapping outlets keep their cables", async ({page},info)=>{
+  await page.setViewportSize({width:390,height:844});
+  const api=page.request;
+  const post=async (path:string,data:unknown)=>{
+    const res=await api.post("/api/"+path,{data});
+    expect(res.ok(),await res.text()).toBeTruthy();
+    return res.json();
+  };
+  const name="Mobile "+Date.now();
+  const venue=await post("venues",{name,isVenue:true});
+  const path="venues/"+venue.id+"/plans";
+  const clientId=(await (await api.get("/api/clients")).json())[0].id;
+  const projectId=(await post("projects",{name,clientId,venueId:venue.id})).id;
+  const outlets=["A","B"].map(id=>({id,kind:"power",layer:"power",label:"Розетка",x:50,y:50,attrs:{circuit:id,voltage:230}}));
+  const floor={format:"sever.plan.v1",name,stageW:400,stageH:400,elements:outlets};
+  const original=await post(path,floor);
+  const file={...floor,elements:[...outlets,{id:"lamp",kind:"fixture",layer:"light",label:"Wash",x:200,y:100},
+    ...outlets.map(o=>({id:"wire"+o.id,kind:"cable",layer:"power",label:o.id,x:100,y:50,fromId:o.id,toId:"lamp"}))]};
+  await post("plans/import",{projectId,file});
+  await post(path,{...floor,stageW:800,elements:[outlets[0]]});
+  const click=(name:string)=>page.getByRole("button",{name,exact:true}).click({timeout:8000});
+  const download=async(name:string)=>{
+    const ready=page.waitForEvent("download");
+    await click(name);
+    return JSON.parse(await readFile(await (await ready).path(),"utf8"));
+  };
+  for(const deleted of [false,true]){
+    if(deleted) expect((await api.delete("/api/"+path+"/"+original.version)).ok()).toBeTruthy();
+    await page.goto("/projects/"+projectId+"/plan");
+    await click("Импорт / экспорт");
+    const pinned=await download("Скачать план площадки");
+    expect(pinned.stageW).toBe(400);
+    expect(pinned.elements.map((e:{id:string})=>e.id).sort()).toEqual(["A","B"]);
+    await click("Обновить план площадки из мероприятия");
+    const dialog=page.locator("dialog[open]").last();
+    expect(await dialog.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(1);
+    await page.screenshot({path:info.outputPath("mobile-preview.png")});
+    await page.getByText("Состав копии").click();
+    await page.getByRole("checkbox",{name:/Розетка/}).first().uncheck();
+    await expect(page.getByText(/объектов 1 · исключено 4/)).toBeVisible();
+    await click("Отмена");
+    const exported=await download("Экспорт схемы");
+    if(deleted) {
+      // Legacy ids no longer correspond to venue ids, and order differs.
+      exported.elements.reverse();
+      for(const e of exported.elements) {
+        if(e.kind==="power") e.id="old"+e.id;
+        if(e.kind==="cable") e.fromId="old"+e.fromId;
+      }
+    }
+    const next:Plans.PlanDTO=await post("plans/import",{projectId,file:exported});
+    expect(next.elements).toHaveLength(5);
+    expect(next.baseVersion).toBe(original.version);
+    for(const cable of next.elements.filter(e=>e.kind==="cable")){
+      expect(next.elements.find(e=>e.id===cable.fromId)?.attrs?.circuit).toBe(cable.label);
+    }
+  }
 });

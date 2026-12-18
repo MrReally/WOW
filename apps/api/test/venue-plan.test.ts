@@ -22,3 +22,16 @@ it("keeps Karbon outlet attributes and legacy architecture without sharing mutab
   expect(copy).toEqual(Plans.venueCopy(copy));
   expect(file.elements).toHaveLength(10);
 });
+
+it("distinguishes built-in legacy structures from event furniture and fixtures",()=>{
+  const node = {layer:"light",kind:"label",x:10,y:20} as const;
+  const file:Plans.PlanFile={...Plans.template,elements:[
+    {...node,id:"a",label:"БАР",attrs:{symbol:"table"}},
+    {...node,id:"b",label:"Стол",attrs:{symbol:"table"}},
+    {...node,id:"c",label:"LED Bar",kind:"fixture"},
+    {...node,id:"d",label:"Аудиоразъёмы местной акустики"},
+    {...node,id:"e",label:"HDMI"},
+    {...node,id:"f",label:"Подвесная балка",kind:"truss"},
+  ]};
+  expect(Plans.venueCopy(file).elements.map(e=>e.id)).toEqual(["a","d","e","f"]);
+});

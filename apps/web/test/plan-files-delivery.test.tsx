@@ -16,12 +16,12 @@ afterEach(()=>{
   vi.unstubAllGlobals();
   vi.resetAllMocks();
 });
-function open(telegram:boolean){
+function open(telegram:boolean,pinned=false){
   vi.mocked(api.get).mockImplementation(async path=>path.endsWith("/venue-plan")?
     {venueId:"venue1",current:{version:2,file:Plans.venueCopy(Plans.template)}}:{format:"sever.catalog.v1",models:[]});
   platform.kind=telegram?"telegram":"pwa";
   HTMLDialogElement.prototype.showModal=function(){this.open=true};
-  const plan={...Plans.template,id:"plan",projectId:"project"} as unknown as Plans.PlanDTO;
+  const plan={...Plans.template,baseVersion:pinned?1:null,id:"plan",projectId:"project"} as unknown as Plans.PlanDTO;
   render(<QueryClientProvider client={new QueryClient()}><PlanFiles plan={plan} projectId="project"/></QueryClientProvider>);
   fireEvent.click(screen.getByText("Импорт / экспорт"));
 }
@@ -51,4 +51,13 @@ it("downloads all three files locally in a browser",async()=>{
     await waitFor(()=>expect(files).toContain(kind+".sever.json"));
   }
   expect(api.post).not.toHaveBeenCalled();
+});
+
+it("requests the pinned document in Telegram even with a newer venue version",async()=>{
+  open(true,true);
+  vi.mocked(api.post).mockResolvedValueOnce({filename:"venue.sever.json"});
+  fireEvent.click(await screen.findByText("Скачать план площадки"));
+  await screen.findByText("venue.sever.json отправлен в личный чат с ботом");
+  expect(api.post).toHaveBeenCalledWith("/api/plans/document",{initData:"synthetic",
+    document:{kind:"venue",projectId:"project",planId:"plan"}});
 });

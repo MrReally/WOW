@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { Plans } from "@sever/contracts";
 import { one, query, tx, type Sql } from "../../core/db.js";
 import { BadRequest, NotFound } from "../../core/errors.js";
@@ -17,6 +18,7 @@ interface PlanRow {
 }
 interface ElementRow {
   locked: boolean;
+  floor_id: string | null;
   mounted: boolean;
   id: string;
   plan_id: string;
@@ -40,6 +42,7 @@ const elementDTO = (r: ElementRow): Plans.PlanElementDTO => ({
   id: r.id,
   planId: r.plan_id,
   locked: r.locked,
+  floorId: r.floor_id,
   mounted: r.mounted,
   layer: r.layer,
   kind: r.kind,
@@ -96,14 +99,14 @@ export function createPlansService(db: Sql): Plans.PlansService {
     if (endpoints.some((endpoint) => endpoint.kind === "cable")) throw BadRequest("кабель нельзя подключить к другому кабелю");
   }
 
-  async function insertElement(sql: Sql, plan: PlanRow, input: Plans.AddElementInput) {
+  async function insertElement(sql: Sql, plan: PlanRow, input: Plans.AddElementInput, floorId: string | null = null) {
     validatePlanGeometry(plan, input);
     validatePlanAttrs(input.attrs);
     await validateCable(sql, input.planId, input.layer, input.kind, input.fromId ?? null, input.toId ?? null);
     const row = await one<ElementRow>(
       sql,
-      `INSERT INTO plans.elements (plan_id, layer, kind, label, x, y, rotation, w, h, from_id, to_id, model_id, unit_id, attrs)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
+      `INSERT INTO plans.elements (plan_id, layer, kind, label, x, y, rotation, w, h, from_id, to_id, model_id, unit_id, attrs, locked, floor_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *`,
       [
         input.planId,
         input.layer,
@@ -118,7 +121,7 @@ export function createPlansService(db: Sql): Plans.PlansService {
         input.toId ?? null,
         input.modelId ?? null,
         input.unitId ?? null,
-        input.attrs ? JSON.stringify(input.attrs) : null,
+        input.attrs ? JSON.stringify(input.attrs) : null, floorId !== null, floorId,
       ]
     );
     return elementDTO(row!);
@@ -201,7 +204,7 @@ export function createPlansService(db: Sql): Plans.PlansService {
           "SELECT version,file FROM plans.venue_versions WHERE venue_id=$1 AND version=$2", [input.venueId,pinned.base_version]);
         const base = original ?? (pinned ? {
           version: pinned.base_version,
-          file: Plans.portablePlan({...planBase(pinned), elements: (await withElements(pinned,client)).elements.filter(e => e.locked)})
+          file: Plans.pinnedFloor(await withElements(pinned,client))
         } : input.venueId ? await one<Plans.VenueVersion>(client,
           "SELECT version,file FROM plans.venue_versions WHERE venue_id=$1 ORDER BY version DESC LIMIT 1", [input.venueId]) : null);
         await query(client, `UPDATE plans.plans SET is_current=false WHERE project_id=$1`, [input.projectId]);
@@ -221,11 +224,34 @@ export function createPlansService(db: Sql): Plans.PlansService {
         const ids = new Map<string, string>();
         const floor = new Map<string,string>();
         for (const node of base?.file.elements ?? []) {
-          const saved = await insertElement(client,row!,{...node,planId:row!.id});
+          const saved = await insertElement(client,row!,{...node,planId:row!.id},node.id);
           floor.set(node.id,saved.id);
-          elements.push({...saved,locked:true});
+          elements.push(saved);
         }
-        if (floor.size) await query(client,"UPDATE plans.elements SET locked=true WHERE plan_id=$1",[row!.id]);
+        // Reserve explicit source ids first. Legacy exports used database UUIDs,
+        // so match the remaining nodes by their complete normalized shape once each.
+        if (base && input.elements) {
+          const remaining = new Map(base.file.elements.map(e=>[e.id,e]));
+          const shape = (e: Plans.PlanFile["elements"][number]) => ({
+            kind:e.kind, layer:e.layer, label:e.label, x:e.x, y:e.y,
+            rotation:e.rotation ?? 0, w:e.w ?? null, h:e.h ?? null, attrs:e.attrs ?? null,
+          });
+          const candidates = input.elements.filter(e=>!e.modelId && (e.kind==="label" || e.kind==="power" || e.kind==="truss"));
+          for (const node of candidates) {
+            if (remaining.get(node.id)?.kind !== node.kind) continue;
+            ids.set(node.id,floor.get(node.id)!);
+            remaining.delete(node.id);
+          }
+          for (const node of candidates) {
+            if (ids.has(node.id)) continue;
+            for (const original of remaining.values()) {
+              if (!isDeepStrictEqual(shape(original),shape(node))) continue;
+              ids.set(node.id,floor.get(original.id)!);
+              remaining.delete(original.id);
+              break;
+            }
+          }
+        }
         const resolve = (id?: string | null) => {
           if (id == null) return null;
           const mapped = ids.get(id);
@@ -236,12 +262,7 @@ export function createPlansService(db: Sql): Plans.PlansService {
         for (const cable of [false, true]) {
           for (const { id, fromId, toId, ...item } of input.elements ?? []) {
             if ((item.kind === "cable") !== cable) continue;
-            // Map repeated floor nodes to the locked copy so imported cables still connect.
-            if (base && (item.kind === "label" || item.kind === "power") && !item.modelId) {
-              const match = base.file.elements.find(e => e.kind === item.kind &&
-                (e.id === id || (e.x === item.x && e.y === item.y && e.label === item.label)));
-              if (match) { ids.set(id,floor.get(match.id)!); continue; }
-            }
+            if (ids.has(id)) continue;
             validateCableShape(item.layer, item.kind, fromId ?? null, toId ?? null);
             const element = await insertElement(client, row!, {
               ...item, planId: row!.id, fromId: resolve(fromId), toId: resolve(toId),
@@ -270,9 +291,9 @@ export function createPlansService(db: Sql): Plans.PlansService {
         const idMap = new Map<string, string>();
         for (const element of elements.filter((item) => item.kind !== "cable")) {
           const inserted = await one<{ id: string }>(client,
-            `INSERT INTO plans.elements (plan_id, layer, kind, label, x, y, rotation, w, h, model_id, unit_id, attrs, locked)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NULL,$11,$12) RETURNING id`,
-            [dst!.id, element.layer, element.kind, element.label, element.x, element.y, element.rotation, element.w, element.h, element.model_id, element.attrs ? JSON.stringify(element.attrs) : null, element.locked]
+            `INSERT INTO plans.elements (plan_id, layer, kind, label, x, y, rotation, w, h, model_id, unit_id, attrs, locked, floor_id)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NULL,$11,$12,$13) RETURNING id`,
+            [dst!.id, element.layer, element.kind, element.label, element.x, element.y, element.rotation, element.w, element.h, element.model_id, element.attrs ? JSON.stringify(element.attrs) : null, element.locked, element.floor_id]
           );
           idMap.set(element.id, inserted!.id);
         }
@@ -312,9 +333,9 @@ export function createPlansService(db: Sql): Plans.PlansService {
         for (const e of src_els.filter((e) => e.kind !== "cable")) {
           const ins = await one<{ id: string }>(
             client,
-            `INSERT INTO plans.elements (plan_id, layer, kind, label, x, y, rotation, w, h, model_id, unit_id, attrs, mounted, locked)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
-            [dst!.id, e.layer, e.kind, e.label, e.x, e.y, e.rotation, e.w, e.h, e.model_id, e.unit_id, e.attrs ? JSON.stringify(e.attrs) : null, e.mounted, e.locked]
+            `INSERT INTO plans.elements (plan_id, layer, kind, label, x, y, rotation, w, h, model_id, unit_id, attrs, mounted, locked, floor_id)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
+            [dst!.id, e.layer, e.kind, e.label, e.x, e.y, e.rotation, e.w, e.h, e.model_id, e.unit_id, e.attrs ? JSON.stringify(e.attrs) : null, e.mounted, e.locked, e.floor_id]
           );
           idMap.set(e.id, ins!.id);
         }

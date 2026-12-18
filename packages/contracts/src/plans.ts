@@ -33,6 +33,7 @@ export interface PlanElementAttrs extends Record<string, unknown> {
 
 export interface PlanElementDTO {
   locked?: boolean;
+  floorId?: string | null;
   mounted?: boolean;
   id: ID;
   planId: ID;
@@ -186,13 +187,20 @@ export const template: PlanFile = {
   ],
 };
 
+export function pinnedFloor(plan: PlanDTO): PlanFile {
+  return portablePlan({...plan,elements:plan.elements.filter(e=>e.locked)});
+}
+
 export function portablePlan({ name, stageW, stageH, elements }: PlanDTO): PlanFile {
+  // Keep v1 compatible: use the floor's original local ids, including in cable references.
+  const ids = new Map(elements.map(e=>[e.id,e.locked && e.floorId || e.id]));
+  const local = (id:string) => ids.get(id) ?? id;
   return {
     format: "sever.plan.v1", name, stageW, stageH,
     elements: elements.map(({ id, modelId, label, kind, layer, x, y, rotation, w, h, fromId, toId, attrs }) => ({
-      id, label, kind, layer, x, y, rotation, attrs, ...(modelId && {modelId}),
+      id:local(id), label, kind, layer, x, y, rotation, attrs, ...(modelId && {modelId}),
       ...(w != null && { w }), ...(h != null && { h }),
-      ...(fromId && { fromId }), ...(toId && { toId }),
+      ...(fromId && { fromId:local(fromId) }), ...(toId && { toId:local(toId) }),
     })),
   };
 }
@@ -201,14 +209,17 @@ export function serializeFile(file: PlanFile | PlanCatalog) {
   return JSON.stringify(file, null, file.format === "sever.catalog.v1" ? 0 : 2);
 }
 
-export type DocumentRequest = { kind: "venue"; venueId: ID; version: number } | { kind: "catalog" | "template" } | { kind: "stage"; projectId: ID; planId: ID };
+export type DocumentRequest = { kind: "venue"; venueId: ID; version: number } | { kind: "catalog" | "template" } | { kind: "stage" | "venue"; projectId: ID; planId: ID };
 
 // Older files encode architecture as labels and route bends as named labels.
 export function venueCopy(file: PlanFile): PlanFile {
   const elements = file.elements.filter(e => {
     if (e.modelId || e.attrs?.modelName || e.attrs?.temporary || e.attrs?.symbol === "waypoint") return false;
+    // Legacy drawings use furniture symbols for built-in counters.
+    if (e.kind === "label" && e.attrs?.symbol === "table" && /^(бар|bar)$/i.test(e.label.trim())) return true;
+    if (e.kind === "truss") return /^подвесная балка$/i.test(e.label.trim());
     if (e.kind === "power") return !/удлинитель|разветвитель|дистрибьютор|power strip/i.test(e.label);
-    return e.kind === "label" && !/точка трассы|waypoint|консоль FOH|ноутбук|устройство FOH|dmx out|проектор|микшер|пульт|кабель-канал/i.test(e.label) &&
+    return e.kind === "label" && !/точка трассы|waypoint|консоль FOH|ноутбук|устройство FOH|dmx out|проектор|микшер|пульт|кабель-канал|^FOH$/i.test(e.label) &&
       !["bar","par","spot","wash","table","chair"].includes(String(e.attrs?.symbol)) &&
       !/^(стол|стул)$/i.test(e.label.trim());
   }).map(({fromId, toId, ...node}) => node);

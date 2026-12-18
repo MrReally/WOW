@@ -176,7 +176,7 @@ export function registerPlansRoutes(app: FastifyInstance, ctx: RouteContext, ser
       document: z.union([
         z.object({ kind: z.enum(["template", "catalog"]) }).strict(),
         venueParams.extend({kind:z.literal("venue"),version}).strict(),
-        z.object({ kind: z.literal("stage"), projectId: z.string().uuid(), planId: z.string().uuid() }).strict(),
+        z.object({ kind: z.enum(["stage","venue"]), projectId: z.string().uuid(), planId: z.string().uuid() }).strict(),
       ]),
     }).strict().parse(req.body);
     // A stale bearer session must never route a document to another Telegram account.
@@ -189,15 +189,16 @@ export function registerPlansRoutes(app: FastifyInstance, ctx: RouteContext, ser
         !recipient || !/^[1-9]\d*$/.test(recipient) || !tg || String(tg.id) !== recipient)
       throw Forbidden("Откройте SEVER заново из личного чата с ботом");
     let file: Plans.PlanFile | Plans.PlanCatalog;
-    if (document.kind === "venue") {
+    if ("venueId" in document) {
       const saved = (await service.venueHistory(document.venueId)).find(v=>v.version===document.version);
       if (!saved) throw BadRequest("Версия не найдена");
       file = saved.file;
-    } else if (document.kind === "stage") {
+    } else if ("projectId" in document) {
       const current = await service.getCurrentPlan(document.projectId);
       if (!current?.elements.length || current.id !== document.planId)
         throw BadRequest("Схема изменилась или пуста. Обновите страницу");
-      file = Plans.portablePlan(current);
+      if (document.kind === "venue" && !current.baseVersion) throw BadRequest("Нет закреплённой основы");
+      file = document.kind === "venue" ? Plans.pinnedFloor(current) : Plans.portablePlan(current);
     } else {
       file = document.kind === "catalog" ? buildCatalog(await models()) : Plans.template;
     }

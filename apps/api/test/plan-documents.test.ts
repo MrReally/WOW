@@ -26,8 +26,8 @@ it("delivers only generated JSON to the private account matching the verified se
   vi.stubGlobal("fetch",transport);
   const app = Fastify();
   const projectId=randomUUID(), planId=randomUUID(), modelId=randomUUID();
-  const plan = {...Plans.template, id:planId, projectId,
-    elements:[{...Plans.template.elements[1],modelId,unitId:"private-unit"}]} as unknown as Plans.PlanDTO;
+  const plan = {...Plans.template, id:planId, projectId, baseVersion:7,
+    elements:[{...Plans.template.elements[1],modelId,unitId:"private-unit"},{...Plans.template.elements[2],id:"db",locked:true,floorId:"original"}]} as unknown as Plans.PlanDTO;
   let telegramId="12345";
   let permissions=["plans.manage"];
   const people={resolveSession:async()=>({user:{id:"owner",telegramId},permissions})} as unknown as People.PeopleService;
@@ -51,6 +51,11 @@ it("delivers only generated JSON to the private account matching the verified se
         {format:"sever.catalog.v1",models:[{modelId,name:"Beam",manufacturer:null,dmxModes:[]}]} as Plans.PlanCatalog;
       expect(await file.text()).toBe(Plans.serializeFile(expected));
     }
+    const pinned=await post({kind:"venue",projectId,planId});
+    expect(pinned.statusCode).toBe(200);
+    const attached=(transport.mock.calls.at(-1)![1].body as FormData).get("document") as File;
+    expect(JSON.parse(await attached.text()).elements).toEqual([expect.objectContaining({id:"original",kind:"power"})]);
+    await post({kind:"venue",projectId,planId:randomUUID()});
     const doc={kind:"template"};
     await post(doc,{chatId:"999"});
     await post({...doc,chat_id:"-1"});
@@ -62,7 +67,7 @@ it("delivers only generated JSON to the private account matching the verified se
     telegramId="12345";
     permissions=["plans.view"];
     await post(doc);
-    expect(transport).toHaveBeenCalledTimes(4);
+    expect(transport).toHaveBeenCalledTimes(5);
     permissions=["plans.manage"];
     transport.mockResolvedValueOnce(Response.json({ok:false}));
     expect((await post(doc)).body).toContain("Не удалось отправить");
