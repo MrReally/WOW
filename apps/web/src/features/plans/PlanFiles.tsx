@@ -1,10 +1,16 @@
 import { useRef, useState } from "react";
 import type { Plans } from "@sever/contracts";
-import { useCreatePlan, usePlanFiles } from "./hooks.ts";
+import { VenuePreview } from "./VenuePlans.tsx";
+import { useProjectVenue, useCreatePlan, usePlanFiles } from "./hooks.ts";
 import { downloadPlan, portablePlan, readPlan, template } from "./planFile.ts";
 import "./plan-files.css";
 
-export function PlanFiles({ projectId, plan }: { projectId: string; plan: Plans.PlanDTO | null }) {
+export function PlanFiles({ projectId, plan, canUpdate }: { canUpdate?: boolean; projectId: string; plan: Plans.PlanDTO | null }) {
+  const [showPreview,toggle] = useState(false);
+  const [saved,setSaved] = useState(false);
+  const venue = useProjectVenue(projectId);
+  const current = venue.data?.current;
+  const venueId = venue.data?.venueId;
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<Plans.PlanFile>();
@@ -20,6 +26,8 @@ export function PlanFiles({ projectId, plan }: { projectId: string; plan: Plans.
       catalog.mutate(undefined,{onSuccess:data=>downloadPlan(data,"catalog")});
     } else if (document.kind === "template") {
       downloadPlan(template,"template");
+    } else if (document.kind==="venue" && current) {
+      downloadPlan(current.file,"venue");
     } else if (plan) {
       downloadPlan(portablePlan(plan),"stage");
     }
@@ -29,12 +37,20 @@ export function PlanFiles({ projectId, plan }: { projectId: string; plan: Plans.
     <button type="button" className="plan-file-button" onClick={() => { if (telegram && !sending) delivery.reset(); dialog.current?.showModal(); }}>Импорт / экспорт</button>
     <dialog className="plan-files" ref={dialog} aria-label="Файлы схемы"
       onCancel={event => { if (create.isPending) event.preventDefault(); }}
-      onClose={() => { setFile(undefined); preview.reset(); setError(""); }}>
+      onClose={() => { toggle(false); setSaved(false); setFile(undefined); preview.reset(); setError(""); }}>
+      {showPreview && plan && venueId ? <VenuePreview plan={plan} venueId={venueId} close={success=>{toggle(false);setSaved(success)}}/> : <>
+      {saved && <p role="status">Новая версия площадки сохранена. Основа мероприятия не изменилась.</p>}
       <strong>Схема · .sever.json</strong>
+      <p>Шаблон расстановки и каталог моделей с режимами DMX скачиваются отдельно. Закреплённая основа доступна только для чтения.</p>
       <p>Импорт создаст новую текущую версию. Прежние версии сохранятся. Модели сохраняются без инвентарных номеров. Брони не меняются.</p>
       <button type="button" className="plan-file-button" disabled={sending} onClick={() => deliver({kind:"template"})}>Скачать шаблон</button>
       <button type="button" className="plan-file-button" disabled={sending || catalog.isPending}
         onClick={()=>deliver({kind:"catalog"})}>Скачать каталог для схемы</button>
+      {venue.error && <p role="alert">{venue.error.message}</p>}
+      {venue.data && <p>{!venueId?"Площадка не выбрана":!current?"У площадки пока нет плана":"План площадки · v"+current.version}
+        {plan?.baseVersion && " · Закреплена основа v"+plan.baseVersion}</p>}
+      {current && venueId && <button className="plan-file-button" disabled={sending} onClick={()=>deliver({kind:"venue",venueId,version:current.version})}>Скачать план площадки</button>}
+      {canUpdate && plan && venueId && (!plan.venueId || plan.venueId===venueId) && <button className="plan-file-button" onClick={()=>toggle(true)}>Обновить план площадки из мероприятия</button>}
       {catalog.error && <p role="alert">{catalog.error.message}</p>}
       {!!plan?.elements.length && <button type="button" className="plan-file-button" disabled={sending} onClick={() => deliver({kind:"stage",projectId,planId:plan.id})}>Экспорт схемы</button>}
       {telegram && <p aria-live="polite" role={delivery.error ? "alert" : "status"}>
@@ -76,6 +92,7 @@ export function PlanFiles({ projectId, plan }: { projectId: string; plan: Plans.
       </>}
       {error && <p role="alert">{error}</p>}
       <button type="button" className="plan-file-button" disabled={create.isPending} onClick={() => dialog.current?.close()}>Закрыть</button>
+      </>}
     </dialog>
   </>;
 }

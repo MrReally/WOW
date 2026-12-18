@@ -1,9 +1,10 @@
-import type { Plans } from "@sever/contracts";
+import { Plans } from "@sever/contracts";
 import { one, query, tx, type Sql } from "../../core/db.js";
 import { BadRequest, NotFound } from "../../core/errors.js";
 import { validateCableShape, validatePlanAttrs, validatePlanGeometry } from "./validation.js";
 
 interface PlanRow {
+  base_version: number | null;
   id: string;
   project_id: string;
   venue_id: string | null;
@@ -15,6 +16,7 @@ interface PlanRow {
   created_at: Date;
 }
 interface ElementRow {
+  locked: boolean;
   mounted: boolean;
   id: string;
   plan_id: string;
@@ -37,6 +39,7 @@ interface ElementRow {
 const elementDTO = (r: ElementRow): Plans.PlanElementDTO => ({
   id: r.id,
   planId: r.plan_id,
+  locked: r.locked,
   mounted: r.mounted,
   layer: r.layer,
   kind: r.kind,
@@ -56,6 +59,7 @@ const elementDTO = (r: ElementRow): Plans.PlanElementDTO => ({
 
 const planBase = (r: PlanRow) => ({
   id: r.id,
+  baseVersion: r.base_version,
   projectId: r.project_id,
   venueId: r.venue_id,
   name: r.name,
@@ -126,6 +130,25 @@ export function createPlansService(db: Sql): Plans.PlansService {
   }
 
   return {
+    async venueHistory(id) {
+      return query<Plans.VenueVersion>(db, 'SELECT version, file, created_at AS "createdAt" FROM plans.venue_versions WHERE venue_id=$1 ORDER BY version DESC', [id]);
+    },
+    async saveVenue(id, source) {
+      const file = Plans.venueCopy(source);
+      if (!file.elements.length) throw BadRequest("Нет объектов площадки");
+      for (const e of file.elements) {
+        validatePlanGeometry({stage_w:file.stageW, stage_h:file.stageH}, e);
+        validatePlanAttrs(e.attrs);
+      }
+      return (await one<Plans.VenueVersion>(db,
+        'INSERT INTO plans.venue_versions(venue_id,file) VALUES ($1,$2) RETURNING version,file,created_at AS "createdAt"',
+        [id, JSON.stringify(file)]))!;
+    },
+    async deleteVenueVersion(id, version) {
+      if (!await one(db, "DELETE FROM plans.venue_versions WHERE venue_id=$1 AND version=$2 RETURNING version", [id,version]))
+        throw NotFound("venue version", String(version));
+    },
+
     async setMounted(projectId, elementId, mounted) {
       const row = await one<ElementRow>(db,
         "UPDATE plans.elements e SET mounted=$3 FROM plans.plans p " +
@@ -171,6 +194,16 @@ export function createPlansService(db: Sql): Plans.PlansService {
     async createPlan(input) {
       return tx(async (client) => {
         await query(client, `SELECT pg_advisory_xact_lock(hashtext($1))`, [input.projectId]);
+        // Re-import into an existing installation keeps its frozen floor, even after history deletion.
+        const previous = await one<PlanRow>(client, "SELECT * FROM plans.plans WHERE project_id=$1 AND is_current", [input.projectId]);
+        const pinned = previous?.base_version && previous.venue_id === input.venueId ? previous : null;
+        const original = pinned && await one<Plans.VenueVersion>(client,
+          "SELECT version,file FROM plans.venue_versions WHERE venue_id=$1 AND version=$2", [input.venueId,pinned.base_version]);
+        const base = original ?? (pinned ? {
+          version: pinned.base_version,
+          file: Plans.portablePlan({...planBase(pinned), elements: (await withElements(pinned,client)).elements.filter(e => e.locked)})
+        } : input.venueId ? await one<Plans.VenueVersion>(client,
+          "SELECT version,file FROM plans.venue_versions WHERE venue_id=$1 ORDER BY version DESC LIMIT 1", [input.venueId]) : null);
         await query(client, `UPDATE plans.plans SET is_current=false WHERE project_id=$1`, [input.projectId]);
         const max = await one<{ v: number | null }>(
           client,
@@ -180,12 +213,19 @@ export function createPlansService(db: Sql): Plans.PlansService {
         const version = (max?.v ?? 0) + 1;
         const row = await one<PlanRow>(
           client,
-          `INSERT INTO plans.plans (project_id, venue_id, name, version, is_current, stage_w, stage_h)
-           VALUES ($1,$2,$3,$4,true,$5,$6) RETURNING *`,
-          [input.projectId, input.venueId ?? null, input.name, version, input.stageW ?? 400, input.stageH ?? 560]
+          `INSERT INTO plans.plans (project_id, venue_id, name, version, is_current, stage_w, stage_h, base_version)
+           VALUES ($1,$2,$3,$4,true,$5,$6,$7) RETURNING *`,
+          [input.projectId, input.venueId ?? null, input.name, version, base?.file.stageW ?? input.stageW ?? 400, base?.file.stageH ?? input.stageH ?? 560, base?.version ?? null]
         );
         const elements: Plans.PlanElementDTO[] = [];
         const ids = new Map<string, string>();
+        const floor = new Map<string,string>();
+        for (const node of base?.file.elements ?? []) {
+          const saved = await insertElement(client,row!,{...node,planId:row!.id});
+          floor.set(node.id,saved.id);
+          elements.push({...saved,locked:true});
+        }
+        if (floor.size) await query(client,"UPDATE plans.elements SET locked=true WHERE plan_id=$1",[row!.id]);
         const resolve = (id?: string | null) => {
           if (id == null) return null;
           const mapped = ids.get(id);
@@ -196,6 +236,12 @@ export function createPlansService(db: Sql): Plans.PlansService {
         for (const cable of [false, true]) {
           for (const { id, fromId, toId, ...item } of input.elements ?? []) {
             if ((item.kind === "cable") !== cable) continue;
+            // Map repeated floor nodes to the locked copy so imported cables still connect.
+            if (base && (item.kind === "label" || item.kind === "power") && !item.modelId) {
+              const match = base.file.elements.find(e => e.kind === item.kind &&
+                (e.id === id || (e.x === item.x && e.y === item.y && e.label === item.label)));
+              if (match) { ids.set(id,floor.get(match.id)!); continue; }
+            }
             validateCableShape(item.layer, item.kind, fromId ?? null, toId ?? null);
             const element = await insertElement(client, row!, {
               ...item, planId: row!.id, fromId: resolve(fromId), toId: resolve(toId),
@@ -216,17 +262,17 @@ export function createPlansService(db: Sql): Plans.PlansService {
       if (!src) return null;
       return tx(async (client) => {
         const dst = await one<PlanRow>(client,
-          `INSERT INTO plans.plans (project_id, venue_id, name, version, is_current, stage_w, stage_h)
-           VALUES ($1,$2,$3,1,true,$4,$5) RETURNING *`,
-          [projectId, src.venue_id, src.name, src.stage_w, src.stage_h]
+          `INSERT INTO plans.plans (project_id, venue_id, name, version, is_current, stage_w, stage_h, base_version)
+           VALUES ($1,$2,$3,1,true,$4,$5,$6) RETURNING *`,
+          [projectId, src.venue_id, src.name, src.stage_w, src.stage_h, src.base_version]
         );
         const elements = await query<ElementRow>(client, `SELECT * FROM plans.elements WHERE plan_id=$1 ORDER BY created_at`, [src.id]);
         const idMap = new Map<string, string>();
         for (const element of elements.filter((item) => item.kind !== "cable")) {
           const inserted = await one<{ id: string }>(client,
-            `INSERT INTO plans.elements (plan_id, layer, kind, label, x, y, rotation, w, h, model_id, unit_id, attrs)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NULL,$11) RETURNING id`,
-            [dst!.id, element.layer, element.kind, element.label, element.x, element.y, element.rotation, element.w, element.h, element.model_id, element.attrs ? JSON.stringify(element.attrs) : null]
+            `INSERT INTO plans.elements (plan_id, layer, kind, label, x, y, rotation, w, h, model_id, unit_id, attrs, locked)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NULL,$11,$12) RETURNING id`,
+            [dst!.id, element.layer, element.kind, element.label, element.x, element.y, element.rotation, element.w, element.h, element.model_id, element.attrs ? JSON.stringify(element.attrs) : null, element.locked]
           );
           idMap.set(element.id, inserted!.id);
         }
@@ -254,9 +300,9 @@ export function createPlansService(db: Sql): Plans.PlansService {
         const version = (max?.v ?? src.version) + 1;
         const dst = await one<PlanRow>(
           client,
-          `INSERT INTO plans.plans (project_id, venue_id, name, version, is_current, stage_w, stage_h)
-           VALUES ($1,$2,$3,$4,true,$5,$6) RETURNING *`,
-          [src.project_id, src.venue_id, src.name, version, src.stage_w, src.stage_h]
+          `INSERT INTO plans.plans (project_id, venue_id, name, version, is_current, stage_w, stage_h, base_version)
+           VALUES ($1,$2,$3,$4,true,$5,$6,$7) RETURNING *`,
+          [src.project_id, src.venue_id, src.name, version, src.stage_w, src.stage_h, src.base_version]
         );
         // Clone elements into the new version. Cables reference other elements
         // by id, so we clone points first (building an old→new id map) and then
@@ -266,9 +312,9 @@ export function createPlansService(db: Sql): Plans.PlansService {
         for (const e of src_els.filter((e) => e.kind !== "cable")) {
           const ins = await one<{ id: string }>(
             client,
-            `INSERT INTO plans.elements (plan_id, layer, kind, label, x, y, rotation, w, h, model_id, unit_id, attrs, mounted)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
-            [dst!.id, e.layer, e.kind, e.label, e.x, e.y, e.rotation, e.w, e.h, e.model_id, e.unit_id, e.attrs ? JSON.stringify(e.attrs) : null, e.mounted]
+            `INSERT INTO plans.elements (plan_id, layer, kind, label, x, y, rotation, w, h, model_id, unit_id, attrs, mounted, locked)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
+            [dst!.id, e.layer, e.kind, e.label, e.x, e.y, e.rotation, e.w, e.h, e.model_id, e.unit_id, e.attrs ? JSON.stringify(e.attrs) : null, e.mounted, e.locked]
           );
           idMap.set(e.id, ins!.id);
         }
@@ -305,6 +351,8 @@ export function createPlansService(db: Sql): Plans.PlansService {
       if (!existing) throw NotFound("plan", id);
       const nextW = input.stageW ?? existing.stage_w;
       const nextH = input.stageH ?? existing.stage_h;
+      if (existing.base_version && (nextW !== existing.stage_w || nextH !== existing.stage_h ||
+        (input.venueId !== undefined && input.venueId !== existing.venue_id))) throw BadRequest("Основа закреплена");
       const outside = await one<{ id: string }>(db, `SELECT id FROM plans.elements WHERE plan_id=$1 AND (x>$2 OR y>$3 OR w>$2 OR h>$3) LIMIT 1`, [id, nextW, nextH]);
       if (outside) throw BadRequest("сначала переместите элементы внутрь нового размера сцены");
       const row = await one<PlanRow>(
@@ -336,6 +384,7 @@ export function createPlansService(db: Sql): Plans.PlansService {
     async updateElement(id, input) {
       const existing = await one<ElementRow>(db, `SELECT * FROM plans.elements WHERE id=$1`, [id]);
       if (!existing) throw NotFound("element", id);
+      if (existing.locked) throw BadRequest("Основа закреплена");
       const plan = await getPlanRow(existing.plan_id);
       const next = {
         x: input.x ?? Number(existing.x),
@@ -385,7 +434,7 @@ export function createPlansService(db: Sql): Plans.PlansService {
         const plan = await getPlanRow(planId, client);
         const ids = [...new Set(items.map((item) => item.id))];
         if (ids.length !== items.length) throw BadRequest("элемент указан для перемещения более одного раза");
-        const found = await query<{ id: string }>(client, `SELECT id FROM plans.elements WHERE plan_id=$1 AND id=ANY($2::uuid[])`, [planId, ids]);
+        const found = await query<{ id: string }>(client, `SELECT id FROM plans.elements WHERE plan_id=$1 AND NOT locked AND id=ANY($2::uuid[])`, [planId, ids]);
         if (found.length !== ids.length) throw BadRequest("в запросе есть элементы другого плана");
         for (const it of items) {
           validatePlanGeometry(plan, it);
@@ -402,6 +451,7 @@ export function createPlansService(db: Sql): Plans.PlansService {
       await tx(async (client) => {
         const existing = await one<ElementRow>(client, `SELECT * FROM plans.elements WHERE id=$1`, [id]);
         if (!existing) throw NotFound("element", id);
+      if (existing.locked) throw BadRequest("Основа закреплена");
         if (existing.kind !== "cable") {
           await query(client, `DELETE FROM plans.elements WHERE plan_id=$1 AND kind='cable' AND (from_id=$2 OR to_id=$2)`, [existing.plan_id, id]);
         }

@@ -53,7 +53,7 @@ export function ProjectStagePlanTab({ project }: { project: Projects.ProjectDTO 
   const unitLabel = unitLabelFor(null);
   // The add form should not offer a unit twice; the inspector keeps the unit it already points at.
   const freeUnits = useMemo(() => candidates.filter(candidate => !candidate.placed).map(candidate => candidate.unit), [candidates]);
-  const selected = elements.find(element => element.id === selectedId) ?? null;
+  const selected = elements.find(element => element.id === selectedId && !(editMode && element.locked)) ?? null;
   const conflicts = useMemo(() => findDmxConflicts(elements), [elements]);
   const power = useMemo(() => calculatePower(elements, models), [elements, models]);
   const modelOf = (id: string | null) => models.find(model => model.id === id);
@@ -64,7 +64,7 @@ export function ProjectStagePlanTab({ project }: { project: Projects.ProjectDTO 
   if (!canView) return <div className="bo2-project-tab"><p>{t("bo2.est.noAccess")}</p></div>;
   if (plan.isLoading || modelsQuery.isLoading) return <div className="bo2-project-tab"><p>{t("bo2.est.loading")}</p></div>;
   if (plan.isError || modelsQuery.isError) return <div className="bo2-project-tab"><p>{t("bo2.plan.loadFailed")}</p></div>;
-  const files = canManage && <PlanFiles key={projectId} projectId={projectId} plan={data ?? null} />;
+  const files = canManage && <PlanFiles canUpdate={can("venues.manage")} key={projectId} projectId={projectId} plan={data ?? null} />;
   if (!data) return <div className="bo2-plan-empty"><h2>{t("bo2.plan.empty")}</h2>{files}{canManage ? <div><input aria-label={t("bo2.plan.name")} value={planName} maxLength={120} onChange={event => setPlanName(event.target.value)} /><Button variant="primary" disabled={!planName.trim() || createPlan.isPending} onClick={() => createPlan.mutate({ name: planName.trim() })}>{t("bo2.plan.create")}</Button></div> : null}</div>;
 
   const toggle = (layer: Layer) => setVisible(current => { const next = new Set(current); if (next.has(layer)) next.delete(layer); else next.add(layer); return next; });

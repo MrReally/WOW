@@ -32,13 +32,13 @@ it("delivers only generated JSON to the private account matching the verified se
   let permissions=["plans.manage"];
   const people={resolveSession:async()=>({user:{id:"owner",telegramId},permissions})} as unknown as People.PeopleService;
   registerPlansRoutes(app,{auth:req=>resolveAuth(req,{people})},
-    {getCurrentPlan:async()=>plan} as unknown as Plans.PlansService,async()=>false,
+    {getCurrentPlan:async()=>plan,venueHistory:async()=>[{version:1,file:Plans.venueCopy(Plans.template)}]} as unknown as Plans.PlansService,async()=>false,
     async()=>[{id:modelId,name:"Beam",manufacturer:null,unitCostEUR:10,imageUrl:"secret",attrs:null}] as Equipment.EquipmentModelDTO[]);
   const post=(document:object, extra:object={})=>app.inject({method:"POST",url:"/api/plans/document",
     headers:{authorization:"Bearer synthetic"},payload:{initData:signed(12345),document,...extra}});
   try {
-    for (const kind of ["template","catalog","stage"]) {
-      const response=await post(kind==="stage"?{kind,projectId,planId}:{kind});
+    for (const kind of ["template","catalog","stage","venue"]) {
+      const response=await post(kind==="stage"?{kind,projectId,planId}:kind==="venue"?{kind,venueId:projectId,version:1}:{kind});
       expect(response.statusCode).toBe(200);
       const [url,opts]=transport.mock.calls.at(-1)!;
       expect(url.endsWith("/sendDocument")).toBe(true);
@@ -47,7 +47,7 @@ it("delivers only generated JSON to the private account matching the verified se
       const file=data.get("document") as File;
       expect(file.name).toBe(kind+".sever.json");
       expect(file.type).toBe("application/json");
-      const expected=kind==="stage"?Plans.portablePlan(plan):kind==="template"?Plans.template:
+      const expected=kind==="venue"?Plans.venueCopy(Plans.template):kind==="stage"?Plans.portablePlan(plan):kind==="template"?Plans.template:
         {format:"sever.catalog.v1",models:[{modelId,name:"Beam",manufacturer:null,dmxModes:[]}]} as Plans.PlanCatalog;
       expect(await file.text()).toBe(Plans.serializeFile(expected));
     }
@@ -62,7 +62,7 @@ it("delivers only generated JSON to the private account matching the verified se
     telegramId="12345";
     permissions=["plans.view"];
     await post(doc);
-    expect(transport).toHaveBeenCalledTimes(3);
+    expect(transport).toHaveBeenCalledTimes(4);
     permissions=["plans.manage"];
     transport.mockResolvedValueOnce(Response.json({ok:false}));
     expect((await post(doc)).body).toContain("Не удалось отправить");

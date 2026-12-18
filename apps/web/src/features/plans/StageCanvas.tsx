@@ -106,6 +106,7 @@ export function StageCanvas({ plan, elements, visible, editable, selectedId, onS
   return (
     <div className="plot">
     <div className="plot-tools">
+      {plan.baseVersion && <small>Основа v{plan.baseVersion} · закреплена</small>}
       {!editable && devices.length > 0 && <button onClick={() => setSheet("")}>Монтаж · {devices.filter(e => e.mounted).length}/{devices.length}</button>}
       <button aria-label="Уменьшить" disabled={zoom === 1} onClick={() => scale(Math.max(1,zoom/2))}>−</button>
       <button aria-label="Вся схема" onClick={() => scale(1)}>{Number(zoom.toFixed(1))}×</button>
@@ -166,8 +167,9 @@ export function StageCanvas({ plan, elements, visible, editable, selectedId, onS
     >
       {!detailed && <><rect x={6} y={6} width={plan.stageW - 12} height={plan.stageH - 12} rx={2} fill="none" stroke="var(--text3)" strokeWidth={1} strokeDasharray="5 4" />
       <text x={plan.stageW / 2} y={18} textAnchor="middle" fontSize={9} fill="var(--text3)" fontFamily="var(--font-mono)">СЦЕНА</text></>}
-      {points.filter(e => floorOrder(e) < 4 && (visible.has(e.layer) || (e.kind === "label" && !editable))).map(e => (
+      {points.filter(e => floorOrder(e) < 4 && (e.locked || visible.has(e.layer) || (e.kind === "label" && !editable))).map(e => (
         <g key={e.id} transform={`translate(${e.x} ${e.y}) rotate(${e.rotation})`} onPointerDown={event => {
+          if (e.locked && editable) return;
           onSelect(e.id);
           if (editable) { event.currentTarget.setPointerCapture(event.pointerId); setDragging(e.id); }
         }}>
@@ -209,14 +211,15 @@ export function StageCanvas({ plan, elements, visible, editable, selectedId, onS
           strokeWidth={38} vectorEffect="non-scaling-stroke" onClick={() => openDevice(e.id)} />
       )}
       {points
-        .filter(el => floorOrder(el) === 4 && (visible.has(el.layer) || visibleCableEndpoints.has(el.id)))
+        .filter(el => floorOrder(el) === 4 && (el.locked || visible.has(el.layer) || visibleCableEndpoints.has(el.id)))
         .map((el) => (
           <g
             key={el.id}
             opacity={active && universe(el) !== active ? .24 : 1}
             onClick={() => { if (!editable && (el.kind === "fixture" || el.kind === "audio")) openDevice(el.id); }}
-            style={{ cursor: editable ? "grab" : "pointer" }}
+            style={{ cursor: editable && !el.locked ? "grab" : "pointer" }}
             onPointerDown={(e) => {
+              if (el.locked && editable) return;
               onSelect(el.id);
               if (editable) {
                 (e.target as Element).setPointerCapture?.(e.pointerId);

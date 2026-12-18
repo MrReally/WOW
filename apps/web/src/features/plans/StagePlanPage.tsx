@@ -59,7 +59,7 @@ export function StagePlanPage() {
     () => (data?.elements ?? []).map((element) => drag[element.id] ? { ...element, ...drag[element.id] } : element),
     [data, drag],
   );
-  const selected = elements.find((element) => element.id === selectedId) ?? null;
+  const selected = elements.find((element) => element.id === selectedId && !(editMode && element.locked)) ?? null;
   const dmxConflicts = useMemo(() => findDmxConflicts(elements), [elements]);
   const power = useMemo(() => calculatePower(elements, models), [elements, models]);
 
@@ -101,7 +101,7 @@ export function StagePlanPage() {
     <div className="stage-plan">
       <div className="stage-plan__topbar">
         <Button variant="ghost" onClick={() => navigate(`/projects/${projectId}`)}>← К проекту</Button>
-        {canManage && <PlanFiles key={projectId} projectId={projectId} plan={data} />}
+        {canManage && <PlanFiles canUpdate={can("venues.manage")} key={projectId} projectId={projectId} plan={data} />}
         {canManage && data && (
           <div className="stage-plan__mode" aria-label="Режим схемы">
             <button className={!editMode ? "is-active" : ""} onClick={() => setEditMode(false)}>Просмотр</button>
@@ -257,7 +257,8 @@ function Metric({ value, label, warn = false }: { value: string; label: string; 
   return <div className={warn ? "is-warning" : ""}><strong>{value}</strong><span>{label}</span></div>;
 }
 
-export function ElementInspector({ element, elements, models, units, editable, saving, onSave, onDelete, unitLabel = (unit) => unit.assetTag }: {
+export function ElementInspector({ venueMode, element, elements, models, units, editable, saving, onSave, onDelete, unitLabel = (unit) => unit.assetTag }: {
+  venueMode?: boolean;
   unitLabel?: (unit: Equipment.EquipmentUnitDTO) => string;
   element: Plans.PlanElementDTO;
   elements: Plans.PlanElementDTO[];
@@ -332,8 +333,8 @@ export function ElementInspector({ element, elements, models, units, editable, s
       <div className="stage-plan__inspector-head"><div><Chip label={LAYER_LABEL[element.layer]} tone="neutral" /><h3>Параметры элемента</h3></div><Button variant="danger" onClick={onDelete}>Удалить</Button></div>
       <div className="stage-plan__form-grid">
         <Field label="Подпись"><Input value={label} maxLength={120} onChange={(event) => setLabel(event.target.value)} /></Field>
-        <Field label="Модель"><Select value={modelId} onChange={(event) => setModelId(event.target.value)} options={[{ value: "", label: "— без модели —" }, ...models.filter((item) => isCable ? (item.id===modelId||isCableCompatible(element.layer,item)) : item.trackingMode !== "cable").map((item) => ({ value: item.id, label: item.name }))]} /></Field>
-        {!isCable && element.kind !== "power" && <Field label="Физическая единица"><Select value={unitId} onChange={(event) => setUnitId(event.target.value)} options={[{ value: "", label: "— без единицы —" }, ...units.filter((item) => !modelId || item.modelId === modelId).map((item) => ({ value: item.id, label: unitLabel(item) }))]} /></Field>}
+        {!venueMode && <Field label="Модель"><Select value={modelId} onChange={(event) => setModelId(event.target.value)} options={[{ value: "", label: "— без модели —" }, ...models.filter((item) => isCable ? (item.id===modelId||isCableCompatible(element.layer,item)) : item.trackingMode !== "cable").map((item) => ({ value: item.id, label: item.name }))]} /></Field>}
+        {!venueMode && !isCable && element.kind !== "power" && <Field label="Физическая единица"><Select value={unitId} onChange={(event) => setUnitId(event.target.value)} options={[{ value: "", label: "— без единицы —" }, ...units.filter((item) => !modelId || item.modelId === modelId).map((item) => ({ value: item.id, label: unitLabel(item) }))]} /></Field>}
         <Field label="Поворот, °"><Input type="number" value={rotation} onChange={(event) => setRotation(event.target.value)} /></Field>
         {!isCable && <><Field label="Ширина (пусто = модель)"><Input type="number" min="1" value={width} onChange={(event) => setWidth(event.target.value)} /></Field><Field label="Высота (пусто = модель)"><Input type="number" min="1" value={height} onChange={(event) => setHeight(event.target.value)} /></Field></>}
         {isCable && <><Field label="От"><Select value={fromId} onChange={(event) => setFromId(event.target.value)} options={devices.map((item) => ({ value: item.id, label: item.label || item.id.slice(0, 6) }))} /></Field><Field label="К"><Select value={toId} onChange={(event) => setToId(event.target.value)} options={devices.map((item) => ({ value: item.id, label: item.label || item.id.slice(0, 6) }))} /></Field><NumberField label="Требуемая длина, м" value={attrs.cableLengthM ?? ""} onChange={(value) => setAttr("cableLengthM", value)} /><NumberField label="Количество кабелей" value={attrs.cableQuantity ?? "1"} onChange={(value) => setAttr("cableQuantity", value)} /></>}
@@ -346,8 +347,8 @@ export function ElementInspector({ element, elements, models, units, editable, s
         {element.kind === "fixture" && <Field label="Режим DMX"><Input value={attrs.dmxMode ?? ""} maxLength={100} placeholder="Например, Standard" onChange={e => setAttr("dmxMode", e.target.value)} /></Field>}
         {mismatch && <small role="alert">В каталоге {selectedMode?.channels} каналов. Проверьте режим или число каналов.</small>}
         {modeChanged && attrs.dmxMode && !selectedMode && <small>Режим не проверен по каталогу</small>}
-        {!isCable && element.layer === "light" && <><NumberField label="DMX Universe" value={attrs.dmxUniverse ?? ""} onChange={(value) => setAttr("dmxUniverse", value)} /><NumberField label="DMX адрес" value={attrs.dmxAddress ?? ""} onChange={(value) => setAttr("dmxAddress", value)} /><NumberField label="DMX каналов" value={attrs.dmxChannels ?? ""} onChange={(value) => setAttr("dmxChannels", value)} /></>}
-        {!isCable && element.kind !== "power" && <><NumberField label="Потребление, Вт" value={attrs.powerW ?? ""} onChange={(value) => setAttr("powerW", value)} /><NumberField label="Требуется розеток" value={attrs.requiredOutlets ?? "1"} onChange={(value) => setAttr("requiredOutlets", value)} /></>}
+        {!venueMode && !isCable && element.layer === "light" && <><NumberField label="DMX Universe" value={attrs.dmxUniverse ?? ""} onChange={(value) => setAttr("dmxUniverse", value)} /><NumberField label="DMX адрес" value={attrs.dmxAddress ?? ""} onChange={(value) => setAttr("dmxAddress", value)} /><NumberField label="DMX каналов" value={attrs.dmxChannels ?? ""} onChange={(value) => setAttr("dmxChannels", value)} /></>}
+        {!venueMode && !isCable && element.kind !== "power" && <><NumberField label="Потребление, Вт" value={attrs.powerW ?? ""} onChange={(value) => setAttr("powerW", value)} /><NumberField label="Требуется розеток" value={attrs.requiredOutlets ?? "1"} onChange={(value) => setAttr("requiredOutlets", value)} /></>}
         {element.kind === "power" && <><NumberField label="Доступно розеток" value={attrs.availableOutlets ?? ""} onChange={(value) => setAttr("availableOutlets", value)} /><NumberField label="Макс. мощность, Вт" value={attrs.maxPowerW ?? ""} onChange={(value) => setAttr("maxPowerW", value)} /><NumberField label="Напряжение, В" value={attrs.voltage ?? "230"} onChange={(value) => setAttr("voltage", value)} /><Field label="Линия / автомат"><Input value={attrs.circuit ?? ""} onChange={(event) => setAttr("circuit", event.target.value)} /></Field></>}
       </div>
       <Field label="Примечание"><Textarea value={attrs.note ?? ""} maxLength={2000} onChange={(event) => setAttr("note", event.target.value)} /></Field>

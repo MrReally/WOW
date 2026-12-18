@@ -8,6 +8,7 @@ const data=vi.hoisted(()=>{const now="2026-07-17T00:00:00.000Z";const fixture={i
 
 vi.mock("../src/app/session.ts",()=>({useSession:()=>({can:(key:string)=>key!=="projects.reservation.manage"})}));
 vi.mock("../src/features/plans/hooks.ts",()=>({
+  useProjectVenue:()=>({data:{venueId:null,current:null}}),
   usePlanFiles:()=>({catalog:{},preview:{}}),
   useMountFixture:()=>({mutate:data.mount,reset:vi.fn()}),
   useCurrentPlan:()=>({data:data.plan as Plans.PlanDTO,isLoading:false,error:null,refetch:vi.fn()}),

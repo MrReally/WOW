@@ -110,7 +110,37 @@ const moveSchema = z.object({
 
 export function registerPlansRoutes(app: FastifyInstance, ctx: RouteContext, service: Plans.PlansService,
   assigned: (projectId: string, userId: string) => Promise<boolean>,
-  models: () => Promise<Equipment.EquipmentModelDTO[]>): void {
+  models: () => Promise<Equipment.EquipmentModelDTO[]>,
+  projectVenue: (id:string)=>Promise<string|null> = async () => null,
+  venueExists: (id:string)=>Promise<boolean> = async () => false): void {
+  const venueParams = z.object({venueId:z.string().uuid()});
+  const version = z.number().int().positive();
+  app.get("/api/projects/:projectId/venue-plan", async req => {
+    requirePermission(await ctx.auth(req),"plans.manage");
+    const {projectId} = z.object({projectId:z.string().uuid()}).parse(req.params);
+    const venueId = await projectVenue(projectId);
+    return {venueId, current: venueId ? (await service.venueHistory(venueId))[0] ?? null : null};
+  });
+  app.post("/api/plans/venue-preview", async req => {
+    requirePermission(await ctx.auth(req),"venues.manage");
+    return Plans.venueCopy(planFileSchema.parse(req.body) as Plans.PlanFile);
+  });
+  app.get("/api/venues/:venueId/plans", async req => {
+    requirePermission(await ctx.auth(req),"venues.view","venues.manage");
+    return service.venueHistory(venueParams.parse(req.params).venueId);
+  });
+  app.post("/api/venues/:venueId/plans", async req => {
+    requirePermission(await ctx.auth(req),"venues.manage");
+    const {venueId} = venueParams.parse(req.params);
+    if (!await venueExists(venueId)) throw BadRequest("Площадка не найдена");
+    return service.saveVenue(venueId, planFileSchema.parse(req.body) as Plans.PlanFile);
+  });
+  app.delete("/api/venues/:venueId/plans/:version", async req => {
+    requirePermission(await ctx.auth(req),"venues.manage");
+    const p = venueParams.extend({version:z.coerce.number().int().positive()}).parse(req.params);
+    await service.deleteVenueVersion(p.venueId,p.version);
+    return {ok:true};
+  });
   const canMount = async (auth: Awaited<ReturnType<RouteContext["auth"]>>, projectId: string) =>
     auth.permissions.includes("plans.manage") ||
     (auth.permissions.includes("operations.view") && await assigned(projectId, auth.userId));
@@ -145,6 +175,7 @@ export function registerPlansRoutes(app: FastifyInstance, ctx: RouteContext, ser
       initData: z.string().min(1).max(16384),
       document: z.union([
         z.object({ kind: z.enum(["template", "catalog"]) }).strict(),
+        venueParams.extend({kind:z.literal("venue"),version}).strict(),
         z.object({ kind: z.literal("stage"), projectId: z.string().uuid(), planId: z.string().uuid() }).strict(),
       ]),
     }).strict().parse(req.body);
@@ -158,7 +189,11 @@ export function registerPlansRoutes(app: FastifyInstance, ctx: RouteContext, ser
         !recipient || !/^[1-9]\d*$/.test(recipient) || !tg || String(tg.id) !== recipient)
       throw Forbidden("Откройте SEVER заново из личного чата с ботом");
     let file: Plans.PlanFile | Plans.PlanCatalog;
-    if (document.kind === "stage") {
+    if (document.kind === "venue") {
+      const saved = (await service.venueHistory(document.venueId)).find(v=>v.version===document.version);
+      if (!saved) throw BadRequest("Версия не найдена");
+      file = saved.file;
+    } else if (document.kind === "stage") {
       const current = await service.getCurrentPlan(document.projectId);
       if (!current?.elements.length || current.id !== document.planId)
         throw BadRequest("Схема изменилась или пуста. Обновите страницу");
@@ -186,12 +221,13 @@ export function registerPlansRoutes(app: FastifyInstance, ctx: RouteContext, ser
     const { projectId, file } = z.object({ projectId: z.string().uuid(), file: planFileSchema }).parse(req.body);
     const checked = checkFile(file as Plans.PlanFile, buildCatalog(await models()));
     if (checked.errors.length) throw BadRequest(checked.errors.join("; "));
-    return service.createPlan({ projectId, ...file } as Plans.CreatePlanInput);
+    return service.createPlan({ projectId, ...file, venueId:await projectVenue(projectId) } as Plans.CreatePlanInput);
   });
   app.post("/api/plans", async (req) => {
     const auth = await ctx.auth(req);
     requirePermission(auth, "plans.manage");
-    return service.createPlan(createPlanSchema.parse(req.body) as Plans.CreatePlanInput);
+    const input = createPlanSchema.parse(req.body);
+    return service.createPlan({...input,venueId:await projectVenue(input.projectId) ?? input.venueId});
   });
   app.post<{ Params: { id: string } }>("/api/plans/:id/new-version", async (req) => {
     const auth = await ctx.auth(req);

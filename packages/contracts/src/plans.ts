@@ -32,6 +32,7 @@ export interface PlanElementAttrs extends Record<string, unknown> {
 }
 
 export interface PlanElementDTO {
+  locked?: boolean;
   mounted?: boolean;
   id: ID;
   planId: ID;
@@ -56,6 +57,7 @@ export interface PlanElementDTO {
 }
 
 export interface PlanDTO {
+  baseVersion?: number | null;
   canMount?: boolean;
   id: ID;
   projectId: ID;
@@ -137,7 +139,16 @@ export interface UpdateElementInput {
   attrs?: PlanElementAttrs | null;
 }
 
+export interface VenueVersion {
+  version: number;
+  createdAt: string;
+  file: PlanFile;
+}
+
 export interface PlansService {
+  venueHistory(venueId: ID): Promise<VenueVersion[]>;
+  saveVenue(venueId: ID, file: PlanFile): Promise<VenueVersion>;
+  deleteVenueVersion(venueId: ID, version: number): Promise<void>;
   setMounted(projectId: ID, elementId: ID, mounted: boolean): Promise<PlanElementDTO>;
   listPlans(projectId: ID): Promise<PlanSummaryDTO[]>;
   getPlan(id: ID): Promise<PlanDTO | null>;
@@ -190,4 +201,16 @@ export function serializeFile(file: PlanFile | PlanCatalog) {
   return JSON.stringify(file, null, file.format === "sever.catalog.v1" ? 0 : 2);
 }
 
-export type DocumentRequest = { kind: "catalog" | "template" } | { kind: "stage"; projectId: ID; planId: ID };
+export type DocumentRequest = { kind: "venue"; venueId: ID; version: number } | { kind: "catalog" | "template" } | { kind: "stage"; projectId: ID; planId: ID };
+
+// Older files encode architecture as labels and route bends as named labels.
+export function venueCopy(file: PlanFile): PlanFile {
+  const elements = file.elements.filter(e => {
+    if (e.modelId || e.attrs?.modelName || e.attrs?.temporary || e.attrs?.symbol === "waypoint") return false;
+    if (e.kind === "power") return !/удлинитель|разветвитель|дистрибьютор|power strip/i.test(e.label);
+    return e.kind === "label" && !/точка трассы|waypoint|консоль FOH|ноутбук|устройство FOH|dmx out|проектор|микшер|пульт|кабель-канал/i.test(e.label) &&
+      !["bar","par","spot","wash","table","chair"].includes(String(e.attrs?.symbol)) &&
+      !/^(стол|стул)$/i.test(e.label.trim());
+  }).map(({fromId, toId, ...node}) => node);
+  return {format:file.format, name:file.name, stageW:file.stageW, stageH:file.stageH, elements: JSON.parse(JSON.stringify(elements))};
+}

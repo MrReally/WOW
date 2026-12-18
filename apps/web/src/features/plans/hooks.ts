@@ -131,3 +131,23 @@ export function useDeleteVenue() {
   const qc = useQueryClient();
   return useMutation({ mutationFn: (id: string) => api.delete(`/api/venues/${id}`), onSuccess: () => qc.invalidateQueries({ queryKey: ["venues"] }) });
 }
+
+export function useVenueHistory(id:string) {
+  return useQuery({queryKey:["venuePlans",id],queryFn:()=>api.get<Plans.VenueVersion[]>("/api/venues/"+id+"/plans")});
+}
+export function useProjectVenue(projectId:string) {
+  return useQuery({queryKey:["venuePlans","project",projectId],
+    queryFn:()=>api.get<{venueId:string|null;current:Plans.VenueVersion|null}>("/api/projects/"+projectId+"/venue-plan")});
+}
+export function useVenueWrite(id:string) {
+  const client = useQueryClient();
+  const path = "/api/venues/"+id+"/plans";
+  return useMutation({
+    mutationFn: (value:Plans.PlanFile|number) => typeof value==="number" ? api.delete<unknown>(path+"/"+value) : api.post<unknown>(path,value),
+    onSuccess:()=>client.invalidateQueries({queryKey:["venuePlans"]}),
+  });
+}
+
+export function useVenuePreview() {
+  return useMutation({mutationFn:(file:Plans.PlanFile)=>api.post<Plans.PlanFile>("/api/plans/venue-preview",file)});
+}

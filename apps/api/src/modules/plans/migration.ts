@@ -52,4 +52,10 @@ ALTER TABLE plans.elements ADD COLUMN IF NOT EXISTS to_id   uuid;
 CREATE INDEX IF NOT EXISTS elements_from_idx ON plans.elements(from_id) WHERE from_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS elements_to_idx ON plans.elements(to_id) WHERE to_id IS NOT NULL;
 ALTER TABLE plans.elements ADD COLUMN IF NOT EXISTS mounted boolean NOT NULL DEFAULT false;
+ALTER TABLE plans.plans ADD COLUMN IF NOT EXISTS base_version integer;
+ALTER TABLE plans.elements ADD COLUMN IF NOT EXISTS locked boolean NOT NULL DEFAULT false;
+CREATE TABLE IF NOT EXISTS plans.venue_versions (
+  version serial PRIMARY KEY, venue_id uuid NOT NULL, file jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS venue_history ON plans.venue_versions(venue_id, version DESC);
 `;

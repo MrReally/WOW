@@ -1,0 +1,10 @@
+.venue-editor {display:grid;gap:14px;min-width:0;padding:16px;background:var(--fill-gray);border-radius:var(--radius-cta)}
+.venue-tools {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.venue-tools button {padding:10px 14px;background:var(--tint-blue);color:var(--blue-text);border:0;border-radius:var(--radius-cta);cursor:pointer}
+.venue-tools button:disabled {opacity:.5}
+.venue-editor input[type=number] {width:90px;margin:4px;padding:6px}
+.venue-workspace {display:flex;flex-wrap:wrap;gap:12px;min-width:0}
+.venue-workspace > div {flex:1 1 320px;min-width:0}
+.venue-map {overflow:auto;max-height:65vh}
+.plan-files:has(.venue-editor) {width:min(92vw,820px);max-width:92vw}
+.plan-files .plan-file-button {white-space:normal}

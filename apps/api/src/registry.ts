@@ -88,7 +88,8 @@ export function createModules(bus: EventBus = new EventBus()) {
     await finance.service.copyProjectEstimateLines(event.sourceProjectId, event.projectId, event.sourceRefMap);
   });
   const plans = createPlansModule(pool, async (projectId, userId) =>
-    !!(await projects.service.getAvailabilityProjectContext(projectId, userId))?.assigned, () => equipment.service.listModels());
+    !!(await projects.service.getAvailabilityProjectContext(projectId, userId))?.assigned, () => equipment.service.listModels(),
+    async id => (await projects.service.getProject(id))?.venueId ?? null, async id => !!await venues.service.get(id));
   bus.on("project.duplicated", async (event) => {
     await plans.service.copyCurrentPlan(event.sourceProjectId, event.projectId);
   });
