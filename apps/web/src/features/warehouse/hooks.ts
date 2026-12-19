@@ -269,7 +269,7 @@ export function useCreateUnit() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: { modelId: string; assetTag: string; serial?: string | null; warehouseId?: string | null; zoneId?:string|null }) =>
-      api.post("/api/equipment/units", input),
+      api.post<Equipment.EquipmentUnitDTO>("/api/equipment/units", input),
     onSuccess: () => invalidateEquipment(qc),
   });
 }

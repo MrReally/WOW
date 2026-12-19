@@ -1,21 +1,25 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Equipment } from "@sever/contracts";
 
 const mocks = vi.hoisted(() => ({
   createModel: vi.fn(),
+  createUnit: vi.fn(),
+  setStock: vi.fn(),
+  stock: null as Equipment.ModelStockDTO | null,
+  warehouses: [] as Equipment.WarehouseDTO[],
   cableSettings: null as Equipment.CableSettingsDTO | null,
 }));
 
 vi.mock("../src/features/warehouse/hooks.ts", () => ({
   useCreateType: () => ({ mutate: vi.fn(), isPending: false }),
   useCreateModel: () => ({ mutate: mocks.createModel, isPending: false }),
-  useCreateUnit: () => ({ mutate: vi.fn(), isPending: false }),
-  useSetModelStock: () => ({ mutate: vi.fn(), isPending: false }),
-  useWarehouses: () => ({ data: [] }),
+  useCreateUnit: () => ({ mutateAsync: mocks.createUnit, isPending: false }),
+  useSetModelStock: () => ({ mutate: mocks.setStock, isPending: false }),
+  useWarehouses: () => ({ data: mocks.warehouses }),
   useCableSettings: () => ({ data: mocks.cableSettings }),
   useCategories: () => ({ data: [] }),
-  useModelStockAtWarehouse: () => ({ data: null }),
+  useModelStockAtWarehouse: () => ({ data: mocks.stock }),
 }));
 
 import { AddModelSheet } from "../src/features/warehouse/components/AddModelSheet.tsx";
@@ -98,5 +102,41 @@ describe("creating a model with a saved auto-name template", () => {
     fireEvent.change(screen.getByLabelText("Длина, м"), { target: { value: "5" } });
     fireEvent.click(screen.getByRole("button", { name: "Создать модель" }));
     expect(mocks.createModel).toHaveBeenCalledWith(expect.objectContaining({ name: "DMX-5m" }), expect.any(Object));
+  });
+});
+
+describe("direct warehouse model actions", () => {
+  beforeEach(() => {
+    mocks.createUnit.mockReset();
+    mocks.setStock.mockReset();
+    mocks.cableSettings = null;
+    mocks.warehouses = [{ id: "baza", name: "BAZA", isDefault: true }] as Equipment.WarehouseDTO[];
+    mocks.stock = null;
+  });
+
+  it("preselects the clicked model and shows the assigned unit number for copying", async () => {
+    const model = { id: "extension", typeId: "serial", name: "E-3m3s", trackingMode: "serial" } as Equipment.EquipmentModelDTO;
+    const units = [{ modelId: model.id, assetTag: "E-3m3s-012" }] as Equipment.EquipmentUnitDTO[];
+    mocks.createUnit.mockResolvedValue({ assetTag: "E-3m3s-013" });
+    render(<AddModelSheet open onClose={vi.fn()} types={types} models={[model]} units={units} fixedModel={model} selectedWarehouseId="baza" />);
+    expect((screen.getByLabelText("Модель") as HTMLInputElement).readOnly).toBe(true);
+    fireEvent.change(screen.getByLabelText("Количество для E-3m3s-"), { target: { value: "1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Создать", exact: true }));
+    await waitFor(() => expect(screen.getByText("E-3m3s-013 создан")).toBeTruthy());
+    expect((screen.getByLabelText("Созданные номера") as HTMLInputElement).value).toBe("E-3m3s-013");
+    expect(mocks.createUnit).toHaveBeenCalledWith({ modelId: model.id, assetTag: "E-3m3s-013", warehouseId: "baza" });
+  });
+
+  it("does not reconcile below unavailable stock and keeps the existing storage zone", () => {
+    const model = { id: "dmx", typeId: "cable", name: "DMX 5m XLR3", trackingMode: "cable" } as Equipment.EquipmentModelDTO;
+    mocks.stock = { modelId: model.id, warehouseId: "baza", zoneId: "shelf", total: 20, inStock: 12, onProjects: 8, inRepair: 0 };
+    render(<AddModelSheet open onClose={vi.fn()} types={types} models={[model]} fixedModel={model} selectedWarehouseId="baza" />);
+    const save = screen.getByRole("button", { name: "Сохранить количество" }) as HTMLButtonElement;
+    fireEvent.change(screen.getByLabelText("Общее количество"), { target: { value: "7" } });
+    expect(save.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Общее количество"), { target: { value: "21" } });
+    expect(save.disabled).toBe(false);
+    fireEvent.click(save);
+    expect(mocks.setStock).toHaveBeenCalledWith({ modelId: model.id, warehouseId: "baza", zoneId: "shelf", total: 21 }, expect.any(Object));
   });
 });

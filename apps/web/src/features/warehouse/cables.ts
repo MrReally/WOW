@@ -1,4 +1,5 @@
 import type { Equipment } from "@sever/contracts";
+import { equipmentModelSearchValues, matchesSearch, type EquipmentSearchData } from "../../lib/search.ts";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
@@ -72,4 +73,29 @@ export function formatExtensionModel(model: Equipment.EquipmentModelDTO, format:
     name: model.name,
   };
   return interpolateNameFormat(format, parts, "").trim();
+}
+
+/** Legacy serial extensions can be filed under ordinary equipment types. */
+export function isSerialExtension(model: Equipment.EquipmentModelDTO): boolean {
+  return model.trackingMode === "serial" && (
+    !!cableAttrs(model) || /удлинител|extension|schuko|^e-?\s*\d+(?:[.,]\d+)?\s*m\s*\d+\s*s(?:$|\b)/iu.test(model.name)
+  );
+}
+
+export function warehouseModelMatches(model: Equipment.EquipmentModelDTO, query: string, data: EquipmentSearchData): boolean {
+  const attrs = cableAttrs(model);
+  return matchesSearch(query, [
+    ...equipmentModelSearchValues(model, data),
+    ...(isSerialExtension(model) ? ["силовой удлинитель", "power extension"] : []),
+    ...(attrs?.lengthM ? [attrs.lengthM + " м", attrs.lengthM + "м", attrs.lengthM + " m", attrs.lengthM + "m"] : []),
+  ]);
+}
+
+export function cableConnectorsLabel(attrs: Equipment.CableAttrs | null): string | null {
+  if (!attrs) return null;
+  const side = (name: string, qty: number, ends?: string[]) =>
+    ends?.length ? ends.join(" + ") : [qty > 1 && qty + "×", name].filter(Boolean).join(" ");
+  const a = side(attrs.sideAConnector, attrs.sideAQty, attrs.sideAEnds);
+  const b = side(attrs.sideBConnector, attrs.sideBQty, attrs.sideBEnds);
+  return a || b ? (a || "не указан") + " → " + (b || "не указан") : null;
 }

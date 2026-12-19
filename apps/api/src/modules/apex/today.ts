@@ -18,6 +18,8 @@ export interface TodayInput {
   dashboard: ApexDashboardDTO;
   assignments: Map<string, Projects.AssignmentDTO[]>;
   reservations: Map<string, Projects.ReservationDTO[]>;
+  /** Serial models assigned ahead of pickup; counted stock has no unit numbers. */
+  planningSerialModels?: Set<string>;
   /** Venue names by id; empty when the venues module is not wired. */
   venues?: Map<string, string>;
 }
@@ -41,7 +43,7 @@ const direction = (items: TodayItemDTO[], count: number, ok: TodayItemDTO, evalu
   state: !evaluated ? "none" : count > 0 ? "risk" : "ok", count, items: count > 0 ? items.slice(0, MAX_ITEMS) : evaluated ? [ok] : [],
 });
 
-export function buildToday({ now, dashboard, assignments, reservations, venues = new Map() }: TodayInput): TodayDTO {
+export function buildToday({ now, dashboard, assignments, reservations, planningSerialModels, venues = new Map() }: TodayInput): TodayDTO {
   const rows = [...dashboard.current, ...dashboard.upcoming];
   const byProject = new Map(rows.map(row => [row.project.id, row.project]));
   const startOf = (projectId: string | undefined) => {
@@ -95,9 +97,10 @@ export function buildToday({ now, dashboard, assignments, reservations, venues =
       primaryAction: nextProblem ? { label: "К проблеме", ref: { kind: "project", id: project.id, tab: "bookings" } } : { label: "К проекту", ref: { kind: "project", id: project.id, tab: "overview" } },
     };
     const lines = (reservations.get(project.id) ?? []).filter(line => !line.isReserve);
-    const total = lines.reduce((sum, line) => sum + line.qty, 0);
-    const done = lines.reduce((sum, line) => sum + Math.min(line.qty, line.resolvedUnitIds.length), 0);
-    readiness.push({ label: "Оборудование", value: `${done}/${total}`, ok: total > 0 && done >= total, tip: total === 0 ? "Оборудование в проекте не задано" : done >= total ? "Все единицы назначены" : `Не назначено единиц: ${total - done}` });
+    const serialLines = lines.filter(line => !planningSerialModels || planningSerialModels.has(line.modelId));
+    const total = serialLines.reduce((sum, line) => sum + line.qty, 0);
+    const done = serialLines.reduce((sum, line) => sum + Math.min(line.qty, line.resolvedUnitIds.length), 0);
+    readiness.push({ label: "Оборудование", value: total > 0 ? `${done}/${total}` : "—", ok: lines.length > 0 && done >= total, tip: total === 0 ? (lines.length ? "Заранее назначать номера не требуется" : "Оборудование в проекте не задано") : done >= total ? "Все единицы назначены" : `Не назначено единиц: ${total - done}` });
     const crew = (assignments.get(project.id) ?? []).filter(active);
     const accepted = crew.filter(item => item.status === "accepted").length;
     readiness.push({ label: "Монтажники", value: `${accepted}/${crew.length}`, ok: crew.length > 0 && accepted >= crew.length, tip: crew.length === 0 ? "Люди на проект не назначены" : accepted >= crew.length ? "Все подтвердили участие" : `Ждём подтверждения: ${crew.length - accepted}` });
@@ -123,7 +126,7 @@ export function buildToday({ now, dashboard, assignments, reservations, venues =
 
 /** B6, v1 rules: warehouse hand-over within 24 h, equipment not yet assigned 48 h before the start and warehouse intake after the end.
  * Rules whose data does not exist yet (client answer deadlines, debt due dates, estimate vs approved version) are intentionally absent. */
-export function buildQuickActions({ now, dashboard, reservations }: TodayInput, today: TodayDTO): TodayQuickActionDTO[] {
+export function buildQuickActions({ now, dashboard, reservations, planningSerialModels }: TodayInput, today: TodayDTO): TodayQuickActionDTO[] {
   const key = (ref: { kind: string; id?: string; tab?: string }) => `${ref.kind}:${ref.id ?? ""}:${ref.tab ?? ""}`;
   const shown = new Set(Object.values(today.directions).flatMap(item => item.items.map(entry => key(entry.ref))));
   const candidates: (TodayQuickActionDTO & { weight: number })[] = [];
@@ -134,9 +137,9 @@ export function buildQuickActions({ now, dashboard, reservations }: TodayInput, 
       candidates.push({ title: `Выдача: ${project.name}`, subtitle: `Старт ${whenPhrase(Date.parse(project.startsAt), now)}`, ref: { kind: "warehouse", id: project.id }, weight: 5 * (1 + (DAY - startsIn) / DAY) });
     }
     if (startsIn > 0 && startsIn <= 2 * DAY) {
-      const lines = (reservations.get(project.id) ?? []).filter(line => !line.isReserve);
+      const lines = (reservations.get(project.id) ?? []).filter(line => !line.isReserve && (!planningSerialModels || planningSerialModels.has(line.modelId)));
       const missing = lines.reduce((sum, line) => sum + Math.max(0, line.qty - line.resolvedUnitIds.length), 0);
-      if (missing > 0) candidates.push({ title: `Распределить технику: ${project.name}`, subtitle: `Не хватает единиц: ${missing}`, ref: { kind: "project", id: project.id, tab: "bookings" }, weight: 4 * (1 + (2 * DAY - startsIn) / (2 * DAY)) });
+      if (missing > 0) candidates.push({ title: `Распределить технику: ${project.name}`, subtitle: `Без назначенных номеров: ${missing}`, ref: { kind: "project", id: project.id, tab: "bookings" }, weight: 4 * (1 + (2 * DAY - startsIn) / (2 * DAY)) });
     }
     const ended = project.endsAt ? now - Date.parse(project.endsAt) : -1;
     if (ended >= 0 && ended <= DAY && project.operationStage === "return" && !project.warehouseTurnoverCompletedAt) {

@@ -32,12 +32,11 @@ import {
   useUpdateWarehouse,
   useCreateType,
   useUpdateType,
-  useCableSettings,
   useCableConnectors,
   useCreateCableConnector,
   useCategories,
 } from "./hooks.ts";
-import { cableAttrs, formatCableModel } from "./cables.ts";
+import { cableAttrs, cableConnectorsLabel, isSerialExtension, warehouseModelMatches } from "./cables.ts";
 import { AddModelSheet } from "./components/AddModelSheet.tsx";
 import { EditModelSheet } from "./components/EditModelSheet.tsx";
 import { ImportSheet } from "./components/ImportSheet.tsx";
@@ -46,8 +45,9 @@ import { CableCreateSheet } from "./components/CableCreateSheet.tsx";
 import { OpsSheet } from "./components/OpsSheet.tsx";
 import { InventoryWindow } from "./components/InventoryWindow.tsx";
 import { AddressInput } from "../places/AddressInput.tsx";
-import { equipmentModelMatches, equipmentUnitMatches } from "../../lib/search.ts";
+import { equipmentUnitMatches } from "../../lib/search.ts";
 import { useCreateVenue, useUpdateVenue, useVenues } from "../plans/hooks.ts";
+import "./warehouse-stock.css";
 
 type ZoneDraft = StorageZoneDraftInput;
 
@@ -182,8 +182,9 @@ function PrepHero({ units, onOps }: { units: Equipment.EquipmentUnitDTO[]; onOps
   );
 }
 
-function ModelRow({ model, last, onEdit }: { model: Equipment.EquipmentModelDTO; last?: boolean; onEdit?: () => void }) {
+function ModelRow({ model, last, onEdit, extensionDetails }: { model: Equipment.EquipmentModelDTO; last?: boolean; onEdit?: () => void; extensionDetails?: boolean }) {
   const symbol = (model.attrs as Equipment.ModelAttrs | null)?.stageSymbol;
+  const attrs = extensionDetails ? cableAttrs(model) : null;
   const symbolClass = symbol?.shape ? ` warehouse-model-symbol--${symbol.shape}` : "";
   return (
     <button type="button" className="warehouse-model-row" data-last={last || undefined} onClick={onEdit} disabled={!onEdit}>
@@ -192,7 +193,10 @@ function ModelRow({ model, last, onEdit }: { model: Equipment.EquipmentModelDTO;
       </span>
       <span className="warehouse-model-row__copy">
         <strong>{model.name}</strong>
-        <small>{model.manufacturer || "—"} · {eur(model.dailyPriceEUR)}/сутки</small>
+        {extensionDetails ? <>
+          <small>Назначение: удлинитель{attrs?.lengthM ? " · " + attrs.lengthM + " м" : ""}</small>
+          <small>Разъёмы: {cableConnectorsLabel(attrs) ?? "не указаны"}</small>
+        </> : <small>{model.manufacturer || "—"} · {eur(model.dailyPriceEUR)}/сутки</small>}
       </span>
       <span className="warehouse-model-row__chevron" aria-hidden="true" />
     </button>
@@ -287,12 +291,12 @@ export function WarehousePage({ initialTab = "dashboard" }: { initialTab?: Wareh
   const projects = useProjectsForOps();
   const openRepairs = useOpenRepairs();
   const openHandovers = useOpenHandovers();
-  const cableSettings = useCableSettings();
   const cableConnectors = useCableConnectors();
   const createCableConnector = useCreateCableConnector();
   const categories=useCategories();
 
   const [addOpen, setAddOpen] = useState(false);
+  const [stockActionModel, setStockActionModel] = useState<Equipment.EquipmentModelDTO | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [opsOpen, setOpsOpen] = useState(false);
   const [cableModel, setCableModel] = useState<Equipment.EquipmentModelDTO | null>(null);
@@ -382,24 +386,31 @@ export function WarehousePage({ initialTab = "dashboard" }: { initialTab?: Wareh
   const storageZoneById = new Map(activeStorageZones.map((zone) => [zone.id, zone]));
   const equipmentSearchData = { models: allModels, types: types.data ?? [], units: allUnits, zones: activeStorageZones };
   const modelMatches = (m: Equipment.EquipmentModelDTO) =>
-    equipmentModelMatches(m, query, equipmentSearchData);
-  const stockModelMatches = (m: Equipment.EquipmentModelDTO) =>
-    equipmentModelMatches(m, query, equipmentSearchData);
+    warehouseModelMatches(m, query, equipmentSearchData);
   const unitMatches = (u: Equipment.EquipmentUnitDTO) => equipmentUnitMatches(u, query, equipmentSearchData);
   const serialModels = visibleModels.filter((m) => m.trackingMode === "serial" && modelMatches(m));
   const quantityModels = visibleModels.filter((m) => m.trackingMode === "quantity" && modelMatches(m));
   const cableModels = visibleModels.filter((m) => m.trackingMode === "cable" && modelMatches(m));
+  const extensionModels = serialModels.filter(isSerialExtension);
   const warehouseStockUnits = allUnits.filter(unit => unit.status !== "installed");
   const filteredByWarehouse = warehouseFilter === "all" ? warehouseStockUnits : warehouseStockUnits.filter((u) => u.warehouseId === warehouseFilter);
   const visibleModelIds = new Set(visibleModels.map((model) => model.id));
   const filtered = filteredByWarehouse.filter((unit) => {
     const model = allModels.find((candidate) => candidate.id === unit.modelId);
-    return visibleModelIds.has(unit.modelId) && !!model && stockModelMatches(model);
+    return visibleModelIds.has(unit.modelId) && !!model && modelMatches(model);
   });
   const dashboardSearchResults = query
     ? allUnits.filter((unit) => visibleModels.some((model) => model.id === unit.modelId)).filter(unitMatches)
     : [];
 
+  const dashboardSearchUnits = new Set(dashboardSearchResults.map((unit) => unit.modelId));
+  const dashboardModelResults = query ? visibleModels.filter((model) => modelMatches(model) && !dashboardSearchUnits.has(model.id)) : [];
+  const selectedStockWarehouse = warehouseFilter === "all" ? undefined : warehouseFilter;
+  const openStockModel = (model: Equipment.EquipmentModelDTO) => {
+    setSearch(model.name);
+    if (model.trackingMode === "serial") setExpandedStockModels((previous) => new Set(previous).add(model.id));
+    setActiveTab("stocklist");
+  };
   const repairTone = (s: Equipment.UnitStatus) => (s === "in_repair" ? "alert" : "warn");
   const tag = (uid: string) => allUnits.find((x) => x.id === uid)?.assetTag ?? uid.slice(0, 6);
   const toggleStockModel = (modelId: string) =>
@@ -595,6 +606,14 @@ export function WarehousePage({ initialTab = "dashboard" }: { initialTab?: Wareh
       )}
     </div>
   );
+  const quantityList = (list: Equipment.EquipmentModelDTO[]) => (
+    <div className="card cable-model-list">{list.map((model, index) => (
+      <CableRow key={model.id} model={model} warehouseId={selectedStockWarehouse}
+        onMove={canCatalog && !showArchived && !model.archivedAt ? () => setCableModel(model) : undefined}
+        onReconcile={canCatalog && !showArchived && !model.archivedAt ? () => setStockActionModel(model) : undefined}
+        last={index === list.length - 1} />
+    ))}</div>
+  );
   const cableSection = (
     <>
       <SectionHead label="Справочник разъёмов" meta={`${cableConnectors.data?.length ?? 0}`} />
@@ -619,9 +638,9 @@ export function WarehousePage({ initialTab = "dashboard" }: { initialTab?: Wareh
         <span className="warehouse-search-field__icon" aria-hidden="true" />
         <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Модель, производитель, тип, номер, серийник, зона, разъём" />
       </span>
-      {cableModels.length === 0 ? (
-        <EmptyState title="Нет кабелей" />
-      ) : (
+      {warehouseFilterRow}
+      {cableModels.length === 0 && extensionModels.length === 0 && <EmptyState title="Нет кабелей" />}
+      {cableModels.length > 0 && (
         (() => {
           const groups = new Map<string, Equipment.EquipmentModelDTO[]>();
           for (const model of cableModels) {
@@ -631,41 +650,39 @@ export function WarehousePage({ initialTab = "dashboard" }: { initialTab?: Wareh
           return [...groups.entries()].map(([group, groupModels]) => (
             <div key={group} className="cable-type-group">
               <SectionHead label={group} meta={`${groupModels.length}`} />
-              <div className="card cable-model-list">
-                {groupModels.map((model, index) => (
-                  <CableRow
-                    key={model.id}
-                    model={model}
-                    warehouseId={warehouseFilter === "all" ? null : warehouseFilter}
-                    onMove={() => setCableModel(model)}
-                    showStepper
-                    last={index === groupModels.length - 1}
-                  />
-                ))}
-              </div>
+              {quantityList(groupModels)}
             </div>
           ));
         })()
       )}
+      {extensionModels.length > 0 && <>
+        <SectionHead label="Силовые удлинители" meta={String(extensionModels.length)} />
+        <div className="card warehouse-model-list">{extensionModels.map((model, index) =>
+          <ModelRow key={model.id} model={model} last={index === extensionModels.length - 1} extensionDetails onEdit={() => openStockModel(model)} />
+        )}</div>
+      </>}
       {canCatalog && <Button block variant="secondary" onClick={() => setCableCreateOpen(true)}>+ Кабель</Button>}
     </>
   );
+  const visibleSerialStock = serialModels.filter((model) => warehouseFilter === "all" || query || filtered.some((unit) => unit.modelId === model.id));
   const unitSection = (
     <>
-      {filtered.length === 0 ? (
-        <EmptyState title="Нет моделей" />
-      ) : (
+      {visibleSerialStock.length === 0 && quantityModels.length === 0 && cableModels.length === 0 && <EmptyState title="Нет моделей" />}
+      {visibleSerialStock.length > 0 && (
         (() => {
           const modelOf = (mid: string) => allModels.find((m) => m.id === mid);
-          const groups = new Map<string, Equipment.EquipmentUnitDTO[]>();
-          for (const u of filtered) {
-            const tid = modelOf(u.modelId)?.typeId ?? "—";
-            (groups.get(tid) ?? groups.set(tid, []).get(tid)!).push(u);
+          const groups = new Map<string, Map<string, Equipment.EquipmentUnitDTO[]>>();
+          for (const model of visibleSerialStock) {
+            const group = groups.get(model.typeId) ?? new Map<string, Equipment.EquipmentUnitDTO[]>();
+            group.set(model.id, []);
+            groups.set(model.typeId, group);
+          }
+          for (const unit of filtered) {
+            const typeId = modelOf(unit.modelId)?.typeId;
+            if (typeId) groups.get(typeId)?.get(unit.modelId)?.push(unit);
           }
           const ordered = [...groups.entries()].sort((a, b) => getTypeName(a[0]).localeCompare(getTypeName(b[0])));
-          return ordered.map(([tid, list]) => {
-            const modelGroups = new Map<string, Equipment.EquipmentUnitDTO[]>();
-            for (const unit of list) (modelGroups.get(unit.modelId) ?? modelGroups.set(unit.modelId, []).get(unit.modelId)!).push(unit);
+          return ordered.map(([tid, modelGroups]) => {
             return (
               <div key={tid} className="stock-type-group">
                 <SectionHead label={getTypeName(tid)} meta={`${modelGroups.size}`} />
@@ -691,6 +708,8 @@ export function WarehousePage({ initialTab = "dashboard" }: { initialTab?: Wareh
                         </button>
                         {isExpanded && (
                           <div className="stock-unit-list">
+                            {canCatalog && model && !showArchived && !model.archivedAt && <Button variant="secondary" onClick={() => setStockActionModel(model)}>+ Единица</Button>}
+                            {modelUnits.length === 0 && <p className="card__subtitle">На выбранном складе нет единиц</p>}
                             {modelUnits.map((unit) => {
                               const tone: Tone = unit.status === "in_stock" ? "ok" : unit.status === "on_project" ? "warn" : unit.status === "lost" || unit.status === "in_repair" ? "alert" : "info";
                               return (
@@ -711,6 +730,8 @@ export function WarehousePage({ initialTab = "dashboard" }: { initialTab?: Wareh
           });
         })()
       )}
+      {quantityModels.length > 0 && <><SectionHead label="Количественное оборудование" />{quantityList(quantityModels)}</>}
+      {cableModels.length > 0 && <><SectionHead label="Кабели" />{quantityList(cableModels)}</>}
     </>
   );
 
@@ -718,7 +739,7 @@ export function WarehousePage({ initialTab = "dashboard" }: { initialTab?: Wareh
     <div className="warehouse-tabs" role="tablist" aria-label="Warehouse">
       {WAREHOUSE_TABS.map((tab) => {
         const isActive = activeTab === tab.id;
-        const count = tab.id === "repair" ? repairCount : tab.id === "stocklist" ? filtered.length : tab.id === "installed" ? allUnits.filter(u => u.status === "installed").length : tab.id === "cables" ? cableModels.length : tab.id === "models" ? serialModels.length + quantityModels.length : 0;
+        const count = tab.id === "repair" ? repairCount : tab.id === "stocklist" ? visibleSerialStock.length + quantityModels.length + cableModels.length : tab.id === "installed" ? allUnits.filter(u => u.status === "installed").length : tab.id === "cables" ? cableModels.length + extensionModels.length : tab.id === "models" ? serialModels.length + quantityModels.length : 0;
         return (
           <button key={tab.id} className={`warehouse-tabs__item ${isActive ? "warehouse-tabs__item--active" : ""}`} onClick={() => setActiveTab(tab.id)} aria-label={tab.label} aria-selected={isActive} role="tab" type="button">
             <span className="warehouse-tabs__icon"><WarehouseGlyph type={tab.id} /></span>
@@ -741,11 +762,11 @@ export function WarehousePage({ initialTab = "dashboard" }: { initialTab?: Wareh
           {searchField}
           {query && (
             <div className="card warehouse-search-results">
-              {dashboardSearchResults.length > 0 ? dashboardSearchResults.map((unit, index) => {
+              {dashboardSearchResults.map((unit) => {
                 const tone: Tone = unit.status === "in_stock" ? "ok" : unit.status === "on_project" ? "warn" : unit.status === "lost" || unit.status === "in_repair" ? "alert" : "info";
                 const zoneCode = storageZoneById.get(unit.zoneId ?? "")?.code;
                 return (
-                  <button key={unit.id} className="warehouse-search-result" onClick={() => navigate(`/warehouse/units/${unit.id}`)} style={{ borderBottom: index < dashboardSearchResults.length - 1 ? undefined : "none" }}>
+                  <button key={unit.id} className="warehouse-search-result" onClick={() => navigate(`/warehouse/units/${unit.id}`)}>
                     <span><strong>{unit.assetTag}</strong><small>{allModels.find((model) => model.id === unit.modelId)?.name ?? unit.modelId}{unit.serial ? ` · ${unit.serial}` : ""}{zoneCode ? ` · ${zoneCode}` : ""}</small></span>
                     <span className="warehouse-search-result__tail">
                       <Chip label={unitStatusLabel[unit.status].toLocaleLowerCase("ru-RU")} tone={tone} />
@@ -753,7 +774,9 @@ export function WarehousePage({ initialTab = "dashboard" }: { initialTab?: Wareh
                     </span>
                   </button>
                 );
-              }) : <EmptyState title="Ничего не найдено" />}
+              })}
+              {dashboardModelResults.map((model, index) => <ModelRow key={model.id} model={model} last={index === dashboardModelResults.length - 1} onEdit={() => openStockModel(model)} />)}
+              {dashboardSearchResults.length === 0 && dashboardModelResults.length === 0 && <EmptyState title="Ничего не найдено" />}
             </div>
           )}
           {warehouseSelector}
@@ -778,6 +801,9 @@ export function WarehousePage({ initialTab = "dashboard" }: { initialTab?: Wareh
           <ImportSheet open={importOpen} onClose={() => setImportOpen(false)} />
         </>
       )}
+      {canCatalog && stockActionModel && <AddModelSheet key={stockActionModel.id} open fixedModel={stockActionModel}
+        onClose={() => setStockActionModel(null)} types={types.data ?? []} models={allModels} units={allUnits}
+        zones={activeStorageZones} selectedWarehouseId={selectedStockWarehouse} />}
       {canCatalog && <CableCreateSheet open={cableCreateOpen} onClose={() => setCableCreateOpen(false)} types={types.data ?? []} categories={categories.data ?? []} warehouses={warehouseList} />}
       <Sheet open={!!selectedConnector} onClose={() => setSelectedConnector(null)} title={selectedConnector ? `Разъём · ${selectedConnector.name}` : "Разъём"}>
         {selectedConnector?.imageDataUrl ? <img className="cable-connector-detail__image" src={selectedConnector.imageDataUrl} alt="" /> : <div className="cable-connector-detail__placeholder"><WarehouseGlyph type="cables" /></div>}

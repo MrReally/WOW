@@ -1,0 +1,22 @@
+.operations-equipment-progress progress {
+  display: block;
+  width: 100%;
+  margin-block: 8px;
+  accent-color: var(--accent);
+}
+
+.operations-equipment-progress__details {
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 0.875rem;
+}
+
+.operations-equipment-progress__link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

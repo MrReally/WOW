@@ -54,8 +54,8 @@ export function useEquipmentModelAvailability(
   });
 }
 
-export function useProjects() {
-  return useQuery({ queryKey: ["projects", "list"], queryFn: () => api.get<Projects.ProjectDTO[]>("/api/projects") });
+export function useProjects(enabled = true) {
+  return useQuery({ enabled, queryKey: ["projects", "list"], queryFn: () => api.get<Projects.ProjectDTO[]>("/api/projects") });
 }
 
 export function useProjectVenues() {
@@ -603,8 +603,9 @@ export function useIssueResolvedUnits() {
   });
 }
 
-export function useProjectEquipmentJournal(projectId: string) {
+export function useProjectEquipmentJournal(projectId: string, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ["equipment", "journal", { projectId }],
     queryFn: () => api.get<Equipment.JournalEntryDTO[]>(`/api/equipment/journal?projectId=${projectId}&limit=2000`),
   });

@@ -51,7 +51,10 @@ describe("B6 quick actions", () => {
     const actions = buildQuickActions(input, buildToday(input));
     expect(actions).toHaveLength(2);
     expect(actions[0]).toMatchObject({ ref: { kind: "warehouse", id: "a" } });
-    expect(actions[1]!.ref).toMatchObject({ kind: "project", tab: "bookings" });
+    expect(actions[1]).toMatchObject({ subtitle: "Без назначенных номеров: 2", ref: { kind: "project", tab: "bookings" } });
+    const onlyCounted = { ...input, planningSerialModels: new Set<string>() };
+    expect(buildQuickActions(onlyCounted, buildToday(onlyCounted))).toEqual([actions[0]]);
+    expect(buildToday({...onlyCounted, dashboard: dashboard({upcoming: [row(project("b", 30))]})}).readiness[0]).toMatchObject({ label: "Оборудование", value: "—", ok: true });
     const withChip = { ...input, dashboard: dashboard({ upcoming: [row(project("b", 30))], problems: [problem("1", "reservation_conflict", { projectId: "b" })] }) };
     expect(buildQuickActions(withChip, buildToday(withChip))).toEqual([]);
   });

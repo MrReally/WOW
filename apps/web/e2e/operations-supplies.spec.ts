@@ -7,7 +7,7 @@ const warehouse = { id: "w1", name: "Основной склад", isDefault: tr
 const item = { id: "i1", sku: "TAPE", name: "Гаффер-лента", kind: "supply", categoryId: null, groupName: null, measurementKind: "count", baseUnit: "roll", active: true, createdAt: at };
 const stock = { itemId: "i1", warehouseId: "w1", currentQty: 2, minimumQty: 5, maximumQty: 20, incomingQty: 0, needsReorder: true, recommendedOrderQty: 18, createdAt: at, updatedAt: at };
 
-async function open(page: Page, path: string, permissions: string[]) {
+async function open(page: Page, path: string, permissions: string[], withProgress = false) {
   const log: { method: string; path: string }[] = [];
   await page.route("**/api/**", async route => {
     const request = route.request();
@@ -18,8 +18,19 @@ async function open(page: Page, path: string, permissions: string[]) {
     if (p === "/api/app-settings/date-time") return route.fulfill({ json: { dateFormat: "DD.MM.YYYY", timeFormat: "24h" } });
     if (p === "/api/notifications") return route.fulfill({ json: [] });
     if (p === "/api/notifications/unread-count") return route.fulfill({ json: { count: 0 } });
-    if (p === "/api/projects" && url.searchParams.get("mine")) return route.fulfill({ json: [project] });
-    if (p === `/api/backoffice/projects/${projectId}` || p === `/api/projects/${projectId}`) return route.fulfill({ json: project });
+    const currentProject = withProgress ? { ...project, operationStage: "pickup" } : project;
+    if (p === "/api/projects" && url.searchParams.get("mine")) return route.fulfill({ json: [currentProject] });
+    if (p === `/api/backoffice/projects/${projectId}` || p === `/api/projects/${projectId}`) return route.fulfill({ json: currentProject });
+    if (withProgress) {
+      if (p.endsWith("/reservations")) return route.fulfill({ json: [{ id: "r", modelId: "m-par", qty: 14, resolvedUnitIds: ["par-1"], isReserve: false }] });
+      if (p === "/api/equipment/models") return route.fulfill({ json: [{ id: "m-par", name: "PAR", trackingMode: "serial" }] });
+      if (p === "/api/equipment/units") return route.fulfill({ json: [{ id: "par-1", modelId: "m-par", assetTag: "PAR-001", warehouseId: warehouse.id, status: "on_project", currentProjectId: projectId }] });
+      if (p.endsWith("/operation-unit-marks")) return route.fulfill({ json: [{ unitId: "par-1", stage: "pickup", status: "picked" }] });
+      if (p.endsWith("/contractor-items")) return route.fulfill({ json: [
+        { id: "c-par", name: "LED PAR от Лиса", kind: "equipment", qty: 8, orderId: null, receivedAt: null, returnedAt: null, contractorId: "lis" },
+      ] });
+      if (p === "/api/equipment/contractors") return route.fulfill({ json: [{ id: "lis", name: "Лис" }] });
+    }
     if (p === "/api/clients") return route.fulfill({ json: [{ id: "c1", name: "Клиент" }] });
     if (p === "/api/equipment/warehouses") return route.fulfill({ json: [warehouse] });
     if (p === "/api/catalog/items") return route.fulfill({ json: [item] });
@@ -28,7 +39,7 @@ async function open(page: Page, path: string, permissions: string[]) {
     if (p.startsWith("/api/equipment/")) return route.fulfill({ json: [] });
     return route.fulfill({ json: {} });
   });
-  await page.goto(path);
+  await page.goto(path, { waitUntil: "domcontentloaded" });
   return log;
 }
 
@@ -54,4 +65,17 @@ test("operations lists my projects, opens one inside v2 and leaves for the proje
   await page.getByRole("button", { name: "Проект", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/backoffice-v2/projects/${projectId}$`));
   await expect(page.getByRole("heading", { name: "Форум «Север-Энерго»" })).toBeVisible();
+});
+
+test("operations counts owned equipment and subcontractor handover separately without writes", async ({ page }) => {
+  const log = await open(page, `/backoffice-v2/operations/projects/${projectId}`, ["backoffice.access", "operations.view", "projects.view", "operations.contractor_turnover.view"], true);
+  const progress = page.getByRole("progressbar", { name: "Прогресс по оборудованию · Забор" });
+  await expect(progress).toHaveAttribute("value", "1");
+  await expect(progress).toHaveAttribute("max", "22");
+  await expect(page.getByText("Свой склад: забрано 1 из 14")).toBeVisible();
+  await expect(page.getByText("Подряд: принято 0 из 8")).toBeVisible();
+  await page.getByRole("button", { name: "Открыть подряд" }).click();
+  await expect(page.getByRole("tab", { name: "Подряд" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText("LED PAR от Лиса")).toBeVisible();
+  expect(log).toEqual([]);
 });

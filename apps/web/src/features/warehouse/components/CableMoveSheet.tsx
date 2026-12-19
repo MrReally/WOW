@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import type { Equipment } from "@sever/contracts";
 import { Sheet, Field, Input, Select, Button } from "../../../ui-kit/index.ts";
-import { useCableSettings, useModelStock, useModelStockAtWarehouse, useTransferQty, useRepairQty, useServiceQty, useSetModelStock } from "../hooks.ts";
+import { useModelStock, useModelStockAtWarehouse, useTransferQty, useRepairQty, useServiceQty } from "../hooks.ts";
 import { useSession } from "../../../app/session.ts";
-import { cableAttrs, formatCableModel } from "../cables.ts";
+import { cableAttrs, cableConnectorsLabel } from "../cables.ts";
 
 interface Props {
   model: Equipment.EquipmentModelDTO | null;
@@ -23,14 +23,19 @@ export function CableMoveSheet({ model, warehouses, selectedWarehouseId, onClose
   const transfer = useTransferQty();
   const repair = useRepairQty();
   const service = useServiceQty();
-  const cableSettings = useCableSettings(!!model && model.trackingMode === "cable");
   const [note, setNote] = useState("");
   const [cost, setCost] = useState("");
   const stock = useModelStock(model?.id ?? "", !!model);
   const warehouseStock = useModelStockAtWarehouse(model?.id ?? "", warehouseId, !!model && !!warehouseId);
   useEffect(() => {
-    if (!warehouseId && defaultWarehouse) setWarehouseId(defaultWarehouse);
-  }, [defaultWarehouse, warehouseId]);
+    if (!model) return;
+    setMode("transfer");
+    setWarehouseId(defaultWarehouse);
+    setToWarehouseId("");
+    setQty("1");
+    setNote("");
+    setCost("");
+  }, [model?.id, defaultWarehouse]);
 
   if (!model) return null;
   const available=warehouseStock.data?.inStock??stock.data?.inStock??0;
@@ -55,7 +60,7 @@ export function CableMoveSheet({ model, warehouses, selectedWarehouseId, onClose
   const warehouseOptions = warehouses.map((w) => ({ value: w.id, label: w.name }));
 
   return (
-    <Sheet open={!!model} onClose={onClose} title={model.trackingMode === "cable" ? formatCableModel(model, cableSettings.data?.nameFormat) : model.name}>
+    <Sheet open={!!model} onClose={onClose} title={model.name}>
       {stock.data && (
         <div className="card card--flat" style={{ marginBottom: 14 }}>
           <div className="card__subtitle" style={{ color: "var(--text2)" }}>
@@ -101,47 +106,33 @@ export function CableRow({
   model,
   warehouseId,
   onMove,
-  onEdit,
-  showStepper = false,
+  onReconcile,
   last,
 }: {
   model: Equipment.EquipmentModelDTO;
   warehouseId?: string | null;
-  onMove: () => void;
-  onEdit?: () => void;
-  showStepper?: boolean;
+  onMove?: () => void;
+  onReconcile?: () => void;
   last?: boolean;
 }) {
   const aggregateStock = useModelStock(model.id, !warehouseId);
   const scopedStock = useModelStockAtWarehouse(model.id, warehouseId ?? "", !!warehouseId);
-  const settings = useCableSettings(model.trackingMode === "cable");
-  const setStock = useSetModelStock();
   const stock = warehouseId ? scopedStock : aggregateStock;
   const attrs = cableAttrs(model);
-  const title = model.trackingMode === "cable" ? formatCableModel(model, settings.data?.nameFormat) : model.name;
-  const isExtension = attrs?.cableType?.toLowerCase() === "удлинитель";
-  const setTotal = (total: number) => setStock.mutate({ modelId: model.id, warehouseId: warehouseId || null, total: Math.max(stock.data?.onProjects ?? 0, total) });
+  const connectors = cableConnectorsLabel(attrs);
+  const isCable = model.trackingMode === "cable";
   return (
-    <div className={`lrow cable-list-row ${(showStepper || onEdit) ? "card--tappable" : ""}`} style={{ borderBottom: last ? "none" : undefined }} onClick={showStepper ? onMove : onEdit}>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div className="lrow__title">{isExtension ? model.name : title}</div>
-        <div className="lrow__detail">
-          {model.trackingMode === "cable" && attrs?.lengthM ? `${attrs.lengthM} м` : model.trackingMode === "cable" ? "кабель" : "количество"}
-          {stock.data ? ` · свободно ${stock.data.inStock} из ${stock.data.total}` : ""}
-          {isExtension ? " · удлинитель" : ""}
-        </div>
+    <div className="lrow cable-list-row warehouse-quantity-row" style={{ borderBottom: last ? "none" : undefined }}>
+      <div className="warehouse-quantity-row__details">
+        <div className="lrow__title">{model.name}</div>
+        {isCable && <div className="lrow__detail">Назначение: {attrs?.cableType || model.subtype || "не указано"}{attrs?.lengthM ? " · " + attrs.lengthM + " м" : ""}</div>}
+        {isCable && <div className="lrow__detail">Разъёмы: {connectors ?? "не указаны"}</div>}
+        <div className="lrow__detail">{stock.isError ? "Остаток не загружен" : stock.data ? "Доступно " + stock.data.inStock + " из " + stock.data.total : "Загрузка остатка…"}</div>
       </div>
-      {showStepper && stock.data ? (
-        <div className="quantity-stepper cable-row-stepper" aria-label={`Количество ${title}`} onClick={(event) => event.stopPropagation()}>
-          <button type="button" aria-label={`Уменьшить количество ${title}`} disabled={setStock.isPending || stock.data.total <= stock.data.onProjects} onClick={() => setTotal(stock.data!.total - 1)}>−</button>
-          <output>{stock.data.total}</output>
-          <button type="button" aria-label={`Увеличить количество ${title}`} disabled={setStock.isPending} onClick={() => setTotal(stock.data!.total + 1)}>+</button>
-        </div>
-      ) : (
-        <Button variant="secondary" style={{ height: 38, padding: "0 12px" }} onClick={(event) => { event.stopPropagation(); onMove(); }}>
-          Операции
-        </Button>
-      )}
+      {(onReconcile || onMove) && <div className="row warehouse-quantity-row__actions">
+        {onReconcile && <Button variant="secondary" onClick={onReconcile}>Сверить остаток</Button>}
+        {onMove && <Button variant="secondary" onClick={onMove}>Операции</Button>}
+      </div>}
     </div>
   );
 }

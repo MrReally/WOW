@@ -42,12 +42,14 @@ export function createApexService(deps: ApexDeps): ApexService {
     const now = Date.now();
     const dashboard = await service.dashboard(true);
     const rows = [...dashboard.current, ...dashboard.upcoming].filter(row => !row.project.startsAt || Date.parse(row.project.startsAt) <= now + 10 * 86_400_000);
-    const [assignmentList, reservationList, venueList] = await Promise.all([
+    const [assignmentList, reservationList, venueList, equipmentModels] = await Promise.all([
       Promise.all(rows.map(row => deps.projects.listAssignments(row.project.id).catch(() => []))),
       Promise.all(rows.map(row => deps.projects.listReservations(row.project.id).catch(() => []))),
       deps.venues ? deps.venues.list().catch(() => []) : Promise.resolve([]),
+      deps.equipment.listModels().catch(() => []),
     ]);
-    return { now, dashboard, assignments: new Map(rows.map((row, index) => [row.project.id, assignmentList[index]!])), reservations: new Map(rows.map((row, index) => [row.project.id, reservationList[index]!])), venues: new Map(venueList.map(venue => [venue.id, venue.name])) };
+    const planningSerialModels = new Set(equipmentModels.filter(model => model.trackingMode === "serial" && (model.effectiveReservationAssignmentMode ?? "planning") === "planning").map(model => model.id));
+    return { now, dashboard, planningSerialModels, assignments: new Map(rows.map((row, index) => [row.project.id, assignmentList[index]!])), reservations: new Map(rows.map((row, index) => [row.project.id, reservationList[index]!])), venues: new Map(venueList.map(venue => [venue.id, venue.name])) };
   };
   const service: ApexService = {
     async today() { return buildToday(await todayInput()); },

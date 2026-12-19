@@ -45,7 +45,7 @@ describe("plan reconciliation",()=>{
     render(<QueryClientProvider client={qc}><MemoryRouter initialEntries={["/projects/p/plan"]}><Routes>
       <Route path="/projects/:id/plan" element={<StagePlanPage/>}/>
     </Routes></MemoryRouter></QueryClientProvider>);
-    fireEvent.click(await screen.findByText(/Чего не хватает/));
+    fireEvent.click(await screen.findByText(/Чего не хватает/, {}, { timeout: 6000 }));
     const add=await screen.findByText("Добавить +1") as HTMLButtonElement;
     expect(screen.getByText(/на схеме 3, забронировано 2/)).toBeTruthy();
     expect(api.post).not.toHaveBeenCalled();

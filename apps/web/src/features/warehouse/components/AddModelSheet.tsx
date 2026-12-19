@@ -12,9 +12,11 @@ interface Props {
   models: Equipment.EquipmentModelDTO[];
   units?: Equipment.EquipmentUnitDTO[];
   zones?: Equipment.StorageZoneDTO[];
+  fixedModel?: Equipment.EquipmentModelDTO;
+  selectedWarehouseId?: string;
 }
 
-export function AddModelSheet({ open, onClose, types, models, units = [], zones = [] }: Props) {
+export function AddModelSheet({ open, onClose, types, models, units = [], zones = [], fixedModel, selectedWarehouseId }: Props) {
   const createType = useCreateType();
   const createModel = useCreateModel();
   const createUnit = useCreateUnit();
@@ -23,7 +25,7 @@ export function AddModelSheet({ open, onClose, types, models, units = [], zones 
   const cableSettings = useCableSettings(open);
   const categories=useCategories();
 
-  const [tab, setTab] = useState<"type" | "model" | "unit">("model");
+  const [tab, setTab] = useState<"type" | "model" | "unit">(fixedModel ? "unit" : "model");
 
   // type form
   const [typeName, setTypeName] = useState("");
@@ -61,13 +63,16 @@ export function AddModelSheet({ open, onClose, types, models, units = [], zones 
   const [rangeEnd, setRangeEnd] = useState("");
   const [creatingUnits, setCreatingUnits] = useState(false);
   const [unitError, setUnitError] = useState("");
-  const [warehouseId, setWarehouseId] = useState("");
+  const [createdTags, setCreatedTags] = useState<string[]>([]);
+  const [copyStatus, setCopyStatus] = useState("");
+  const [savedStock, setSavedStock] = useState<number | null>(null);
+  const [warehouseId, setWarehouseId] = useState(selectedWarehouseId ?? "");
   const [stockQty, setStockQty] = useState("");
 
   // Unit creation should require an explicit model pick; otherwise it is too
   // easy to create an item under the first model by accident.
   const effTypeId = typeId || types[0]?.id || "";
-  const effModelId = modelId;
+  const effModelId = fixedModel?.id ?? modelId;
   const selectedType = types.find((t) => t.id === effTypeId);
   const parsedInitialUnitCount = Number(initialUnitCount);
   const initialUnitCountValid = initialUnitCount.trim() !== "" && Number.isInteger(parsedInitialUnitCount) && parsedInitialUnitCount >= 0 && parsedInitialUnitCount <= 999;
@@ -88,7 +93,7 @@ export function AddModelSheet({ open, onClose, types, models, units = [], zones 
     const mode = m.trackingMode === "cable" ? " · кабель" : m.trackingMode === "quantity" ? " · количество" : "";
     return `${base}${mode}`;
   };
-  const selectedModel = models.find((m) => m.id === effModelId);
+  const selectedModel = fixedModel ?? models.find((m) => m.id === effModelId);
   const modelTags = units.filter((unit) => unit.modelId === effModelId).map((unit) => unit.assetTag);
   const existingTags = new Set(units.map((unit) => unit.assetTag));
   const prefixGroups = new Map<string, { max: number; width: number }>();
@@ -100,11 +105,17 @@ export function AddModelSheet({ open, onClose, types, models, units = [], zones 
   }
   const formatTag = (prefix: string, number: number, width: number) => `${prefix}${String(number).padStart(width, "0")}`;
   const createTags = async (tags: string[]) => {
-    if (!effModelId || creatingUnits || tags.length === 0) return;
+    if (!effModelId || (fixedModel && !effWarehouseId) || creatingUnits || tags.length === 0) return;
     setUnitError("");
+    setCreatedTags([]);
+    setCopyStatus("");
     setCreatingUnits(true);
+    const saved: string[] = [];
     try {
-      for (const tag of tags) await createUnit.mutateAsync({ modelId: effModelId, assetTag: tag });
+      for (const tag of tags) {
+        const unit = await createUnit.mutateAsync({ modelId: effModelId, assetTag: tag, ...(fixedModel ? { warehouseId: effWarehouseId } : {}) });
+        saved.push(unit.assetTag);
+      }
       setAssetTag("");
       setPrefixCounts({});
       setCustomPrefix("");
@@ -113,6 +124,7 @@ export function AddModelSheet({ open, onClose, types, models, units = [], zones 
     } catch {
       setUnitError("Не все единицы созданы. Проверьте список и повторите оставшиеся номера.");
     } finally {
+      setCreatedTags(saved);
       setCreatingUnits(false);
     }
   };
@@ -124,6 +136,9 @@ export function AddModelSheet({ open, onClose, types, models, units = [], zones 
   const warehouseList = warehouses.data ?? [];
   const effWarehouseId = warehouseId || warehouseList.find((w) => w.isDefault)?.id || warehouseList[0]?.id || "";
   const scopedStock = useModelStockAtWarehouse(effModelId, effWarehouseId, selectedModel?.trackingMode === "quantity" || selectedModel?.trackingMode === "cable");
+  const stockAmount = Number(stockQty);
+  const unavailable = scopedStock.data ? Math.max(0, scopedStock.data.total - scopedStock.data.inStock) : 0;
+  const stockValid = /^\d+$/.test(stockQty.trim()) && Number.isSafeInteger(stockAmount) && stockAmount >= unavailable;
 
   useEffect(() => {
     if ((selectedModel?.trackingMode === "quantity" || selectedModel?.trackingMode === "cable") && scopedStock.data) {
@@ -211,8 +226,8 @@ export function AddModelSheet({ open, onClose, types, models, units = [], zones 
   };
 
   return (
-    <Sheet open={open} onClose={onClose} title="Добавить">
-      <div className="row" style={{ marginBottom: "var(--space-4)" }}>
+    <Sheet open={open} onClose={onClose} title={fixedModel ? fixedModel.trackingMode === "serial" ? "Добавить единицу" : "Сверить остаток" : "Добавить"}>
+      {!fixedModel && <div className="row" style={{ marginBottom: "var(--space-4)" }}>
         <Button variant={tab === "type" ? "primary" : "secondary"} onClick={() => setTab("type")}>
           Тип
         </Button>
@@ -222,7 +237,7 @@ export function AddModelSheet({ open, onClose, types, models, units = [], zones 
         <Button variant={tab === "unit" ? "primary" : "secondary"} onClick={() => setTab("unit")}>
           Единица
         </Button>
-      </div>
+      </div>}
 
       {tab === "type" && (
         <>
@@ -368,7 +383,17 @@ export function AddModelSheet({ open, onClose, types, models, units = [], zones 
 
       {tab === "unit" && (
         <>
-          <Field label="Модель">
+          {createdTags.length > 0 && <div className="card card--flat">
+            <p role="status" className="card__title">{createdTags.length === 1 ? createdTags[0] + " создан" : "Создано единиц: " + createdTags.length}</p>
+            <Field label="Созданные номера"><Input readOnly value={createdTags.join(", ")} onFocus={(event) => event.target.select()} /></Field>
+            <Button variant="secondary" onClick={() => {
+              if (!navigator.clipboard?.writeText) { setCopyStatus("Выделите и скопируйте номера вручную"); return; }
+              void navigator.clipboard.writeText(createdTags.join("\n"))
+                .then(() => setCopyStatus("Скопировано"), () => setCopyStatus("Выделите и скопируйте номера вручную"));
+            }}>Копировать {createdTags.length === 1 ? "номер" : "номера"}</Button>
+            {copyStatus && <p role="status" className="card__subtitle">{copyStatus}</p>}
+          </div>}
+          {fixedModel ? <Field label="Модель"><Input value={modelLabel(fixedModel)} readOnly /></Field> : <Field label="Модель">
             <Input
               value={modelSearch}
               onChange={(e) => pickModelBySearch(e.target.value)}
@@ -384,32 +409,48 @@ export function AddModelSheet({ open, onClose, types, models, units = [], zones 
                 <option key={m.id} value={modelLabel(m)} />
               ))}
             </datalist>
-          </Field>
+          </Field>}
           {selectedModel?.trackingMode === "quantity" || selectedModel?.trackingMode === "cable" ? (
             <>
               <Field label="Склад">
                 <Select
                   value={effWarehouseId}
-                  onChange={(e) => setWarehouseId(e.target.value)}
+                  disabled={setModelStock.isPending}
+                  onChange={(e) => { setWarehouseId(e.target.value); setSavedStock(null); setUnitError(""); setStockQty(""); }}
                   options={warehouseList.map((w) => ({ value: w.id, label: w.isDefault ? `${w.name} ★` : w.name }))}
                 />
               </Field>
-              <Field label="Количество">
-                <Input type="number" value={stockQty} onChange={(e) => setStockQty(e.target.value)} placeholder="40" />
+              <Field label="Общее количество">
+                <Input type="number" min={unavailable} step={1} value={stockQty} disabled={setModelStock.isPending || !scopedStock.data} onChange={(e) => { setStockQty(e.target.value); setSavedStock(null); setUnitError(""); }} placeholder="40" />
               </Field>
               <p className="card__subtitle">
                 {selectedModel.trackingMode === "cable" ? "Кабели" : "Количественные позиции"} хранятся количеством по модели, без инвентарных номеров.
               </p>
+              {scopedStock.data && <p className="card__subtitle">По учёту: {scopedStock.data.total} всего, {scopedStock.data.inStock} доступно. В общее количество входят выданные и недоступные единицы.</p>}
+              {stockQty !== "" && !stockValid && <p role="alert" className="card__subtitle">Введите целое число не меньше {unavailable}.</p>}
+              {scopedStock.isError && <p role="alert" className="card__subtitle">Не удалось загрузить остаток по складу.</p>}
+              {unitError && <p role="alert" className="card__subtitle">{unitError}</p>}
+              {savedStock !== null && <p role="status" className="card__subtitle">Остаток сохранён: {savedStock} шт.</p>}
               <Button
                 block
-                disabled={!effModelId || !effWarehouseId || stockQty === "" || setModelStock.isPending}
-                onClick={() => setModelStock.mutate({ modelId: effModelId, total: Math.max(0, Math.trunc(Number(stockQty) || 0)), warehouseId: effWarehouseId })}
+                disabled={!effModelId || !effWarehouseId || !scopedStock.data || scopedStock.isFetching || !stockValid || setModelStock.isPending || stockAmount === scopedStock.data.total}
+                onClick={() => {
+                  setUnitError("");
+                  setModelStock.mutate({ modelId: effModelId, total: stockAmount, warehouseId: effWarehouseId, zoneId: scopedStock.data?.zoneId }, {
+                    onSuccess: (stock) => setSavedStock(stock.total),
+                    onError: () => setUnitError("Не удалось сохранить остаток. Проверьте данные и повторите."),
+                  });
+                }}
               >
                 Сохранить количество
               </Button>
             </>
           ) : (
             <>
+              {fixedModel && <Field label="Склад">
+                <Select value={effWarehouseId} disabled={creatingUnits} onChange={(event) => setWarehouseId(event.target.value)}
+                  options={warehouseList.map((w) => ({ value: w.id, label: w.isDefault ? w.name + " ★" : w.name }))} />
+              </Field>}
               {serialModels.length === 0 && countedModels.length > 0 && (
                 <p className="card__subtitle">Для количественных позиций и кабелей используйте остаток, серийные единицы не нужны.</p>
               )}
@@ -418,7 +459,7 @@ export function AddModelSheet({ open, onClose, types, models, units = [], zones 
               </Field>
               <Button
                 block
-                disabled={!assetTag.trim() || !effModelId || creatingUnits || createUnit.isPending}
+                disabled={!assetTag.trim() || !effModelId || (fixedModel && !effWarehouseId) || creatingUnits || createUnit.isPending}
                 onClick={() => void createTags([assetTag.trim()])}
               >
                 Создать единицу
@@ -434,7 +475,7 @@ export function AddModelSheet({ open, onClose, types, models, units = [], zones 
                       <div className="row">
                         <span style={{ flex: 1, alignSelf: "center", overflowWrap: "anywhere" }}>{prefix}…</span>
                         <Input aria-label={`Количество для ${prefix}`} type="number" min="1" max="999" placeholder="Кол-во" value={prefixCounts[prefix] ?? ""} onChange={(event) => setPrefixCounts((previous) => ({ ...previous, [prefix]: event.target.value }))} style={{ width: 100 }} />
-                        <Button disabled={!valid || creatingUnits || tags.some((tag) => existingTags.has(tag))} onClick={() => void createTags(tags)}>Создать</Button>
+                        <Button disabled={!valid || (fixedModel && !effWarehouseId) || creatingUnits || tags.some((tag) => existingTags.has(tag))} onClick={() => void createTags(tags)}>Создать</Button>
                       </div>
                       {valid && <p className="card__subtitle">Создадутся {tags[0]} — {tags[tags.length - 1]}</p>}
                     </div>;
@@ -456,7 +497,7 @@ export function AddModelSheet({ open, onClose, types, models, units = [], zones 
                   const tags = valid ? Array.from({ length: end - start + 1 }, (_, index) => formatTag(customPrefix.trim(), start + index, width)) : [];
                   return <>
                     {valid && <p className="card__subtitle">Создадутся {tags[0]} — {tags[tags.length - 1]} ({tags.length} шт.)</p>}
-                    <Button block disabled={!valid || creatingUnits || tags.some((tag) => existingTags.has(tag))} onClick={() => void createTags(tags)}>Создать диапазон</Button>
+                    <Button block disabled={!valid || (fixedModel && !effWarehouseId) || creatingUnits || tags.some((tag) => existingTags.has(tag))} onClick={() => void createTags(tags)}>Создать диапазон</Button>
                   </>;
                 })()}
               </div>}

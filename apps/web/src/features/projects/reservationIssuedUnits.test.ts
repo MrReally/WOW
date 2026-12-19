@@ -22,9 +22,9 @@ const unit = (id: string, currentProjectId: string | null): Equipment.EquipmentU
 });
 
 describe("issuedUnitsForReservation", () => {
-  it("provides an explicit English explanation for the delete protection", () => {
+  it("explains in Russian why stage marks protect a reservation from deletion", () => {
     expect(ISSUED_RESERVATION_DELETE_ERROR).toBe(
-      "This reservation cannot be deleted because equipment assigned to it is currently issued to this project. Return the equipment before deleting the reservation.",
+      "Бронь нельзя удалить, если у закреплённого оборудования есть отметки на этапах.",
     );
   });
 

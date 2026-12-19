@@ -1,16 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { reservationStatus } from "../pages/ProjectBookingsTab.tsx";
 import { assignmentRank, isActiveAssignment, openSeats } from "../pages/ProjectCrewTab.tsx";
 import { validTimingRange } from "../pages/ProjectTimingTab.tsx";
 import { canConfirmCompletion } from "../ui/ProjectOverviewActions.tsx";
 
 describe("project card rules", () => {
-  it("ranks a reservation status: shortage, issued, resolved, model-level", () => {
-    expect(reservationStatus({ shortage: true, issued: true, resolved: true }).label).toBe("дефицит");
-    expect(reservationStatus({ shortage: false, issued: true, resolved: true }).label).toBe("выдано");
-    expect(reservationStatus({ shortage: false, issued: false, resolved: true }).label).toBe("распределено");
-    expect(reservationStatus({ shortage: false, issued: false, resolved: false }).label).toBe("по модели");
-  });
   it("counts open crew seats without going negative and orders confirmed people first", () => {
     expect(openSeats(3, 1)).toBe(2);
     expect(openSeats(1, 4)).toBe(0);

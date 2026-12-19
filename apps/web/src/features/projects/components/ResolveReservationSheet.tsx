@@ -60,7 +60,6 @@ export function ResolveReservationSheet({ reservation, model, onClose }: Props) 
   const list = visibleUnits.filter((unit) => equipmentUnitMatches(unit, q, { models: model ? [model] : [], types: types.data ?? [], units: visibleUnits, zones: zones.data ?? [] }));
   const visibleUnitIds = new Set(visibleUnits.map((unit) => unit.id));
   const effectiveSelected = new Set([...selected].filter((unitId) => visibleUnitIds.has(unitId)));
-  const enough = effectiveSelected.size === reservation.qty;
 
   return (
     <Sheet open={!!reservation} onClose={close} title={`Распределить · ${modelName}`}>
@@ -120,7 +119,7 @@ export function ResolveReservationSheet({ reservation, model, onClose }: Props) 
       )}
       <div style={{ marginTop: 14 }}>
         <Button block disabled={effectiveSelected.size === 0 || resolve.isPending} onClick={() => resolve.mutate({ id: reservation.id, unitIds: [...effectiveSelected] }, { onSuccess: close })}>
-          {enough ? `Распределить ${effectiveSelected.size}` : `Распределить ${effectiveSelected.size} / ${reservation.qty}`}
+          {resolve.isPending ? "Сохраняю…" : `Распределить ${effectiveSelected.size} / ${reservation.qty}`}
         </Button>
       </div>
     </Sheet>

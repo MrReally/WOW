@@ -48,6 +48,7 @@ import {
   useProjectSeries,
   useProjectSeriesOccurrences,
 } from "./hooks.ts";
+import { ReservationEquipmentState } from "./ReservationEquipmentState.tsx";
 import { ResolveReservationSheet } from "./components/ResolveReservationSheet.tsx";
 import { EditProjectSheet } from "./components/EditProjectSheet.tsx";
 import { DuplicateProjectSheet } from "./components/DuplicateProjectSheet.tsx";
@@ -534,27 +535,20 @@ export function ProjectDetailPage({ projectId, embedded = false }: { projectId?:
         <div className="stack">
           {(reservations.data ?? []).map((r) => {
             const reservationModel = (models.data ?? []).find(model => model.id === r.modelId);
-            const requiresPlanningAssignment = reservationModel?.trackingMode === "serial" && (reservationModel.effectiveReservationAssignmentMode ?? "planning") === "planning";
-            const assignInOperations = reservationModel?.trackingMode === "serial" && reservationModel.effectiveReservationAssignmentMode === "operations";
             const unit = (uid: string) => (allUnits.data ?? []).find((u) => u.id === uid);
             const visibleResolvedUnitIds = r.resolvedUnitIds.filter((uid) => {
               const assignedUnit = unit(uid);
               return !assignedUnit || isUnitVisibleForProject(assignedUnit, p);
             });
-            const resolved = visibleResolvedUnitIds.length > 0;
             const unitTag = (uid: string) => unit(uid)?.assetTag ?? uid.slice(0, 6);
             const issuedUnits = issuedUnitsForReservation(r, allUnits.data ?? []);
             const issuedCount = issuedUnits.length;
-            const issued = issuedCount >= r.qty;
             const shownIds = [...new Set([...visibleResolvedUnitIds, ...issuedUnits.map((u) => u.id)])];
             const availability = reservationAvailabilities.data?.[r.id];
             return (
               <Card key={r.id}>
                 <div className="row row--between">
                   <p className="card__title">{modelName(r.modelId)} × {r.qty}</p>
-                  <StatusBadge tone={availability?.shortage ? "warn" : issued ? "warn" : resolved ? "ok" : "info"}>
-                    {availability?.shortage ? "дефицит" : issued ? "выдано" : resolved ? "распределено" : "по модели"}
-                  </StatusBadge>
                 </div>
                 {r.isReserve && <Chip label="ЭКСПЛУАТАЦИОННЫЙ ЗАПАС · не подключать · не в счёт" tone="warn" />}
                 {(!r.startsAt || !r.endsAt) && (
@@ -562,13 +556,8 @@ export function ProjectDetailPage({ projectId, embedded = false }: { projectId?:
                     Дата проекта не указана — наличие необходимо будет подтвердить отдельно.
                   </p>
                 )}
-                {availability && (
-                  <ReservationAvailabilityLine availability={availability} compact />
-                )}
-                {assignInOperations && <p className="card__subtitle" style={{ marginTop: 8 }}>Конкретные номера отмечаются по факту на этапе «Забор» в Operations.</p>}
-                {issuedCount > 0 && (
-                  <p className="card__subtitle">выдано {Math.min(issuedCount, r.qty)}/{r.qty}</p>
-                )}
+                <ReservationEquipmentState project={p} reservation={r} model={reservationModel} availability={availability} units={allUnits.data}
+                  assigned={shownIds.length} issued={issuedCount} canAssign={canReserve} onAssign={() => setResolving(r)} />
                 {shownIds.length > 0 && (
                   <div className="row" style={{ flexWrap: "wrap", gap: 6, marginTop: 8 }}>
                     {shownIds.map((uid) => (
@@ -594,9 +583,6 @@ export function ProjectDetailPage({ projectId, embedded = false }: { projectId?:
                     >
                       Сохранить количество
                     </Button>
-                    {requiresPlanningAssignment && <Button variant="secondary" block disabled={issued || !r.startsAt || !r.endsAt} onClick={() => setResolving(r)}>
-                      {resolved ? "Изменить" : "Распределить"}
-                    </Button>}
                     <button
                       className="icon-btn icon-btn--danger"
                       aria-label="Удалить бронь"

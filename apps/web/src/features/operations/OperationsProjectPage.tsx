@@ -37,6 +37,8 @@ import {
 } from "./hooks.ts";
 import { isUnitVisibleForProject } from "../projects/reservationUnitAvailability.ts";
 import { MapRouteButton } from "./components/MapRouteButton.tsx";
+import { contractorProgress, warehouseProgress, type EquipmentProgress, type TrackedEquipmentStage } from "./equipmentProgress.ts";
+import "./equipmentProgress.css";
 
 type OperationsTab = "turnover" | "contractors" | "timing" | "finance";
 
@@ -172,6 +174,12 @@ export function OperationsProjectPage({ projectId: projectIdOverride }: { projec
   const visibleTimings = seesWholeTiming && timingMode === "all" ? allTimings : myTimings;
   const activeTiming = currentTiming(visibleTimings);
   const venue = project.data.venueId ? (venues.data ?? []).find((item) => item.id === project.data?.venueId) : null;
+  const contractorReceptionStage = activeStage === "pickup" || activeStage === "delivery" || activeStage === "return";
+  const supplierProgressUnavailable = canViewContractorTurnover && contractorReceptionStage &&
+    (contractorOrders.data === undefined || (activeStage !== "delivery" && contractorItems.data === undefined));
+  const supplierProgress = canViewContractorTurnover && contractorReceptionStage && !supplierProgressUnavailable
+    ? contractorProgress(activeStage, contractorOrders.data ?? [], contractorItems.data ?? [], stageOrder.includes("delivery"))
+    : null;
   const contractorIssues = new Set<string>();
   if (canViewContractorTurnover) {
     for (const order of contractorOrders.data ?? []) if (!order.returnCompletedAt) contractorIssues.add(order.contractorId);
@@ -233,7 +241,7 @@ export function OperationsProjectPage({ projectId: projectIdOverride }: { projec
             {canOpenProject && <Button block variant="secondary" onClick={() => navigate(`/projects/${id}`)}>Проект</Button>}
           </div>
         )}
-        {!project.data.warehouseTurnoverCompletedAt && <StageEquipmentPanel projectId={id} venueId={project.data.venueId} stage={activeStage} />}
+        {!project.data.warehouseTurnoverCompletedAt && <StageEquipmentPanel projectId={id} venueId={project.data.venueId} stage={activeStage} supplierProgress={supplierProgress} supplierProgressUnavailable={supplierProgressUnavailable} onOpenContractors={() => setActiveTab("contractors")} />}
         <TaskBoard projectId={id} canManage={canManage} canListPeople={canListPeople} currentUser={user ?? null} />
         <SectionHead label="Этап" />
         <Card>
@@ -470,7 +478,50 @@ function StageHistory({
   );
 }
 
-function StageEquipmentPanel({ projectId, venueId, stage }: { projectId: string; venueId: string | null; stage: Projects.ProjectChecklistGroup }) {
+const progressStageLabels: Record<TrackedEquipmentStage, string> = {
+  prep: "Сложено",
+  pickup: "Забрано",
+  delivery: "Доставлено",
+  mount: "Монтаж отмечен",
+  dismantle: "Собрано",
+  return: "Возвращено",
+};
+
+export function StageProgressCard({ stage, owned, supplier, supplierUnavailable, onOpenContractors }: {
+  stage: TrackedEquipmentStage;
+  owned: EquipmentProgress | null;
+  supplier: EquipmentProgress | null;
+  supplierUnavailable: boolean;
+  onOpenContractors: () => void;
+}) {
+  if (!owned?.total && !supplier?.total && !supplierUnavailable) return null;
+  const done = (owned?.done ?? 0) + (supplier?.done ?? 0);
+  const total = (owned?.total ?? 0) + (supplier?.total ?? 0);
+  const label = progressStageLabels[stage];
+  const completeData = owned !== null && !supplierUnavailable;
+  return <Card className="operations-equipment-progress">
+    <div className="row row--between">
+      <p className="card__title">Прогресс по оборудованию</p>
+      {completeData && total > 0 && <strong>{done} из {total}</strong>}
+    </div>
+    {completeData && total > 0 && <progress aria-label={`Прогресс по оборудованию · ${stageLabel[stage]}`} max={total} value={done} />}
+    <div className="row operations-equipment-progress__details">
+      {!!owned?.total && <span>Свой склад: {label.toLowerCase()} {owned.done} из {owned.total}</span>}
+      {!!supplier?.total && <span>Подряд: {stage === "return" ? "возвращено" : "принято"} {supplier.done} из {supplier.total}</span>}
+      {!!supplier?.total && <button type="button" className="operations-equipment-progress__link" onClick={onOpenContractors}>Открыть подряд</button>}
+      {supplierUnavailable && <span>Данные по подряду пока недоступны</span>}
+    </div>
+  </Card>;
+}
+
+function StageEquipmentPanel({ projectId, venueId, stage, supplierProgress, supplierProgressUnavailable, onOpenContractors }: {
+  projectId: string;
+  venueId: string | null;
+  stage: Projects.ProjectChecklistGroup;
+  supplierProgress: EquipmentProgress | null;
+  supplierProgressUnavailable: boolean;
+  onOpenContractors: () => void;
+}) {
   const navigate = useLegacyNavigate();
   const { can } = useSession();
   const reservations = useReservations(projectId);
@@ -496,8 +547,7 @@ function StageEquipmentPanel({ projectId, venueId, stage }: { projectId: string;
   const [issueWarehouseByModel, setIssueWarehouseByModel] = useState<Record<string,string>>({});
   const [actualUnitIdsByReservation, setActualUnitIdsByReservation] = useState<Record<string, string[]>>({});
   const [actualQuantityByModel, setActualQuantityByModel] = useState<Record<string, string>>({});
-  const shouldShow = stage !== "show";
-  if (!shouldShow) return null;
+  if (stage === "show") return null;
 
   const modelName = (modelId: string) => {
     const model = models.data?.find((item) => item.id === modelId);
@@ -562,6 +612,38 @@ function StageEquipmentPanel({ projectId, venueId, stage }: { projectId: string;
               ? "Забрать"
               : "Собрать";
   const actions = stageMarkActions[stage] ?? [];
+  const progressDataAvailable = reservations.data !== undefined && models.data !== undefined && units.data !== undefined &&
+    marks.data !== undefined && (stage !== "pickup" && stage !== "return" || journal.data !== undefined);
+  const planSerial = (reservations.data ?? []).reduce((count, row) => count + (serialModelIds.has(row.modelId) ? row.qty : 0), 0);
+  const progressSerial = resolved.flatMap(row => row.unit ? [{ id: row.unit.id, isReserve: row.isReserve,
+    statuses: (marksByUnit.get(row.unit.id) ?? []).map(mark => mark.status) }] : []);
+  // Returning only makes sense for equipment actually issued. Include returned legacy extras,
+  // even after the unit itself leaves this project's list of currently issued units.
+  const currentIssuedIds = new Set((units.data ?? []).filter(unit => unit.status === "on_project" && unit.currentProjectId === projectId).map(unit => unit.id));
+  const returnMovements = new Map<string, Equipment.JournalEntryDTO>();
+  if (stage === "return") {
+    for (const entry of journal.data ?? []) {
+      if (!entry.unitId || !["issued", "returned", "return_incomplete", "return_reversed"].includes(entry.action)) continue;
+      const previous = returnMovements.get(entry.unitId);
+      if (!previous || Date.parse(entry.at) > Date.parse(previous.at)) returnMovements.set(entry.unitId, entry);
+    }
+  }
+  const returnSerialIds = new Set([...currentIssuedIds, ...returnMovements.keys(), ...(marks.data ?? []).filter(mark =>
+    (mark.stage === "pickup" && mark.status === "picked") || (mark.stage === "return" && mark.status === "returned"),
+  ).map(mark => mark.unitId)]);
+  const returnSerial = [...returnSerialIds].map(unitId => {
+    const movement = returnMovements.get(unitId);
+    const statuses = (marksByUnit.get(unitId) ?? []).map(mark => mark.status);
+    // A partial-return entry for a returned serial moves it to stock. Missing items have no destination status.
+    if (!statuses.includes("returned") &&
+      (movement?.action === "returned" || (movement?.action === "return_incomplete" && movement.toStatus === "in_stock"))) statuses.push("returned");
+    return { id: unitId, isReserve: false, statuses };
+  });
+  const ownedProgress = progressDataAvailable
+    ? warehouseProgress(stage, stage === "return" ? returnSerial : progressSerial,
+      stage === "return" ? 0 : planSerial + issuedExtras.filter(row => !!row.unit && !assignedUnitIds.has(row.unit.id)).length,
+      quantityNeeds, journal.data ?? [])
+    : null;
   const markUnit = (unitId: string, status: Projects.OperationUnitMarkStatus, active: boolean, note?: string | null) => {
     if (stage === "return" && status === "returned" && active) {
       reverseReturn.mutate({ unitId });
@@ -595,6 +677,7 @@ function StageEquipmentPanel({ projectId, venueId, stage }: { projectId: string;
 
   return (
     <>
+      <StageProgressCard stage={stage} owned={ownedProgress} supplier={supplierProgress} supplierUnavailable={supplierProgressUnavailable} onOpenContractors={onOpenContractors} />
       <SectionHead label="По приборам" meta={title} />
       <div className="stack">
         {reservations.isLoading || models.isLoading || units.isLoading || warehouses.isLoading || venues.isLoading || marks.isLoading || journal.isLoading ? (
