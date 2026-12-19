@@ -44,12 +44,12 @@ export function useMountFixture(projectId: string) {
 }
 
 export function usePlanFiles() {
-  const catalog = useMutation({ mutationFn: () => api.get<Plans.PlanCatalog>("/api/plans/catalog") });
+  const catalog = useMutation({ mutationFn: (projectId:string) => api.get<Plans.PlanCatalog>("/api/plans/catalog?projectId="+encodeURIComponent(projectId)) });
   const preview = useMutation({ mutationFn: (file: Plans.PlanFile) => api.post<Plans.ImportCheck>("/api/plans/preview",file) });
   const delivery = useMutation({
     retry: false,
     mutationFn: (document: Plans.DocumentRequest) =>
-      api.post<{filename:string}>("/api/plans/document", {document,initData:platform.initData}),
+      api.post<{filename:string;availabilityWindow?:Plans.PlanCatalog["availabilityWindow"]}>("/api/plans/document", {document,initData:platform.initData}),
   });
   return {catalog,preview,delivery,telegram:platform.kind === "telegram"};
 

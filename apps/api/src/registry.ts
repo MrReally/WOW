@@ -89,7 +89,12 @@ export function createModules(bus: EventBus = new EventBus()) {
   });
   const plans = createPlansModule(pool, async (projectId, userId) =>
     !!(await projects.service.getAvailabilityProjectContext(projectId, userId))?.assigned, () => equipment.service.listModels(),
-    async id => (await projects.service.getProject(id))?.venueId ?? null, async id => !!await venues.service.get(id));
+    async id => (await projects.service.getProject(id))?.venueId ?? null, async id => !!await venues.service.get(id),
+    {
+      project: (id,userId) => projects.service.getProjectReadOnly(id,userId),
+      capacity: models => equipment.service.planningCapacity(models),
+      availability: (...args) => projects.service.catalogAvailability(...args),
+    });
   bus.on("project.duplicated", async (event) => {
     await plans.service.copyCurrentPlan(event.sourceProjectId, event.projectId);
   });

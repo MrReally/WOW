@@ -756,6 +756,8 @@ export interface ProjectsService {
   /** Reservations overlapping [from,to] for a model — used for conflict checks. */
   findOverlapping(modelId: ID, from: ISODateTime, to: ISODateTime): Promise<ReservationDTO[]>;
   addPlanBooking(input: PlanBookingInput): Promise<ReservationDTO>;
+  catalogAvailability(projectId: ID, from: ISODateTime, to: ISODateTime,
+    capacity:Map<ID,import("./equipment.js").PlanningCapacity>,asOf:ISODateTime): Promise<Map<ID,number|null>>;
   reservationAvailability(modelId: ID, from: ISODateTime, to: ISODateTime): Promise<ReservationAvailabilityDTO>;
 
   // Timings + assignments

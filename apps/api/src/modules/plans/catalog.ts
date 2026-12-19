@@ -1,6 +1,39 @@
+import { AppSettings } from "@sever/contracts";
 import type { Equipment, Plans } from "@sever/contracts";
 
 const key = (s:string) => s.normalize("NFKC").trim().toLowerCase().replace(/\s+/g," ");
+
+// Accept legacy extension codes without treating a connector name as a cable.
+function cableOrExtension(model:Equipment.EquipmentModelDTO) {
+  if (model.trackingMode==="cable") return true;
+  const attrs=model.attrs;
+  if (attrs && (typeof attrs.cableType==="string" || attrs.lengthM!=null)) return true;
+  const name=key(model.name);
+  return /^e-?\s*\d+(?:[.,]\d+)?\s*m\s*(?:\d+\s*s\b|\d+\s*[xх×*]\s*\d+(?:[.,]\d+)?\b)/iu.test(name)
+    || /^(?:удлинител[ьяеи]|кабель|extension (?:cord|cable|lead)|power cable)(?:\s|$)/iu.test(name);
+}
+
+export async function exportCatalog(models:Equipment.EquipmentModelDTO[], sources:Plans.CatalogSources,
+  project:NonNullable<Awaited<ReturnType<Plans.CatalogSources["project"]>>>, now=new Date()) {
+  const catalog=buildCatalog(models);
+  const {startsAt,endsAt}=project;
+  const asOf=now.toISOString();
+  const status=project.status==="cancelled"?"cancelled":!startsAt || !endsAt?"missing_dates":
+    !(Date.parse(startsAt)<Date.parse(endsAt))?"invalid_dates":Date.parse(endsAt)<=+now?"historical":"forecast";
+  catalog.availabilityWindow={startsAt,endsAt,asOf,timeZone:AppSettings.SEVER_TIME_ZONE,status};
+  if(status!=="forecast" || !startsAt || !endsAt) return catalog;
+  const cables=models.filter(m=>!m.archivedAt && cableOrExtension(m));
+  if(!cables.length) return catalog;
+  const capacity=await sources.capacity(cables);
+  const quantities=await sources.availability(project.id,startsAt,endsAt,capacity,asOf);
+  for(const model of catalog.models){
+    if(!capacity.has(model.modelId)) continue;
+    const qty=quantities.get(model.modelId);
+    if(qty==null) model.availabilityReason="unverified_handover";
+    else model.projectAvailableQuantity=qty;
+  }
+  return catalog;
+}
 
 export function buildCatalog(models:Equipment.EquipmentModelDTO[]): Plans.PlanCatalog {
   return {format:"sever.catalog.v1", models:models.filter(m=>!m.archivedAt).map(m=>{

@@ -1,3 +1,4 @@
+import { planningCapacity } from "./planningCapacity.js";
 import type { Equipment, ID, Problem } from "@sever/contracts";
 import { one, query, tx, type Sql } from "../../core/db.js";
 import { BadRequest, NotFound } from "../../core/errors.js";
@@ -967,6 +968,8 @@ export function createEquipmentService(
       );
       return rows.map(journalDTO);
     },
+    planningCapacity: models => planningCapacity(db,models),
+
     async modelStock(modelId, warehouseId) {
       const model = await this.getModel(modelId);
       if (!model) throw NotFound("model", modelId);

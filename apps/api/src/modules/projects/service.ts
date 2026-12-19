@@ -1,3 +1,4 @@
+import { catalogAvailability } from "./catalogAvailability.js";
 import { DEFAULT_DATE_TIME_SETTINGS, DEFAULT_PROJECT_NAME_TEMPLATE, PROJECT_CHECKLIST_GROUPS, formatProjectName, projectServiceSkipsStage, type AppSettings, type Equipment, type Projects, type Problem, type ISODateTime, type ID } from "@sever/contracts";
 import { one, query, tx, type Sql } from "../../core/db.js";
 import { NotFound, BadRequest, Conflict } from "../../core/errors.js";
@@ -1497,6 +1498,7 @@ export function createProjectsService(
       );
       return rows.map(reservationDTO);
     },
+    catalogAvailability: (projectId,from,to,capacity,asOf) => catalogAvailability(db,projectId,from,to,capacity,asOf),
     async reservationAvailability(modelId, from, to) {
       return computeReservationAvailability(modelId, from, to);
     },

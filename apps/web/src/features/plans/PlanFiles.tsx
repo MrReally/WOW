@@ -16,6 +16,7 @@ export function PlanFiles({ projectId, plan, canUpdate,snapshot }: { snapshot?:P
   const [file, setFile] = useState<Plans.PlanFile>();
   const [error, setError] = useState("");
   const {catalog,preview,delivery,telegram}=usePlanFiles();
+  const availabilityWindow=telegram?delivery.data?.availabilityWindow:catalog.data?.availabilityWindow;
   const sending = telegram && delivery.isPending;
   function deliver(document: Plans.DocumentRequest) {
     if (telegram) {
@@ -23,7 +24,7 @@ export function PlanFiles({ projectId, plan, canUpdate,snapshot }: { snapshot?:P
       return;
     }
     if (document.kind === "catalog") {
-      catalog.mutate(undefined,{onSuccess:data=>downloadPlan(data,"catalog")});
+      catalog.mutate(projectId,{onSuccess:data=>downloadPlan(data,"catalog")});
     } else if (document.kind === "template") {
       downloadPlan(template,"template");
     } else if (document.kind==="venue" && plan?.baseVersion) {
@@ -48,13 +49,15 @@ export function PlanFiles({ projectId, plan, canUpdate,snapshot }: { snapshot?:P
       <p>Импорт создаст новую текущую версию. Прежние версии сохранятся. Модели сохраняются без инвентарных номеров. Брони не меняются.</p>
       <button type="button" className="plan-file-button" disabled={sending} onClick={() => deliver({kind:"template"})}>Скачать шаблон</button>
       <button type="button" className="plan-file-button" disabled={sending || catalog.isPending}
-        onClick={()=>deliver({kind:"catalog"})}>Скачать каталог для схемы</button>
+        onClick={()=>deliver({kind:"catalog",projectId})}>Скачать каталог для схемы</button>
       {venue.error && <p role="alert">{venue.error.message}</p>}
       {venue.data && <p>{!venueId?"Площадка не выбрана":!current?"У площадки пока нет плана":"План площадки · v"+current.version}
         {plan?.baseVersion && " · Закреплена основа v"+plan.baseVersion}</p>}
       {plan?.baseVersion ? <button className="plan-file-button" disabled={sending} onClick={()=>deliver({kind:"venue",projectId,planId:plan.id,zoneId:plan.zoneId})}>Скачать план площадки</button>
         : current && venueId && <button className="plan-file-button" disabled={sending} onClick={()=>deliver({kind:"venue",venueId,version:current.version})}>Скачать план площадки</button>}
       {canUpdate && plan && venueId && (!plan.venueId || plan.venueId===venueId) && <button className="plan-file-button" onClick={()=>toggle(true)}>Обновить план площадки из мероприятия</button>}
+      {availabilityWindow && availabilityWindow.status!=="forecast" &&
+        <p role="status">Каталог без расчёта доступности. Проверьте даты и статус проекта.</p>}
       {catalog.error && <p role="alert">{catalog.error.message}</p>}
       {!!plan?.elements.length && <button type="button" className="plan-file-button" disabled={sending} onClick={() => deliver({kind:"stage",projectId,planId:plan.id,zoneId:plan.zoneId})}>Экспорт схемы</button>}
       {telegram && <p aria-live="polite" role={delivery.error ? "alert" : "status"}>

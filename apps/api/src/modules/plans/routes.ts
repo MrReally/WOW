@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { buildCatalog, checkFile } from "./catalog.js";
-import { BadRequest, Forbidden } from "../../core/errors.js";
+import { buildCatalog, checkFile, exportCatalog } from "./catalog.js";
+import { BadRequest, Forbidden, NotFound } from "../../core/errors.js";
 import { Plans, type Equipment } from "@sever/contracts";
 import { PLAN_LAYERS } from "@sever/contracts";
 import type { RouteContext } from "../../core/module.js";
@@ -113,7 +113,16 @@ export function registerPlansRoutes(app: FastifyInstance, ctx: RouteContext, ser
   assigned: (projectId: string, userId: string) => Promise<boolean>,
   models: () => Promise<Equipment.EquipmentModelDTO[]>,
   projectVenue: (id:string)=>Promise<string|null> = async () => null,
-  venueExists: (id:string)=>Promise<boolean> = async () => false): void {
+  venueExists: (id:string)=>Promise<boolean> = async () => false,
+  sources?:Plans.CatalogSources): void {
+  const catalog=async(auth:Awaited<ReturnType<RouteContext["auth"]>>,projectId?:string)=>{
+    if(!projectId) return buildCatalog(await models());
+    requirePermission(auth,"projects.view","operations.view");
+    const all=auth.permissions.includes("projects.manage") || auth.permissions.includes("projects.reservation.manage");
+    const project=await sources?.project(projectId,all?undefined:auth.userId);
+    if(!sources || !project) throw NotFound("project",projectId);
+    return exportCatalog(await models(),sources,project);
+  };
   const venueParams = z.object({venueId:z.string().uuid()});
   const version = z.number().int().positive();
   app.get("/api/projects/:projectId/venue-plan", async req => {
@@ -197,7 +206,8 @@ export function registerPlansRoutes(app: FastifyInstance, ctx: RouteContext, ser
     const { initData, document } = z.object({
       initData: z.string().min(1).max(16384),
       document: z.union([
-        z.object({ kind: z.enum(["template", "catalog"]) }).strict(),
+        z.object({kind:z.literal("template")}).strict(),
+        z.object({kind:z.literal("catalog"),projectId:z.string().uuid().optional()}).strict(),
         venueParams.extend({kind:z.literal("venue"),version}).strict(),
         z.object({ kind: z.enum(["stage","venue"]), projectId: z.string().uuid(), planId: z.string().uuid(), zoneId:z.string().optional() }).strict(),
       ]),
@@ -212,7 +222,9 @@ export function registerPlansRoutes(app: FastifyInstance, ctx: RouteContext, ser
         !recipient || !/^[1-9]\d*$/.test(recipient) || !tg || String(tg.id) !== recipient)
       throw Forbidden("Откройте SEVER заново из личного чата с ботом");
     let file: Plans.PlanFile | Plans.PlanCatalog;
-    if ("venueId" in document) {
+    if(document.kind==="catalog"){
+      file=await catalog(auth,document.projectId);
+    } else if ("venueId" in document) {
       const saved = (await service.venueHistory(document.venueId)).find(v=>v.version===document.version);
       if (!saved) throw BadRequest("Версия не найдена");
       file = saved.file;
@@ -225,16 +237,18 @@ export function registerPlansRoutes(app: FastifyInstance, ctx: RouteContext, ser
       if (document.kind === "venue" && !current.baseVersion) throw BadRequest("Нет закреплённой основы");
       file = document.kind === "venue" ? Plans.pinnedFloor(current) : Plans.portablePlan(current);
     } else {
-      file = document.kind === "catalog" ? buildCatalog(await models()) : Plans.template;
+      file = Plans.template;
     }
     const filename = document.kind + ".sever.json";
     const sent = await sendTelegramDocument(recipient, Buffer.from(Plans.serializeFile(file)), filename, undefined, "application/json");
     if (!sent) throw BadRequest("Не удалось отправить документ. Откройте личный чат с ботом и нажмите «Старт»");
-    return { filename };
+    return { filename, ...("availabilityWindow" in file && {availabilityWindow:file.availabilityWindow}) };
   });
   app.get("/api/plans/catalog", async req => {
-    requirePermission(await ctx.auth(req), "plans.manage");
-    return buildCatalog(await models());
+    const auth=await ctx.auth(req);
+    requirePermission(auth,"plans.manage");
+    const {projectId}=z.object({projectId:z.string().uuid().optional()}).parse(req.query);
+    return catalog(auth,projectId);
   });
   app.post("/api/plans/preview", async req => {
     requirePermission(await ctx.auth(req), "plans.manage");

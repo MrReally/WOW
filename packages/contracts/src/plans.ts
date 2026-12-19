@@ -117,9 +117,22 @@ export interface CreatePlanInput {
   stageH?: number;
 }
 
+export interface CatalogSources {
+  project: import("./projects.js").ProjectsService["getProjectReadOnly"];
+  capacity: import("./equipment.js").EquipmentService["planningCapacity"];
+  availability: import("./projects.js").ProjectsService["catalogAvailability"];
+}
+
 export interface PlanCatalog {
+  availabilityWindow?: {
+    startsAt: ISODateTime|null; endsAt: ISODateTime|null; timeZone: string; asOf: ISODateTime;
+    status: "forecast"|"missing_dates"|"historical"|"cancelled"|"invalid_dates";
+  };
   format: "sever.catalog.v1";
   models: Array<{ modelId: ID; name: string; manufacturer: string | null;
+    /** Minimum usable throughout the project, including its own reservations. */
+    projectAvailableQuantity?: number;
+    availabilityReason?: "unverified_handover";
     dmxModes: import("./equipment.js").DmxMode[]; dmxNote?: string }>;
 }
 export interface ImportCheck { errors: string[]; warnings: string[]; matched: number }
@@ -239,7 +252,7 @@ export function serializeFile(file: PlanFile | PlanCatalog) {
   return JSON.stringify(file, null, file.format === "sever.catalog.v1" ? 0 : 2);
 }
 
-export type DocumentRequest = { kind: "venue"; venueId: ID; version: number } | { kind: "catalog" | "template" } | { kind: "stage" | "venue"; projectId: ID; planId: ID; zoneId?:string };
+export type DocumentRequest = { kind: "venue"; venueId: ID; version: number } | { kind:"catalog"; projectId?:ID } | { kind:"template" } | { kind: "stage" | "venue"; projectId: ID; planId: ID; zoneId?:string };
 
 // Older files encode architecture as labels and route bends as named labels.
 export function venueCopy(file: PlanFile): PlanFile {

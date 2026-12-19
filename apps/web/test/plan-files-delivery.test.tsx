@@ -32,7 +32,7 @@ it("sends only document selectors in Telegram and reports delivery errors",async
     fireEvent.click(await screen.findByText(label));
     await screen.findByText(kind+".sever.json отправлен в личный чат с ботом");
     expect(api.post).toHaveBeenLastCalledWith("/api/plans/document",{initData:"synthetic",
-      document:kind==="stage"?{kind,projectId:"project",planId:"plan"}:kind==="venue"?{kind,venueId:"venue1",version:2}:{kind}});
+      document:kind==="catalog"?{kind,projectId:"project"}:kind==="stage"?{kind,projectId:"project",planId:"plan"}:kind==="venue"?{kind,venueId:"venue1",version:2}:{kind}});
   }
   vi.mocked(api.post).mockRejectedValueOnce(new Error("offline"));
   fireEvent.click(screen.getByText("Скачать шаблон"));
@@ -50,6 +50,7 @@ it("downloads all three files locally in a browser",async()=>{
     fireEvent.click(await screen.findByText(label));
     await waitFor(()=>expect(files).toContain(kind+".sever.json"));
   }
+  expect(api.get).toHaveBeenCalledWith("/api/plans/catalog?projectId=project");
   expect(api.post).not.toHaveBeenCalled();
 });
 

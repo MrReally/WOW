@@ -425,6 +425,11 @@ export interface SendToContractorInput {
 
 // ── Public service contract ──────────────────────────────────────────────────
 
+export interface PlanningCapacity {
+  total: number;
+  issues: {projectId: ID|null; unitId: ID|null; qty: number}[];
+}
+
 export interface EquipmentService {
   // Warehouses
   listWarehouses(): Promise<WarehouseDTO[]>;
@@ -469,6 +474,7 @@ export interface EquipmentService {
   getJournalByActor(actorId: ID): Promise<JournalEntryDTO[]>;
   /** Cross-unit append-only movement projection for Backoffice reports. */
   listJournal(filter?: { limit?: number; projectId?: ID; warehouseId?: ID }): Promise<JournalEntryDTO[]>;
+  planningCapacity(models: Pick<EquipmentModelDTO,"id"|"trackingMode">[]): Promise<Map<ID,PlanningCapacity>>;
   modelStock(modelId: ID, warehouseId?: ID | null): Promise<ModelStockDTO>;
   listModelStocks(warehouseId?: ID): Promise<ModelStockDTO[]>;
   transferUnit(unitId: ID, warehouseId: ID, actorId: ID, note?: string | null, zoneId?: ID | null): Promise<EquipmentUnitDTO>;
