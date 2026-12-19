@@ -1,4 +1,4 @@
-export { outletAliases, outletView } from "./outlets.js";
+export { outletAliases, outletView, outletLayout, planLayout } from "./outlets.js";
 import type { ID, ISODateTime } from "./common.js";
 
 // Technical plans belong to a project, are versioned, and organize elements

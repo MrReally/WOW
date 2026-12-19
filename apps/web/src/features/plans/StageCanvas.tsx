@@ -3,8 +3,8 @@ import { FixtureSheet } from "./FixtureSheet.tsx";
 import { PowerPointSheet } from "./PowerPointSheet.tsx";
 import { plotLayer, type PlotLayer } from "./plotLayers.ts";
 import "./drawing.css";
-import { useRef, useState } from "react";
-import type { Equipment, Plans } from "@sever/contracts";
+import { useMemo, useRef, useState } from "react";
+import { type Equipment, Plans } from "@sever/contracts";
 import { elementLabel, LAYER_COLOR, stageSymbol } from "./planUtils.ts";
 
 
@@ -55,7 +55,14 @@ function Marker({ el, model, color, selected, muted }: { el: Plans.PlanElementDT
   );
 }
 
-export function StageCanvas({ plan, elements, visible, editable, selectedId, onSelect, onDrag, onDrop, models }: Props) {
+export function StageCanvas({ plan, elements: raw, visible, editable, selectedId, onSelect, onDrag, onDrop, models }: Props) {
+  // Project only the canvas in edit mode. The inspector and saves keep the
+  // original element ids, endpoints and coordinates, including during a drag.
+  const layout = useMemo(() => editable ? Plans.planLayout(plan) : null, [editable, plan]);
+  const elements = useMemo(() => layout ? Plans.outletView({ ...plan, elements: raw }, layout) : raw,
+    [layout, plan, raw]);
+  const editableOutlet = new Map(Array.from(layout?.aliases ?? [], ([source, target]) => [target, source]));
+  const highlightedId = (selectedId && layout?.aliases.get(selectedId)) || selectedId;
   const svgRef = useRef<SVGSVGElement>(null);
   const [dragging, setDragging] = useState<string | null>(null);
 
@@ -157,7 +164,8 @@ export function StageCanvas({ plan, elements, visible, editable, selectedId, onS
       onPointerMove={(e) => {
         if (!dragging) return;
         const { x, y } = toStage(e.clientX, e.clientY);
-        onDrag(dragging, x, y);
+        onDrag(dragging, Math.max(0, Math.min(plan.stageW, x - (layout?.dx ?? 0))),
+          Math.max(0, Math.min(plan.stageH, y - (layout?.dy ?? 0))));
       }}
       onPointerUp={() => {
         if (dragging) {
@@ -195,7 +203,7 @@ export function StageCanvas({ plan, elements, visible, editable, selectedId, onS
         const b = byId.get(el.toId ?? "");
         if (!a || !b) return null;
         const color = el.layer === "dmx" ? ink(universe(el)) : LAYER_COLOR[el.layer];
-        const sel = selectedId === el.id;
+        const sel = highlightedId === el.id;
         const mx = (a.x + b.x) / 2;
         const my = (a.y + b.y) / 2;
         return (
@@ -230,7 +238,11 @@ export function StageCanvas({ plan, elements, visible, editable, selectedId, onS
             onClick={() => { if (!editable && (el.kind === "fixture" || el.kind === "audio" || el.kind === "power")) openDevice(el.id); }}
             style={{ cursor: editable && !el.locked ? "grab" : "pointer" }}
             onPointerDown={(e) => {
-              if (el.locked && editable) return;
+              if (el.locked && editable) {
+                const source = editableOutlet.get(el.id);
+                if (source) onSelect(source);
+                return;
+              }
               onSelect(el.id);
               if (editable) {
                 (e.target as Element).setPointerCapture?.(e.pointerId);
@@ -240,9 +252,9 @@ export function StageCanvas({ plan, elements, visible, editable, selectedId, onS
           >
             {detailed || el.kind === "power" ? <g transform={`translate(${el.x} ${el.y}) rotate(${el.rotation})`}>
               <title>{el.label}</title>
-              {selectedId === el.id && <circle r={31} fill="none" stroke="var(--plot-text)" strokeWidth={3}/>}
+              {highlightedId === el.id && <circle r={31} fill="none" stroke="var(--plot-text)" strokeWidth={3}/>}
               <DeviceMark e={el} code={String(el.attrs?.fixtureId ?? (devices.findIndex(d => d.id === el.id)+1))}/>
-            </g> : <Marker el={el} model={el.modelId ? modelById.get(el.modelId) : undefined} color={el.kind === "fixture" ? ink(universe(el)) : LAYER_COLOR[el.layer]} selected={selectedId === el.id} muted={!visible.has(el.layer)} />}
+            </g> : <Marker el={el} model={el.modelId ? modelById.get(el.modelId) : undefined} color={el.kind === "fixture" ? ink(universe(el)) : LAYER_COLOR[el.layer]} selected={highlightedId === el.id} muted={!visible.has(el.layer)} />}
           </g>
         ))}
     </svg>

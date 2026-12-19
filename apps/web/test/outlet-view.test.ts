@@ -9,7 +9,7 @@ function sample() {
     x: locked ? [1164.63, 1197.83][i] : [1034.82, 1068.97][i], y: locked ? 82 : 18.82,
     attrs: { availableOutlets: 1, voltage: 230, ...(locked ? { outletId: "base" + n, connector: "Schuko", note: "Постоянная розетка №" + n + ", 230 В." } : { fixed: true }) },
   })));
-  return { version: 3, baseVersion: 1, elements } as unknown as Plans.PlanDTO;
+  return { stageW: 2000, stageH: 3200, version: 3, baseVersion: 1, elements } as unknown as Plans.PlanDTO;
 }
 function link(fromId: string, toId: string) {
   return { id: fromId + toId, kind: "cable", layer: "power", fromId, toId } as Plans.PlanElementDTO;
@@ -32,6 +32,21 @@ describe("stationary outlets", () => {
     expect(view.slice(2).map(e => [e.fromId,e.toId])).toEqual([["base3","lamp"],["lamp2","base3"],["base4","lamp3"]]);
     expect(Plans.portablePlan(plan)).toEqual(before);
   });
+  it("translates the route rigidly and never mutates a saved vertex", () => {
+    const plan = sample();
+    const bend = { ...plan.elements[1]!, kind:"label" as const, id:"bend", attrs:{symbol:"waypoint"}, x:1040, y:50 };
+    const lamp = { ...bend, kind:"fixture" as const, id:"lamp", x:1080, y:150 };
+    plan.elements.push(bend, lamp, link("P03","bend"), link("bend","lamp"));
+    const view = Plans.outletView(plan);
+    const a = view.find(e=>e.id==="bend")!, b = view.find(e=>e.id==="lamp")!;
+    expect(a.x).toBeCloseTo(1169.34,1);
+    expect(a.y).toBeCloseTo(113.18);
+    expect(b.x-a.x).toBeCloseTo(40);
+    expect(b.y-a.y).toBeCloseTo(100);
+    expect(bend.x).toBe(1040);
+    lamp.x = plan.stageW;
+    expect(Plans.outletView(plan)).toBe(plan.elements);
+  });
   it("matches CEE only with the same connector and exclusive group", () => {
     const plan = sample();
     const floor = { ...plan.elements[0]!, id:"cee", floorId:"cee", label:"CEE 1 · G1", x:800,
@@ -41,10 +56,10 @@ describe("stationary outlets", () => {
     plan.elements.push(floor, project);
     expect(Plans.outletView(plan)).toHaveLength(3);
     project.attrs.exclusiveGroup = "G2";
-    expect(Plans.outletView(plan)).toContain(project);
+    expect(Plans.outletView(plan).map(e => e.id)).toContain(project.id);
     project.attrs.exclusiveGroup = "G1";
     floor.attrs.connector = "Schuko";
-    expect(Plans.outletView(plan)).toContain(project);
+    expect(Plans.outletView(plan).map(e => e.id)).toContain(project.id);
   });
   it("preserves separately connected outlets", () => {
     const plan = sample();

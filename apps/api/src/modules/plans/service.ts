@@ -161,6 +161,7 @@ export function createPlansService(db: Sql): Plans.PlansService {
       const saved = await insertElement(client,row,{...node,zoneId,planId:row.id},node.id);
       floor.set(node.id,saved.id);
     }
+    let dx = 0, dy = 0;
     // Reserve explicit source ids first. Legacy exports used database UUIDs,
     // so match the remaining nodes by their complete normalized shape once each.
     if (base && input.elements) {
@@ -185,7 +186,10 @@ export function createPlansService(db: Sql): Plans.PlansService {
         }
       }
       // Reuse the exact-match map before resolving both endpoints of every cable.
-      for (const [source, target] of Plans.outletAliases(base.file.elements, input.elements)) {
+      const layout = Plans.outletLayout(base.file.elements, input.elements, row.stage_w, row.stage_h);
+      dx = layout.dx;
+      dy = layout.dy;
+      for (const [source, target] of layout.aliases) {
         if (!ids.has(source) && (remaining.has(target) || ids.get(target) === floor.get(target))) ids.set(source, floor.get(target)!);
       }
     }
@@ -200,6 +204,7 @@ export function createPlansService(db: Sql): Plans.PlansService {
       for (const { id, fromId, toId, ...item } of input.elements ?? []) {
         if ((item.kind === "cable") !== cable) continue;
         if (ids.has(id)) continue;
+        if (!cable) { item.x += dx; item.y += dy; }
         validateCableShape(item.layer, item.kind, fromId ?? null, toId ?? null);
         const element = await insertElement(client, row, {
           ...item, zoneId,planId: row.id, fromId: resolve(fromId), toId: resolve(toId),

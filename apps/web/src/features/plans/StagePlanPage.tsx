@@ -63,7 +63,8 @@ export function StagePlanPage() {
   );
   const selected = elements.find((element) => element.id === selectedId && !(editMode && element.locked)) ?? null;
   const dmxConflicts = useMemo(() => findDmxConflicts(elements), [elements]);
-  const power = useMemo(() => calculatePower(elements, models), [elements, models]);
+  const healthElements = useMemo(() => editMode && data ? Plans.outletView(data) : elements, [editMode, data, elements]);
+  const power = useMemo(() => calculatePower(healthElements, models), [healthElements, models]);
 
   useEffect(() => {
     if (!canManage) setEditMode(false);
@@ -154,7 +155,7 @@ export function StagePlanPage() {
 
           {can("projects.reservation.manage") && <BookingCheck plan={plan.data!} models={models}/>}
           <PlanHealth
-            elements={elements}
+            elements={healthElements}
             models={models}
             power={power}
             conflicts={dmxConflicts}

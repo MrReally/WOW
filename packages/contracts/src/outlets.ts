@@ -66,16 +66,40 @@ export function outletAliases(base: Node[], project: Node[]) {
   return aliases;
 }
 
-export function outletView(plan: PlanDTO) {
-  const { elements } = plan;
-  if (!plan.baseVersion) return elements;
-  if (elements.some(e => e.kind === "power" && !(e.locked && e.floorId) && !(e.locked === false && !e.floorId))) return elements;
-  const base = elements.filter(e => e.locked && e.floorId);
-  const project = elements.filter(e => e.kind === "cable" || (e.locked === false && !e.floorId));
+// The imported drawing may have its own origin. Translate it rigidly, including
+// bends, rather than dragging individual cable ends across the room.
+export function outletLayout(base: Node[], project: Node[], width: number, height: number) {
   const aliases = outletAliases(base, project);
-  if (!aliases.size) return elements;
-  return elements.filter(e => !aliases.has(e.id)).map(e => e.kind !== "cable" ? e : {
-    ...e, fromId: e.fromId && (aliases.get(e.fromId) ?? e.fromId),
-    toId: e.toId && (aliases.get(e.toId) ?? e.toId),
+  const unchanged = { aliases: new Map<string, string>(), dx: 0, dy: 0 };
+  if (aliases.size < 2) return unchanged;
+  const fixed = new Map(base.map(e => [e.id, e]));
+  const anchors = project.filter(e => aliases.has(e.id));
+  const offset = (axis: "x" | "y") => Math.round(100 * median(anchors.map(e =>
+    fixed.get(aliases.get(e.id)!)![axis] - e[axis]))) / 100;
+  const dx = offset("x"), dy = offset("y");
+  const outside = project.some(e => e.kind !== "cable" && !fixed.has(e.id) && !aliases.has(e.id) &&
+    (e.x + dx < 0 || e.y + dy < 0 || e.x + dx > width || e.y + dy > height));
+  if (outside) return unchanged;
+  return { aliases, dx, dy };
+}
+
+export function planLayout(plan: PlanDTO) {
+  const { elements } = plan;
+  if (!plan.baseVersion || elements.some(e => e.kind === "power" &&
+    !(e.locked && e.floorId) && !(e.locked === false && !e.floorId))) {
+    return { aliases: new Map<string, string>(), dx: 0, dy: 0 };
+  }
+  return outletLayout(elements.filter(e => e.locked && e.floorId),
+    elements.filter(e => !e.locked), plan.stageW, plan.stageH);
+}
+
+export function outletView(plan: PlanDTO, layout = planLayout(plan)) {
+  const { aliases, dx, dy } = layout;
+  if (!aliases.size) return plan.elements;
+  return plan.elements.filter(e => !aliases.has(e.id)).map(e => {
+    if (e.locked) return e;
+    if (e.kind !== "cable") return { ...e, x: e.x + dx, y: e.y + dy };
+    return { ...e, fromId: e.fromId && (aliases.get(e.fromId) ?? e.fromId),
+      toId: e.toId && (aliases.get(e.toId) ?? e.toId) };
   });
 }

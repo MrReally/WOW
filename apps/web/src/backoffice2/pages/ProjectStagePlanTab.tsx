@@ -51,7 +51,8 @@ export function ProjectStagePlanTab({ project }: { project: Projects.ProjectDTO 
   const freeUnits = useMemo(() => candidates.filter(candidate => !candidate.placed).map(candidate => candidate.unit), [candidates]);
   const selected = elements.find(element => element.id === selectedId && !(editMode && element.locked)) ?? null;
   const conflicts = useMemo(() => findDmxConflicts(elements), [elements]);
-  const power = useMemo(() => calculatePower(elements, models), [elements, models]);
+  const healthElements = useMemo(() => editMode && data ? Plans.outletView(data) : elements, [editMode, data, elements]);
+  const power = useMemo(() => calculatePower(healthElements, models), [healthElements, models]);
   const modelOf = (id: string | null) => models.find(model => model.id === id);
 
   useEffect(() => { if (!canManage) setEditMode(false); }, [canManage]);
@@ -88,7 +89,7 @@ export function ProjectStagePlanTab({ project }: { project: Projects.ProjectDTO 
           onDrag={(id, x, y) => setDrag(current => ({ ...current, [id]: { x, y } }))}
           onDrop={id => { const element = elements.find(item => item.id === id); if (!element) return; moveElements.mutate({ planId: data.id, items: [{ id, x: element.x, y: element.y, rotation: element.rotation }] }, { onSettled: () => setDrag(current => { const next = { ...current }; delete next[id]; return next; }) }); }} />
         {can("projects.reservation.manage") && <BookingCheck plan={plan.data!} models={models}/>}
-        <PlanHealth elements={elements} models={models} power={power} conflicts={conflicts} onSelect={setSelectedId} />
+        <PlanHealth elements={healthElements} models={models} power={power} conflicts={conflicts} onSelect={setSelectedId} />
       </div>
       <aside className="bo2-plan-side">
         <section aria-label={t("bo2.plan.element")}>
