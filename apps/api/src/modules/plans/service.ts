@@ -184,6 +184,10 @@ export function createPlansService(db: Sql): Plans.PlansService {
           break;
         }
       }
+      // Reuse the exact-match map before resolving both endpoints of every cable.
+      for (const [source, target] of Plans.outletAliases(base.file.elements, input.elements)) {
+        if (!ids.has(source) && (remaining.has(target) || ids.get(target) === floor.get(target))) ids.set(source, floor.get(target)!);
+      }
     }
     const resolve = (id?: string | null) => {
       if (id == null) return null;

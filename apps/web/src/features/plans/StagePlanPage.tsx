@@ -3,7 +3,7 @@ import { BookingCheck } from "./BookingCheck.tsx";
 import { PlanFiles } from "./PlanFiles.tsx";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import type { Equipment, Plans } from "@sever/contracts";
+import { type Equipment, Plans } from "@sever/contracts";
 import { PlotFilters } from "./PlotFilters.tsx";
 import { defaultPlotLayers, togglePlotFilter } from "./plotLayers.ts";
 import { Button, Card, Chip, EmptyState, ErrorState, Field, Input, Loading, SectionHead, Select, Textarea } from "../../ui-kit/index.ts";
@@ -58,8 +58,8 @@ export function StagePlanPage() {
   const models = modelsQuery.data ?? [];
   const units = unitsQuery.data ?? [];
   const elements = useMemo(
-    () => (data?.elements ?? []).map((element) => drag[element.id] ? { ...element, ...drag[element.id] } : element),
-    [data, drag],
+    () => (data ? (editMode ? data.elements : Plans.outletView(data)) : []).map((element) => drag[element.id] ? { ...element, ...drag[element.id] } : element),
+    [data, drag, editMode],
   );
   const selected = elements.find((element) => element.id === selectedId && !(editMode && element.locked)) ?? null;
   const dmxConflicts = useMemo(() => findDmxConflicts(elements), [elements]);

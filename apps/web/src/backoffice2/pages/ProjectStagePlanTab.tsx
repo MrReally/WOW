@@ -2,7 +2,7 @@ import {useCanvasZone,ZonePicker} from "../../features/plans/ZonePicker.tsx";
 import { BookingCheck } from "../../features/plans/BookingCheck.tsx";
 import { PlanFiles } from "../../features/plans/PlanFiles.tsx";
 import { useEffect, useMemo, useState } from "react";
-import type { Projects } from "@sever/contracts";
+import { Plans, type Projects } from "@sever/contracts";
 import { PlotFilters } from "../../features/plans/PlotFilters.tsx";
 import { defaultPlotLayers, togglePlotFilter } from "../../features/plans/plotLayers.ts";
 import { useI18n } from "../../app/i18n.tsx";
@@ -40,7 +40,7 @@ export function ProjectStagePlanTab({ project }: { project: Projects.ProjectDTO 
   const [planName, setPlanName] = useState(t("bo2.plan.defaultName"));
   const {data,select}=useCanvasZone(plan.data);
   const models = modelsQuery.data ?? [];
-  const elements = useMemo(() => (data?.elements ?? []).map(element => drag[element.id] ? { ...element, ...drag[element.id] } : element), [data, drag]);
+  const elements = useMemo(() => (data ? (editMode ? data.elements : Plans.outletView(data)) : []).map(element => drag[element.id] ? { ...element, ...drag[element.id] } : element), [data, drag, editMode]);
   const { candidates } = useProjectPlanUnits(projectId, plan.data?.elements ?? []);
   const units = useMemo(() => candidates.map(candidate => candidate.unit), [candidates]);
   const labels = useMemo(() => new Map(candidates.map(candidate => [candidate.unit.id, { full: unitCandidateLabel(candidate), own: unitCandidateLabel(candidate, false) }])), [candidates]);
