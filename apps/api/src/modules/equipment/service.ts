@@ -833,8 +833,10 @@ export function createEquipmentService(
         if (unitIds.length > 0) {
           await query(client, `DELETE FROM projects.operation_unit_marks WHERE unit_id = ANY($1::uuid[])`, [unitIds]);
           await query(client, `UPDATE plans.elements SET unit_id=NULL WHERE unit_id = ANY($1::uuid[])`, [unitIds]);
+          await query(client, `UPDATE plans.zone_elements SET unit_id=NULL WHERE unit_id = ANY($1::uuid[])`, [unitIds]);
         }
         await query(client, `UPDATE plans.elements SET model_id=NULL WHERE model_id=$1::uuid`, [id]);
+        await query(client, `UPDATE plans.zone_elements SET model_id=NULL WHERE model_id=$1::uuid`, [id]);
         await query(client, `UPDATE equipment.models SET required_component_model_ids = array_remove(required_component_model_ids, $1::uuid)`, [id]);
         await query(client, `DELETE FROM equipment.repairs WHERE unit_id IN (SELECT id FROM equipment.units WHERE model_id=$1)`, [id]);
         await query(client, `DELETE FROM equipment.handovers WHERE unit_id IN (SELECT id FROM equipment.units WHERE model_id=$1)`, [id]);

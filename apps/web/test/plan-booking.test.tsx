@@ -38,7 +38,9 @@ describe("plan reconciliation",()=>{
       if(path.includes("availability?"))return {free};
       if(path.endsWith("/reservations"))return [row];
       if(path.endsWith("/models"))return [model];
-      if(path.endsWith("/plan"))return {projectId:"p",id:"plan",name:"Test",stageW:400,stageH:300,elements};
+      if(path.endsWith("/plan"))return {projectId:"p",id:"plan",name:"Test",stageW:400,stageH:300,
+        zones:["main","B"].map(id=>({id,name:id,stageW:400,stageH:300})),
+        elements:elements.map((e,i)=>({...e,modelId:"m",zoneId:i===2?"B":"main"}))};
       if(path.endsWith("/p"))return period;
       return [];
     });
@@ -46,6 +48,8 @@ describe("plan reconciliation",()=>{
       <Route path="/projects/:id/plan" element={<StagePlanPage/>}/>
     </Routes></MemoryRouter></QueryClientProvider>);
     fireEvent.click(await screen.findByText(/Чего не хватает/, {}, { timeout: 6000 }));
+    fireEvent.change(screen.getByLabelText("Зона схемы"),{target:{value:"B"}});
+    expect((screen.getByLabelText("Зона схемы") as HTMLSelectElement).value).toBe("B");
     const add=await screen.findByText("Добавить +1") as HTMLButtonElement;
     expect(screen.getByText(/на схеме 3, забронировано 2/)).toBeTruthy();
     expect(api.post).not.toHaveBeenCalled();
@@ -58,6 +62,7 @@ describe("plan reconciliation",()=>{
       fireEvent.click(add);
       await waitFor(()=>expect(api.post).toHaveBeenCalledWith("/api/reservations/from-plan",
         {...period,projectId:"p",modelId:"m",reservationId:"r",expectedTotal:2,expectedQty:2,add:1}));
+      expect(api.post).toHaveBeenCalledTimes(1);
     }
   });
 });

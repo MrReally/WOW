@@ -5,7 +5,7 @@ import { useProjectVenue, useCreatePlan, usePlanFiles } from "./hooks.ts";
 import { downloadPlan, portablePlan, readPlan, template } from "./planFile.ts";
 import "./plan-files.css";
 
-export function PlanFiles({ projectId, plan, canUpdate }: { canUpdate?: boolean; projectId: string; plan: Plans.PlanDTO | null }) {
+export function PlanFiles({ projectId, plan, canUpdate,snapshot }: { snapshot?:Plans.PlanDTO|null; canUpdate?: boolean; projectId: string; plan: Plans.PlanDTO | null }) {
   const [showPreview,toggle] = useState(false);
   const [saved,setSaved] = useState(false);
   const venue = useProjectVenue(projectId);
@@ -40,10 +40,11 @@ export function PlanFiles({ projectId, plan, canUpdate }: { canUpdate?: boolean;
     <dialog className="plan-files" ref={dialog} aria-label="Файлы схемы"
       onCancel={event => { if (create.isPending) event.preventDefault(); }}
       onClose={() => { toggle(false); setSaved(false); setFile(undefined); preview.reset(); setError(""); }}>
-      {showPreview && plan && venueId ? <VenuePreview plan={plan} venueId={venueId} close={success=>{toggle(false);setSaved(success)}}/> : <>
+      {showPreview && plan && venueId ? <VenuePreview snapshot={snapshot} plan={plan} venueId={venueId} close={success=>{toggle(false);setSaved(success)}}/> : <>
       {saved && <p role="status">Новая версия площадки сохранена. Основа мероприятия не изменилась.</p>}
       <strong>Схема · .sever.json</strong>
       <p>Шаблон расстановки и каталог моделей с режимами DMX скачиваются отдельно. Закреплённая основа доступна только для чтения.</p>
+      {plan && <p>Зона «{plan.name}». Остальные зоны сохранятся.</p>}
       <p>Импорт создаст новую текущую версию. Прежние версии сохранятся. Модели сохраняются без инвентарных номеров. Брони не меняются.</p>
       <button type="button" className="plan-file-button" disabled={sending} onClick={() => deliver({kind:"template"})}>Скачать шаблон</button>
       <button type="button" className="plan-file-button" disabled={sending || catalog.isPending}
@@ -51,11 +52,11 @@ export function PlanFiles({ projectId, plan, canUpdate }: { canUpdate?: boolean;
       {venue.error && <p role="alert">{venue.error.message}</p>}
       {venue.data && <p>{!venueId?"Площадка не выбрана":!current?"У площадки пока нет плана":"План площадки · v"+current.version}
         {plan?.baseVersion && " · Закреплена основа v"+plan.baseVersion}</p>}
-      {plan?.baseVersion ? <button className="plan-file-button" disabled={sending} onClick={()=>deliver({kind:"venue",projectId,planId:plan.id})}>Скачать план площадки</button>
+      {plan?.baseVersion ? <button className="plan-file-button" disabled={sending} onClick={()=>deliver({kind:"venue",projectId,planId:plan.id,zoneId:plan.zoneId})}>Скачать план площадки</button>
         : current && venueId && <button className="plan-file-button" disabled={sending} onClick={()=>deliver({kind:"venue",venueId,version:current.version})}>Скачать план площадки</button>}
       {canUpdate && plan && venueId && (!plan.venueId || plan.venueId===venueId) && <button className="plan-file-button" onClick={()=>toggle(true)}>Обновить план площадки из мероприятия</button>}
       {catalog.error && <p role="alert">{catalog.error.message}</p>}
-      {!!plan?.elements.length && <button type="button" className="plan-file-button" disabled={sending} onClick={() => deliver({kind:"stage",projectId,planId:plan.id})}>Экспорт схемы</button>}
+      {!!plan?.elements.length && <button type="button" className="plan-file-button" disabled={sending} onClick={() => deliver({kind:"stage",projectId,planId:plan.id,zoneId:plan.zoneId})}>Экспорт схемы</button>}
       {telegram && <p aria-live="polite" role={delivery.error ? "alert" : "status"}>
         {sending ? "Отправляем документ в личный чат…" : delivery.error ?
           ("status" in delivery.error ? delivery.error.message : "Не удалось подтвердить отправку. Проверьте личный чат с ботом.") :
@@ -88,7 +89,7 @@ export function PlanFiles({ projectId, plan, canUpdate }: { canUpdate?: boolean;
             {preview.data.warnings.map((msg,i)=><p key={i}>{msg}</p>)}</details>}
         </>}
         <button type="button" className="plan-file-button primary" disabled={create.isPending || !preview.data || !!preview.data.errors.length}
-          onClick={() => create.mutate({ file }, {
+          onClick={() => create.mutate({ file,planId:plan?.id,zoneId:plan?.zoneId }, {
             onSuccess: () => dialog.current?.close(),
             onError: e => setError(e.message),
           })}>{create.isPending ? "Импорт…" : "Импортировать как новую версию"}</button>

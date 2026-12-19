@@ -59,4 +59,29 @@ CREATE TABLE IF NOT EXISTS plans.venue_versions (
   version serial PRIMARY KEY, venue_id uuid NOT NULL, file jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS venue_history ON plans.venue_versions(venue_id, version DESC);
+
+CREATE TABLE IF NOT EXISTS plans.zones (
+  plan_id uuid NOT NULL REFERENCES plans.plans(id) ON DELETE CASCADE,
+  id text NOT NULL, position integer NOT NULL,
+  name text NOT NULL, stage_w integer NOT NULL CHECK(stage_w>0),
+  stage_h integer NOT NULL CHECK(stage_h>0), base_version integer,
+  PRIMARY KEY(plan_id,id)
+);
+-- The original tables remain a complete single-canvas projection for older binaries.
+-- Main metadata lives on plans.plans; only additional zones need rows.
+CREATE TABLE IF NOT EXISTS plans.zone_elements (
+  LIKE plans.elements INCLUDING DEFAULTS INCLUDING INDEXES,
+  zone_id text NOT NULL CHECK(zone_id <> 'main'),
+  FOREIGN KEY(plan_id,zone_id) REFERENCES plans.zones(plan_id,id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS zone_elements_owner ON plans.zone_elements(plan_id,zone_id);
+CREATE OR REPLACE VIEW plans.all_elements AS
+  SELECT e.*, 'main'::text AS zone_id FROM plans.elements e
+  UNION ALL SELECT * FROM plans.zone_elements;
+ALTER TABLE plans.venue_versions ADD COLUMN IF NOT EXISTS extra jsonb NOT NULL DEFAULT '[]';
+ALTER TABLE plans.venue_versions ADD COLUMN IF NOT EXISTS is_default boolean NOT NULL DEFAULT false;
+CREATE UNIQUE INDEX IF NOT EXISTS venue_default ON plans.venue_versions(venue_id) WHERE is_default;
+UPDATE plans.venue_versions SET is_default=true WHERE version IN (
+  SELECT max(version) FROM plans.venue_versions GROUP BY venue_id HAVING NOT bool_or(is_default)
+);
 `;

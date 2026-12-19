@@ -58,7 +58,7 @@ export function usePlanFiles() {
 export function useCreatePlan(projectId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { name: string; venueId?: string | null } | { file: Plans.PlanFile }) => api.post<Plans.PlanDTO>("file" in input ? "/api/plans/import" : "/api/plans", { projectId, ...input }),
+    mutationFn: (input: { name: string; venueId?: string | null } | { file: Plans.PlanFile; planId?:string; zoneId?:string }) => api.post<Plans.PlanDTO>("file" in input ? "/api/plans/import" : "/api/plans", { projectId, ...input }),
     meta: { successMessage: "План создан" },
     onSuccess: () => invalidate(qc, projectId),
   });
@@ -143,7 +143,7 @@ export function useVenueWrite(id:string) {
   const client = useQueryClient();
   const path = "/api/venues/"+id+"/plans";
   return useMutation({
-    mutationFn: (value:Plans.PlanFile|number) => typeof value==="number" ? api.delete<unknown>(path+"/"+value) : api.post<unknown>(path,value),
+    mutationFn: (value:Plans.PlanFile|Plans.PlanFile[]|number|{useVersion:number}) => typeof value==="object" && "useVersion" in value ? api.post<unknown>(path+"/"+value.useVersion+"/default",{}) : typeof value==="number" ? api.delete<unknown>(path+"/"+value) : api.post<unknown>(path,value),
     onSuccess:()=>client.invalidateQueries({queryKey:["venuePlans"]}),
   });
 }

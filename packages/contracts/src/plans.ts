@@ -31,7 +31,28 @@ export interface PlanElementAttrs extends Record<string, unknown> {
   cableQuantity?: number;
 }
 
+export interface Zone {
+  id: string;
+  name: string;
+  stageW: number;
+  stageH: number;
+  baseVersion?: number | null;
+}
+export type ZoneChange = { action:"add"; name:string; stageW:number; stageH:number } |
+  { action:"edit"; id:string; name:string; stageW:number; stageH:number } |
+  { action:"delete"; id:string };
+
+export function zonesOf(plan: PlanDTO): Zone[] {
+  return plan.zones?.length ? plan.zones : [{id:"main",name:plan.name,stageW:plan.stageW,stageH:plan.stageH,baseVersion:plan.baseVersion}];
+}
+export function zoneView(plan:PlanDTO, id?:string): PlanDTO {
+  const zones=zonesOf(plan);
+  const zone=zones.find(z=>z.id===id) ?? zones[0]!;
+  return {...plan,zoneId:zone.id,name:zone.name,stageW:zone.stageW,stageH:zone.stageH,baseVersion:zone.baseVersion,
+    elements:plan.elements.filter(e=>(e.zoneId ?? "main")===zone.id)};
+}
 export interface PlanElementDTO {
+  zoneId?: string;
   locked?: boolean;
   floorId?: string | null;
   mounted?: boolean;
@@ -58,6 +79,8 @@ export interface PlanElementDTO {
 }
 
 export interface PlanDTO {
+  zones?: Zone[];
+  zoneId?: string;
   baseVersion?: number | null;
   canMount?: boolean;
   id: ID;
@@ -84,6 +107,8 @@ export interface PlanSummaryDTO {
 }
 
 export interface CreatePlanInput {
+  zoneId?: string;
+  planId?: ID;
   elements?: PlanFile["elements"];
   projectId: ID;
   name: string;
@@ -105,10 +130,11 @@ export interface PlanFile {
   stageW: number;
   stageH: number;
   instructions?: string;
-  elements: Array<Omit<AddElementInput, "planId" | "unitId"> & { id: string }>;
+  elements: Array<Omit<AddElementInput, "planId" | "unitId" | "zoneId"> & { id: string }>;
 }
 
 export interface AddElementInput {
+  zoneId?: string;
   planId: ID;
   layer: PlanLayer;
   kind: PlanElementKind;
@@ -141,6 +167,8 @@ export interface UpdateElementInput {
 }
 
 export interface VenueVersion {
+  extra?: PlanFile[];
+  isDefault?: boolean;
   version: number;
   createdAt: string;
   file: PlanFile;
@@ -148,7 +176,9 @@ export interface VenueVersion {
 
 export interface PlansService {
   venueHistory(venueId: ID): Promise<VenueVersion[]>;
-  saveVenue(venueId: ID, file: PlanFile): Promise<VenueVersion>;
+  changeZone(planId:ID, change:ZoneChange): Promise<PlanDTO>;
+  defaultVenue(venueId:ID, version:number): Promise<void>;
+  saveVenue(venueId: ID, file: PlanFile, extra?: PlanFile[]): Promise<VenueVersion>;
   deleteVenueVersion(venueId: ID, version: number): Promise<void>;
   setMounted(projectId: ID, elementId: ID, mounted: boolean): Promise<PlanElementDTO>;
   listPlans(projectId: ID): Promise<PlanSummaryDTO[]>;
@@ -209,7 +239,7 @@ export function serializeFile(file: PlanFile | PlanCatalog) {
   return JSON.stringify(file, null, file.format === "sever.catalog.v1" ? 0 : 2);
 }
 
-export type DocumentRequest = { kind: "venue"; venueId: ID; version: number } | { kind: "catalog" | "template" } | { kind: "stage" | "venue"; projectId: ID; planId: ID };
+export type DocumentRequest = { kind: "venue"; venueId: ID; version: number } | { kind: "catalog" | "template" } | { kind: "stage" | "venue"; projectId: ID; planId: ID; zoneId?:string };
 
 // Older files encode architecture as labels and route bends as named labels.
 export function venueCopy(file: PlanFile): PlanFile {

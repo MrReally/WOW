@@ -1,3 +1,4 @@
+import {QueryClient,QueryClientProvider} from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -30,7 +31,7 @@ describe("stage plan view/edit workflow",()=>{
   });
   it("starts safely in view mode, opens a rich card, and explicitly enters edit mode",async()=>{
     const user=userEvent.setup();
-    render(<MemoryRouter initialEntries={["/projects/project/plan"]}><Routes><Route path="/projects/:id/plan" element={<StagePlanPage/>}/></Routes></MemoryRouter>);
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={["/projects/project/plan"]}><Routes><Route path="/projects/:id/plan" element={<StagePlanPage/>}/></Routes></MemoryRouter></QueryClientProvider>);
     expect(screen.getByRole("button",{name:"Просмотр"}).className).toContain("is-active");
     expect(screen.queryByText("Добавить на схему")).toBeNull();
     fireEvent.pointerDown(screen.getByText("BAR1"));

@@ -1,0 +1,6 @@
+.plan-zones { display:flex; gap:6px; min-width:0; width:100%; align-items:center }
+.plan-zones :is(button,select,input) { background:transparent; color:inherit; border:1px solid currentColor; border-color:color-mix(in srgb,currentColor 24%,transparent); border-radius:12px; padding:8px 12px; min-height:42px; font:inherit }
+.plan-zones select { flex:1; min-width:0; text-overflow:ellipsis }
+.plan-zones option { color:CanvasText; background:Canvas }
+.plan-zones form,.plan-zones label { display:grid; gap:10px; min-width:0 }
+.plan-zones input { min-width:0; width:100%; box-sizing:border-box }

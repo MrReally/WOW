@@ -1,3 +1,4 @@
+import {useCanvasZone,ZonePicker} from "./ZonePicker.tsx";
 import { BookingCheck } from "./BookingCheck.tsx";
 import { PlanFiles } from "./PlanFiles.tsx";
 import { useEffect, useMemo, useState } from "react";
@@ -52,7 +53,7 @@ export function StagePlanPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [drag, setDrag] = useState<Record<string, { x: number; y: number }>>({});
   const [planName, setPlanName] = useState("Сцена");
-  const data = plan.data ?? null;
+  const {data,select}=useCanvasZone(plan.data);
   const models = modelsQuery.data ?? [];
   const units = unitsQuery.data ?? [];
   const elements = useMemo(
@@ -101,7 +102,7 @@ export function StagePlanPage() {
     <div className="stage-plan">
       <div className="stage-plan__topbar">
         <Button variant="ghost" onClick={() => navigate(`/projects/${projectId}`)}>← К проекту</Button>
-        {canManage && <PlanFiles canUpdate={can("venues.manage")} key={projectId} projectId={projectId} plan={data} />}
+        {canManage && <PlanFiles canUpdate={can("venues.manage")} key={projectId+data?.id+data?.zoneId} snapshot={plan.data} projectId={projectId} plan={data} />}
         {canManage && data && (
           <div className="stage-plan__mode" aria-label="Режим схемы">
             <button className={!editMode ? "is-active" : ""} onClick={() => setEditMode(false)}>Просмотр</button>
@@ -122,7 +123,8 @@ export function StagePlanPage() {
         </Card>
       ) : (
         <>
-          <Card className="stage-plan__header">
+          <ZonePicker key={"picker"+data.id+data.zoneId} plan={data} manage={canManage} select={select}/>
+    <Card className="stage-plan__header">
             <div>
               <p className="card__title">{data.name}</p>
               <p className="card__subtitle">Версия {data.version}{data.isCurrent ? " · текущая" : ""} · {elements.length} элементов</p>
@@ -150,7 +152,7 @@ export function StagePlanPage() {
             ))}
           </div>}
 
-          <StageCanvas
+          <StageCanvas key={data.id+data.zoneId}
             plan={data}
             elements={elements}
             models={models}
@@ -168,7 +170,7 @@ export function StagePlanPage() {
             }}
           />
 
-          {can("projects.reservation.manage") && <BookingCheck plan={data} models={models}/>}
+          {can("projects.reservation.manage") && <BookingCheck plan={plan.data!} models={models}/>}
           <PlanHealth
             elements={elements}
             models={models}
@@ -196,7 +198,7 @@ export function StagePlanPage() {
           )}
 
           {editMode && (
-            <AddElementPanel plan={data} elements={elements} models={models} units={units} pending={addElement.isPending} onAdd={(input) => addElement.mutate(input)} />
+            <AddElementPanel key={"add"+data.id+data.zoneId} plan={data} elements={elements} models={models} units={units} pending={addElement.isPending} onAdd={(input) => addElement.mutate({...input,zoneId:data.zoneId})} />
           )}
         </>
       )}

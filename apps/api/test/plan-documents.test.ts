@@ -51,6 +51,12 @@ it("delivers only generated JSON to the private account matching the verified se
         {format:"sever.catalog.v1",models:[{modelId,name:"Beam",manufacturer:null,dmxModes:[]}]} as Plans.PlanCatalog;
       expect(await file.text()).toBe(Plans.serializeFile(expected));
     }
+    plan.zones=[...Plans.zonesOf(plan),{id:"B",name:"Bar",stageW:700,stageH:500}];
+    plan.elements.push({...plan.elements[0]!,id:"remote",zoneId:"B"});
+    expect((await post({kind:"stage",projectId,planId,zoneId:"B"})).statusCode).toBe(200);
+    const zoneFile=(transport.mock.calls.at(-1)![1].body as FormData).get("document") as File;
+    expect(JSON.parse(await zoneFile.text())).toMatchObject({name:"Bar",elements:[{id:"remote"}]});
+    await post({kind:"stage",projectId,planId,zoneId:"missing"});
     const pinned=await post({kind:"venue",projectId,planId});
     expect(pinned.statusCode).toBe(200);
     const attached=(transport.mock.calls.at(-1)![1].body as FormData).get("document") as File;
@@ -67,7 +73,7 @@ it("delivers only generated JSON to the private account matching the verified se
     telegramId="12345";
     permissions=["plans.view"];
     await post(doc);
-    expect(transport).toHaveBeenCalledTimes(5);
+    expect(transport).toHaveBeenCalledTimes(6);
     permissions=["plans.manage"];
     transport.mockResolvedValueOnce(Response.json({ok:false}));
     expect((await post(doc)).body).toContain("Не удалось отправить");

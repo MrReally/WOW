@@ -47,6 +47,7 @@ const updatePlanSchema = z.object({
   stageH: z.number().int().positive().optional(),
 });
 const addElementSchema = z.object({
+  zoneId:z.string().optional(),
   planId: z.string().uuid(),
   layer: layerEnum,
   kind: kindEnum,
@@ -70,7 +71,7 @@ export const planFileSchema = z.object({
   name: z.string().trim().min(1).max(120),
   stageW: z.number().int().positive().max(9999999),
   stageH: z.number().int().positive().max(9999999),
-  elements: z.array(addElementSchema.omit({ planId: true, unitId: true }).extend({
+  elements: z.array(addElementSchema.omit({ planId: true, unitId: true, zoneId:true }).extend({
     id: localId,
     fromId: localId.optional(),
     toId: localId.optional(),
@@ -121,6 +122,24 @@ export function registerPlansRoutes(app: FastifyInstance, ctx: RouteContext, ser
     const venueId = await projectVenue(projectId);
     return {venueId, current: venueId ? (await service.venueHistory(venueId))[0] ?? null : null};
   });
+  app.post("/api/plans/:id/zones",async req=>{
+    requirePermission(await ctx.auth(req),"plans.manage");
+    const {id}=z.object({id:z.string().uuid()}).parse(req.params);
+    const size=z.number().int().positive().max(9999999);
+    const fields={name:z.string().trim().min(1).max(120),stageW:size,stageH:size};
+    const change=z.discriminatedUnion("action",[
+      z.object({action:z.literal("add"),...fields}),
+      z.object({action:z.literal("edit"),id:z.string(),...fields}),
+      z.object({action:z.literal("delete"),id:z.string()})
+    ]).parse(req.body);
+    return service.changeZone(id,change);
+  });
+  app.post("/api/venues/:venueId/plans/:version/default",async req=>{
+    requirePermission(await ctx.auth(req),"venues.manage");
+    const {venueId,version}=venueParams.extend({version:z.coerce.number().int().positive()}).parse(req.params);
+    await service.defaultVenue(venueId,version);
+    return {ok:true};
+  });
   app.post("/api/plans/venue-preview", async req => {
     requirePermission(await ctx.auth(req),"venues.manage");
     return Plans.venueCopy(planFileSchema.parse(req.body) as Plans.PlanFile);
@@ -133,6 +152,10 @@ export function registerPlansRoutes(app: FastifyInstance, ctx: RouteContext, ser
     requirePermission(await ctx.auth(req),"venues.manage");
     const {venueId} = venueParams.parse(req.params);
     if (!await venueExists(venueId)) throw BadRequest("Площадка не найдена");
+    if(Array.isArray(req.body)){
+      const files=z.array(planFileSchema).min(1).parse(req.body) as Plans.PlanFile[];
+      return service.saveVenue(venueId,files[0]!,files.slice(1));
+    }
     return service.saveVenue(venueId, planFileSchema.parse(req.body) as Plans.PlanFile);
   });
   app.delete("/api/venues/:venueId/plans/:version", async req => {
@@ -176,7 +199,7 @@ export function registerPlansRoutes(app: FastifyInstance, ctx: RouteContext, ser
       document: z.union([
         z.object({ kind: z.enum(["template", "catalog"]) }).strict(),
         venueParams.extend({kind:z.literal("venue"),version}).strict(),
-        z.object({ kind: z.enum(["stage","venue"]), projectId: z.string().uuid(), planId: z.string().uuid() }).strict(),
+        z.object({ kind: z.enum(["stage","venue"]), projectId: z.string().uuid(), planId: z.string().uuid(), zoneId:z.string().optional() }).strict(),
       ]),
     }).strict().parse(req.body);
     // A stale bearer session must never route a document to another Telegram account.
@@ -194,7 +217,9 @@ export function registerPlansRoutes(app: FastifyInstance, ctx: RouteContext, ser
       if (!saved) throw BadRequest("Версия не найдена");
       file = saved.file;
     } else if ("projectId" in document) {
-      const current = await service.getCurrentPlan(document.projectId);
+      const snapshot = await service.getCurrentPlan(document.projectId);
+      const current = snapshot && Plans.zoneView(snapshot,document.zoneId);
+      if(document.zoneId && document.zoneId!==current?.zoneId) throw BadRequest("Зона не найдена");
       if (!current?.elements.length || current.id !== document.planId)
         throw BadRequest("Схема изменилась или пуста. Обновите страницу");
       if (document.kind === "venue" && !current.baseVersion) throw BadRequest("Нет закреплённой основы");
@@ -219,10 +244,10 @@ export function registerPlansRoutes(app: FastifyInstance, ctx: RouteContext, ser
   app.post("/api/plans/import", async (req) => {
     const auth = await ctx.auth(req);
     requirePermission(auth, "plans.manage");
-    const { projectId, file } = z.object({ projectId: z.string().uuid(), file: planFileSchema }).parse(req.body);
+    const { projectId, file, zoneId, planId } = z.object({ projectId: z.string().uuid(), file: planFileSchema, zoneId:z.string().optional(),planId:z.string().uuid().optional() }).parse(req.body);
     const checked = checkFile(file as Plans.PlanFile, buildCatalog(await models()));
     if (checked.errors.length) throw BadRequest(checked.errors.join("; "));
-    return service.createPlan({ projectId, ...file, venueId:await projectVenue(projectId) } as Plans.CreatePlanInput);
+    return service.createPlan({ projectId, ...file, zoneId, planId, venueId:await projectVenue(projectId) } as Plans.CreatePlanInput);
   });
   app.post("/api/plans", async (req) => {
     const auth = await ctx.auth(req);

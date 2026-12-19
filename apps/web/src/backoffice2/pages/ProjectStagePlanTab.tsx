@@ -1,3 +1,4 @@
+import {useCanvasZone,ZonePicker} from "../../features/plans/ZonePicker.tsx";
 import { BookingCheck } from "../../features/plans/BookingCheck.tsx";
 import { PlanFiles } from "../../features/plans/PlanFiles.tsx";
 import { useEffect, useMemo, useState } from "react";
@@ -42,10 +43,10 @@ export function ProjectStagePlanTab({ project }: { project: Projects.ProjectDTO 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [drag, setDrag] = useState<Record<string, { x: number; y: number }>>({});
   const [planName, setPlanName] = useState(t("bo2.plan.defaultName"));
-  const data = plan.data ?? null;
+  const {data,select}=useCanvasZone(plan.data);
   const models = modelsQuery.data ?? [];
   const elements = useMemo(() => (data?.elements ?? []).map(element => drag[element.id] ? { ...element, ...drag[element.id] } : element), [data, drag]);
-  const { candidates } = useProjectPlanUnits(projectId, elements);
+  const { candidates } = useProjectPlanUnits(projectId, plan.data?.elements ?? []);
   const units = useMemo(() => candidates.map(candidate => candidate.unit), [candidates]);
   const labels = useMemo(() => new Map(candidates.map(candidate => [candidate.unit.id, { full: unitCandidateLabel(candidate), own: unitCandidateLabel(candidate, false) }])), [candidates]);
   // "Already on the plan" is a hint for choosing; the element that owns the unit shows it plainly.
@@ -64,7 +65,7 @@ export function ProjectStagePlanTab({ project }: { project: Projects.ProjectDTO 
   if (!canView) return <div className="bo2-project-tab"><p>{t("bo2.est.noAccess")}</p></div>;
   if (plan.isLoading || modelsQuery.isLoading) return <div className="bo2-project-tab"><p>{t("bo2.est.loading")}</p></div>;
   if (plan.isError || modelsQuery.isError) return <div className="bo2-project-tab"><p>{t("bo2.plan.loadFailed")}</p></div>;
-  const files = canManage && <PlanFiles canUpdate={can("venues.manage")} key={projectId} projectId={projectId} plan={data ?? null} />;
+  const files = canManage && <PlanFiles canUpdate={can("venues.manage")} key={projectId+data?.id+data?.zoneId} snapshot={plan.data} projectId={projectId} plan={data ?? null} />;
   if (!data) return <div className="bo2-plan-empty"><h2>{t("bo2.plan.empty")}</h2>{files}{canManage ? <div><input aria-label={t("bo2.plan.name")} value={planName} maxLength={120} onChange={event => setPlanName(event.target.value)} /><Button variant="primary" disabled={!planName.trim() || createPlan.isPending} onClick={() => createPlan.mutate({ name: planName.trim() })}>{t("bo2.plan.create")}</Button></div> : null}</div>;
 
   const toggle = (layer: Layer) => setVisible(current => { const next = new Set(current); if (next.has(layer)) next.delete(layer); else next.add(layer); return next; });
@@ -74,6 +75,7 @@ export function ProjectStagePlanTab({ project }: { project: Projects.ProjectDTO 
   const unitOf = selected?.unitId ? units.find(unit => unit.id === selected.unitId) : undefined;
 
   return <div className="bo2-plan">
+    <ZonePicker key={"picker"+data.id+data.zoneId} plan={data} manage={canManage} select={select}/>
     <div className="bo2-plan-bar">
       <div className="bo2-plan-versions" role="tablist" aria-label={t("bo2.plan.versions")}>{(versions.data ?? []).map(version => <button type="button" role="tab" key={version.id} aria-selected={version.id === data.id} disabled={!canManage || setCurrent.isPending} title={version.isCurrent ? t("bo2.plan.current") : undefined} onClick={() => { if (version.id !== data.id) setCurrent.mutate(version.id); }}>v{version.version}{version.isCurrent ? ` · ${t("bo2.plan.current")}` : ""}</button>)}</div>
       <span className="bo2-plan-spacer" />
@@ -88,10 +90,10 @@ export function ProjectStagePlanTab({ project }: { project: Projects.ProjectDTO 
     </div>
     <div className="bo2-plan-body">
       <div className="bo2-plan-canvas">
-        <StageCanvas plan={data} elements={elements} models={models} visible={visible} editable={editMode} selectedId={selectedId} onSelect={setSelectedId}
+        <StageCanvas key={data.id+data.zoneId} plan={data} elements={elements} models={models} visible={visible} editable={editMode} selectedId={selectedId} onSelect={setSelectedId}
           onDrag={(id, x, y) => setDrag(current => ({ ...current, [id]: { x, y } }))}
           onDrop={id => { const element = elements.find(item => item.id === id); if (!element) return; moveElements.mutate({ planId: data.id, items: [{ id, x: element.x, y: element.y, rotation: element.rotation }] }, { onSettled: () => setDrag(current => { const next = { ...current }; delete next[id]; return next; }) }); }} />
-        {can("projects.reservation.manage") && <BookingCheck plan={data} models={models}/>}
+        {can("projects.reservation.manage") && <BookingCheck plan={plan.data!} models={models}/>}
         <PlanHealth elements={elements} models={models} power={power} conflicts={conflicts} onSelect={setSelectedId} />
       </div>
       <aside className="bo2-plan-side">
@@ -112,7 +114,7 @@ export function ProjectStagePlanTab({ project }: { project: Projects.ProjectDTO 
           </> : <p className="bo2-plan-hint">{t("bo2.plan.selectHint")}</p>}
         </section>
         {editMode && <section aria-label={t("bo2.plan.add")}>
-          <AddElementPanel plan={data} elements={elements} models={models} units={freeUnits} unitLabel={unitLabel} pending={addElement.isPending} onAdd={input => addElement.mutate(input)} />
+          <AddElementPanel key={"add"+data.id+data.zoneId} plan={data} elements={elements} models={models} units={freeUnits} unitLabel={unitLabel} pending={addElement.isPending} onAdd={input => addElement.mutate({...input,zoneId:data.zoneId})} />
         </section>}
       </aside>
     </div>

@@ -1,7 +1,8 @@
 import { isDeepStrictEqual } from "node:util";
 import { Plans } from "@sever/contracts";
 import { one, query, tx, type Sql } from "../../core/db.js";
-import { BadRequest, NotFound } from "../../core/errors.js";
+import { randomUUID } from "node:crypto";
+import { Conflict, BadRequest, NotFound } from "../../core/errors.js";
 import { validateCableShape, validatePlanAttrs, validatePlanGeometry } from "./validation.js";
 
 interface PlanRow {
@@ -17,6 +18,7 @@ interface PlanRow {
   created_at: Date;
 }
 interface ElementRow {
+  zone_id?: string;
   locked: boolean;
   floor_id: string | null;
   mounted: boolean;
@@ -41,6 +43,7 @@ interface ElementRow {
 const elementDTO = (r: ElementRow): Plans.PlanElementDTO => ({
   id: r.id,
   planId: r.plan_id,
+  zoneId:r.zone_id ?? "main",
   locked: r.locked,
   floorId: r.floor_id,
   mounted: r.mounted,
@@ -83,6 +86,7 @@ export function createPlansService(db: Sql): Plans.PlansService {
   async function validateCable(
     sql: Sql,
     planId: string,
+    zone:string,
     layer: Plans.PlanLayer,
     kind: Plans.PlanElementKind,
     fromId: string | null,
@@ -92,21 +96,22 @@ export function createPlansService(db: Sql): Plans.PlansService {
     if (kind !== "cable") return;
     const endpoints = await query<{ id: string; kind: Plans.PlanElementKind }>(
       sql,
-      `SELECT id,kind FROM plans.elements WHERE plan_id=$1 AND id=ANY($2::uuid[])`,
-      [planId, [fromId, toId]],
+      `SELECT id,kind FROM plans.all_elements WHERE zone_id=$3 AND plan_id=$1 AND id=ANY($2::uuid[])`,
+      [planId, [fromId, toId],zone],
     );
     if (endpoints.length !== 2) throw BadRequest("точки подключения должны принадлежать этому плану");
     if (endpoints.some((endpoint) => endpoint.kind === "cable")) throw BadRequest("кабель нельзя подключить к другому кабелю");
   }
 
   async function insertElement(sql: Sql, plan: PlanRow, input: Plans.AddElementInput, floorId: string | null = null) {
+    const extra = input.zoneId && input.zoneId !== "main";
     validatePlanGeometry(plan, input);
     validatePlanAttrs(input.attrs);
-    await validateCable(sql, input.planId, input.layer, input.kind, input.fromId ?? null, input.toId ?? null);
+    await validateCable(sql, input.planId, input.zoneId ?? "main", input.layer, input.kind, input.fromId ?? null, input.toId ?? null);
     const row = await one<ElementRow>(
       sql,
-      `INSERT INTO plans.elements (plan_id, layer, kind, label, x, y, rotation, w, h, from_id, to_id, model_id, unit_id, attrs, locked, floor_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *`,
+      `INSERT INTO ${table(input.zoneId)} (plan_id, layer, kind, label, x, y, rotation, w, h, from_id, to_id, model_id, unit_id, attrs, locked, floor_id${extra?", zone_id":""})
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16${extra?", $17":""}) RETURNING *`,
       [
         input.planId,
         input.layer,
@@ -121,51 +126,195 @@ export function createPlansService(db: Sql): Plans.PlansService {
         input.toId ?? null,
         input.modelId ?? null,
         input.unitId ?? null,
-        input.attrs ? JSON.stringify(input.attrs) : null, floorId !== null, floorId,
+        input.attrs ? JSON.stringify(input.attrs) : null, floorId !== null, floorId, ...(extra?[input.zoneId]:[]),
       ]
     );
     return elementDTO(row!);
   }
 
+
+  const table = (zone?:string) => zone && zone !== "main" ? "plans.zone_elements" : "plans.elements";
+  async function zones(sql:Sql, p:PlanRow):Promise<Plans.Zone[]> {
+    const extra = await query<Plans.Zone>(sql, 'SELECT id,name,stage_w AS "stageW",stage_h AS "stageH",base_version AS "baseVersion" FROM plans.zones WHERE plan_id=$1 ORDER BY position,id',[p.id]);
+    return [{id:"main",name:p.name,stageW:p.stage_w,stageH:p.stage_h,baseVersion:p.base_version},...extra];
+  }
+  async function canvas(sql:Sql,p:PlanRow,id="main") {
+    if(id==="main") return p;
+    const z=(await zones(sql,p)).find(z=>z.id===id);
+    if(!z) throw BadRequest("Зона не найдена");
+    return {...p,stage_w:z.stageW,stage_h:z.stageH,base_version:z.baseVersion??null};
+  }
+  async function addZone(sql:Sql,planId:string,z:Plans.Zone,position:number){
+    await query(sql,"INSERT INTO plans.zones(plan_id,id,position,name,stage_w,stage_h,base_version) VALUES ($1,$2,$3,$4,$5,$6,$7)",
+      [planId,z.id,position,z.name,z.stageW,z.stageH,z.baseVersion??null]);
+  }
   async function withElements(plan: PlanRow, sql: Sql = db): Promise<Plans.PlanDTO> {
-    const els = await query<ElementRow>(sql, `SELECT * FROM plans.elements WHERE plan_id=$1 ORDER BY created_at`, [plan.id]);
-    return { ...planBase(plan), elements: els.map(elementDTO) };
+    const els = await query<ElementRow>(sql, `SELECT * FROM plans.all_elements WHERE plan_id=$1 ORDER BY created_at`, [plan.id]);
+    return { ...planBase(plan), zones:await zones(sql,plan), elements: els.map(elementDTO) };
   }
 
-  return {
-    async venueHistory(id) {
-      return query<Plans.VenueVersion>(db, 'SELECT version, file, created_at AS "createdAt" FROM plans.venue_versions WHERE venue_id=$1 ORDER BY version DESC', [id]);
-    },
-    async saveVenue(id, source) {
-      const file = Plans.venueCopy(source);
-      if (!file.elements.length) throw BadRequest("Нет объектов площадки");
-      for (const e of file.elements) {
-        validatePlanGeometry({stage_w:file.stageW, stage_h:file.stageH}, e);
-        validatePlanAttrs(e.attrs);
+
+  async function populate(client:Sql,row:PlanRow,zoneId:string,input:Plans.CreatePlanInput,base?:{file:Plans.PlanFile}) {
+    const ids = new Map<string, string>();
+    const floor = new Map<string,string>();
+    for (const node of base?.file.elements ?? []) {
+      const saved = await insertElement(client,row,{...node,zoneId,planId:row.id},node.id);
+      floor.set(node.id,saved.id);
+    }
+    // Reserve explicit source ids first. Legacy exports used database UUIDs,
+    // so match the remaining nodes by their complete normalized shape once each.
+    if (base && input.elements) {
+      const remaining = new Map(base.file.elements.map(e=>[e.id,e]));
+      const shape = (e: Plans.PlanFile["elements"][number]) => ({
+        kind:e.kind, layer:e.layer, label:e.label, x:e.x, y:e.y,
+        rotation:e.rotation ?? 0, w:e.w ?? null, h:e.h ?? null, attrs:e.attrs ?? null,
+      });
+      const candidates = input.elements.filter(e=>!e.modelId && (e.kind==="label" || e.kind==="power" || e.kind==="truss"));
+      for (const node of candidates) {
+        if (remaining.get(node.id)?.kind !== node.kind) continue;
+        ids.set(node.id,floor.get(node.id)!);
+        remaining.delete(node.id);
       }
-      return (await one<Plans.VenueVersion>(db,
-        'INSERT INTO plans.venue_versions(venue_id,file) VALUES ($1,$2) RETURNING version,file,created_at AS "createdAt"',
-        [id, JSON.stringify(file)]))!;
+      for (const node of candidates) {
+        if (ids.has(node.id)) continue;
+        for (const original of remaining.values()) {
+          if (!isDeepStrictEqual(shape(original),shape(node))) continue;
+          ids.set(node.id,floor.get(original.id)!);
+          remaining.delete(original.id);
+          break;
+        }
+      }
+    }
+    const resolve = (id?: string | null) => {
+      if (id == null) return null;
+      const mapped = ids.get(id);
+      if (!mapped) throw BadRequest("Unknown endpoint " + id);
+      return mapped;
+    };
+    // Insert nodes before cables, regardless of file order.
+    for (const cable of [false, true]) {
+      for (const { id, fromId, toId, ...item } of input.elements ?? []) {
+        if ((item.kind === "cable") !== cable) continue;
+        if (ids.has(id)) continue;
+        validateCableShape(item.layer, item.kind, fromId ?? null, toId ?? null);
+        const element = await insertElement(client, row, {
+          ...item, zoneId,planId: row.id, fromId: resolve(fromId), toId: resolve(toId),
+        });
+        ids.set(id, element.id);
+      }
+    }
+  }
+
+  // Regenerate every id before copying cables. References never leave this canvas.
+  async function clone(sql:Sql,src:string,dst:string,from:string,to=from,projectCopy=false){
+    const rows=await query<ElementRow>(sql,"SELECT * FROM plans.all_elements WHERE plan_id=$1 AND zone_id=$2",[src,from]);
+    const ids=new Map(rows.map(e=>[e.id,randomUUID()]));
+    const copies=rows.map(e=>({...e,id:ids.get(e.id),plan_id:dst,
+      from_id:e.from_id && ids.get(e.from_id),to_id:e.to_id && ids.get(e.to_id),
+      unit_id:projectCopy?null:e.unit_id,mounted:!projectCopy && e.mounted,zone_id:to}));
+    const target=table(to);
+    if(copies.length) await query(sql,`INSERT INTO ${target} SELECT * FROM jsonb_populate_recordset(NULL::${target},$1::jsonb)`,[JSON.stringify(copies)]);
+  }
+  async function copyZones(sql:Sql,src:PlanRow,dst:PlanRow,projectCopy=false){
+    let i=0;
+    for(const z of await zones(sql,src)){
+      if(i) await addZone(sql,dst.id,z,i);
+      await clone(sql,src.id,dst.id,z.id,z.id,projectCopy);
+      i++;
+    }
+    return withElements(dst,sql);
+  }
+  async function lock(sql:Sql,id:string){
+    const p=await getPlanRow(id,sql);
+    await query(sql,"SELECT pg_advisory_xact_lock(hashtext($1))",[p.project_id]);
+    const current=await getPlanRow(id,sql);
+    if(!current.is_current) throw Conflict("Версия изменилась. Обновите схему");
+    return current;
+  }
+  return {
+    async changeZone(id,change){
+      return tx(async sql=>{
+        const p=await lock(sql,id);
+        const list=await zones(sql,p);
+        if(change.action==="add"){
+          const next=await one<{pos:number}>(sql,"SELECT coalesce(max(position),0)+1 AS pos FROM plans.zones WHERE plan_id=$1",[id]);
+          await addZone(sql,id,{...change,id:randomUUID()},next!.pos);
+        }else{
+          const z=list.find(z=>z.id===change.id);
+          if(!z) throw BadRequest("Зона не найдена");
+          if(change.action==="delete"){
+            if(list.length===1) throw BadRequest("Нельзя удалить последнюю зону");
+            const remove=z.id==="main"?list[1]!:z;
+            if(z.id==="main"){
+              await query(sql,"DELETE FROM plans.elements WHERE plan_id=$1",[id]);
+              await clone(sql,id,id,remove.id,"main");
+              await query(sql,"UPDATE plans.plans SET name=$2,stage_w=$3,stage_h=$4,base_version=$5 WHERE id=$1",[id,remove.name,remove.stageW,remove.stageH,remove.baseVersion]);
+            }
+            await query(sql,"DELETE FROM plans.zones WHERE plan_id=$1 AND id=$2",[id,remove.id]);
+          }else{
+            if(z.baseVersion && (z.stageW!==change.stageW || z.stageH!==change.stageH)) throw BadRequest("Основа закреплена");
+            if(await one(sql,"SELECT id FROM plans.all_elements WHERE plan_id=$1 AND zone_id=$2 AND (x>$3 OR y>$4 OR w>$3 OR h>$4) LIMIT 1",[id,z.id,change.stageW,change.stageH])) throw BadRequest("Элементы выходят за границы");
+            const values=[id,change.name,change.stageW,change.stageH];
+            if(z.id==="main") await query(sql,"UPDATE plans.plans SET name=$2,stage_w=$3,stage_h=$4 WHERE id=$1",values);
+            else await query(sql,"UPDATE plans.zones SET name=$2,stage_w=$3,stage_h=$4 WHERE plan_id=$1 AND id=$5",[...values,z.id]);
+          }
+        }
+        return withElements(await getPlanRow(id,sql),sql);
+      });
     },
-    async deleteVenueVersion(id, version) {
-      if (!await one(db, "DELETE FROM plans.venue_versions WHERE venue_id=$1 AND version=$2 RETURNING version", [id,version]))
-        throw NotFound("venue version", String(version));
+    async venueHistory(id) {
+      return query<Plans.VenueVersion>(db, 'SELECT version, file, extra,is_default AS "isDefault", created_at AS "createdAt" FROM plans.venue_versions WHERE venue_id=$1 ORDER BY is_default DESC,version DESC', [id]);
+    },
+    async defaultVenue(id,version){
+      await tx(async sql=>{
+        await query(sql,"SELECT pg_advisory_xact_lock(hashtext($1))",[id]);
+        await query(sql,"UPDATE plans.venue_versions SET is_default=false WHERE venue_id=$1",[id]);
+        if(!await one(sql,"UPDATE plans.venue_versions SET is_default=true WHERE venue_id=$1 AND version=$2 RETURNING version",[id,version])) throw NotFound("venue version",String(version));
+      });
+    },
+    async saveVenue(id,source,extra=[]){
+      const files=[source,...extra].map(Plans.venueCopy);
+      for(const file of files){
+        if(!file.elements.length) throw BadRequest("Нет объектов площадки в зоне "+file.name);
+        for(const e of file.elements){
+          validatePlanGeometry({stage_w:file.stageW,stage_h:file.stageH},e);
+          validatePlanAttrs(e.attrs);
+        }
+      }
+      return tx(async sql=>{
+        await query(sql,"SELECT pg_advisory_xact_lock(hashtext($1))",[id]);
+        await query(sql,"UPDATE plans.venue_versions SET is_default=false WHERE venue_id=$1",[id]);
+        return (await one<Plans.VenueVersion>(sql,
+          'INSERT INTO plans.venue_versions(venue_id,file,extra,is_default) VALUES ($1,$2,$3,true) RETURNING version,file,extra,is_default AS "isDefault",created_at AS "createdAt"',
+          [id,JSON.stringify(files[0]),JSON.stringify(files.slice(1))]))!;
+      });
+    },
+    async deleteVenueVersion(id,version){
+      await tx(async sql=>{
+        await query(sql,"SELECT pg_advisory_xact_lock(hashtext($1))",[id]);
+        const removed=await one(sql,"DELETE FROM plans.venue_versions WHERE venue_id=$1 AND version=$2 RETURNING is_default",[id,version]);
+        if(!removed) throw NotFound("venue version",String(version));
+        if(removed.is_default) await query(sql,"UPDATE plans.venue_versions SET is_default=true WHERE version=(SELECT max(version) FROM plans.venue_versions WHERE venue_id=$1)",[id]);
+      });
     },
 
     async setMounted(projectId, elementId, mounted) {
-      const row = await one<ElementRow>(db,
-        "UPDATE plans.elements e SET mounted=$3 FROM plans.plans p " +
-        "WHERE e.id=$1 AND e.plan_id=p.id AND p.project_id=$2 AND p.is_current " +
-        "AND e.kind IN ('fixture','audio') RETURNING e.*",
-        [elementId, projectId, mounted]);
-      if (!row) throw NotFound("current fixture", elementId);
-      return elementDTO(row);
+      return tx(async sql=>{
+        await query(sql,"SELECT pg_advisory_xact_lock(hashtext($1))",[projectId]);
+        for(const target of ["plans.elements","plans.zone_elements"]){
+          const row=await one<ElementRow>(sql,`UPDATE ${target} e SET mounted=$3 FROM plans.plans p
+            WHERE e.id=$1 AND e.plan_id=p.id AND p.project_id=$2 AND p.is_current
+            AND e.kind IN ('fixture','audio') RETURNING e.*`,[elementId,projectId,mounted]);
+          if(row) return elementDTO(row);
+        }
+        throw NotFound("current fixture",elementId);
+      });
     },
 
     async listPlans(projectId) {
       const rows = await query<PlanRow & { n: string }>(
         db,
-        `SELECT p.*, (SELECT count(*) FROM plans.elements e WHERE e.plan_id=p.id)::text AS n
+        `SELECT p.*, (SELECT count(*) FROM plans.all_elements e WHERE e.plan_id=p.id)::text AS n
          FROM plans.plans p WHERE p.project_id=$1 ORDER BY p.version DESC`,
         [projectId]
       );
@@ -197,81 +346,40 @@ export function createPlansService(db: Sql): Plans.PlansService {
     async createPlan(input) {
       return tx(async (client) => {
         await query(client, `SELECT pg_advisory_xact_lock(hashtext($1))`, [input.projectId]);
-        // Re-import into an existing installation keeps its frozen floor, even after history deletion.
-        const previous = await one<PlanRow>(client, "SELECT * FROM plans.plans WHERE project_id=$1 AND is_current", [input.projectId]);
-        const pinned = previous?.base_version && previous.venue_id === input.venueId ? previous : null;
-        const original = pinned && await one<Plans.VenueVersion>(client,
-          "SELECT version,file FROM plans.venue_versions WHERE venue_id=$1 AND version=$2", [input.venueId,pinned.base_version]);
-        const base = original ?? (pinned ? {
-          version: pinned.base_version,
-          file: Plans.pinnedFloor(await withElements(pinned,client))
-        } : input.venueId ? await one<Plans.VenueVersion>(client,
-          "SELECT version,file FROM plans.venue_versions WHERE venue_id=$1 ORDER BY version DESC LIMIT 1", [input.venueId]) : null);
-        await query(client, `UPDATE plans.plans SET is_current=false WHERE project_id=$1`, [input.projectId]);
-        const max = await one<{ v: number | null }>(
-          client,
-          `SELECT max(version) AS v FROM plans.plans WHERE project_id=$1`,
-          [input.projectId]
-        );
-        const version = (max?.v ?? 0) + 1;
-        const row = await one<PlanRow>(
-          client,
-          `INSERT INTO plans.plans (project_id, venue_id, name, version, is_current, stage_w, stage_h, base_version)
-           VALUES ($1,$2,$3,$4,true,$5,$6,$7) RETURNING *`,
-          [input.projectId, input.venueId ?? null, input.name, version, base?.file.stageW ?? input.stageW ?? 400, base?.file.stageH ?? input.stageH ?? 560, base?.version ?? null]
-        );
-        const elements: Plans.PlanElementDTO[] = [];
-        const ids = new Map<string, string>();
-        const floor = new Map<string,string>();
-        for (const node of base?.file.elements ?? []) {
-          const saved = await insertElement(client,row!,{...node,planId:row!.id},node.id);
-          floor.set(node.id,saved.id);
-          elements.push(saved);
+        const prev=await one<PlanRow>(client,"SELECT * FROM plans.plans WHERE project_id=$1 AND is_current",[input.projectId]);
+        if(input.planId && input.planId!==prev?.id) throw Conflict("Версия изменилась. Обновите схему");
+        const selected=input.zoneId ?? "main";
+        const original=prev && await withElements(prev,client);
+        const venue=!prev && input.venueId ? await one<Plans.VenueVersion>(client,
+          "SELECT version,file,extra FROM plans.venue_versions WHERE venue_id=$1 ORDER BY is_default DESC,version DESC LIMIT 1",[input.venueId]):null;
+        const files=venue?[venue.file,...venue.extra??[]]:[];
+        const list:Plans.Zone[]=original ? Plans.zonesOf(original) : venue ? files.map((f,i)=>({
+          id:i?randomUUID():"main",name:f.name,stageW:f.stageW,stageH:f.stageH,baseVersion:venue.version
+        })) : [{id:"main",name:input.name,stageW:input.stageW??400,stageH:input.stageH??560}];
+        const z=list.find(z=>z.id===selected);
+        if(!z) throw Conflict("Зона удалена. Обновите схему");
+        if(!z.baseVersion){
+          z.stageW=input.stageW??z.stageW;
+          z.stageH=input.stageH??z.stageH;
+          if(!input.zoneId && list.length===1) z.name=input.name;
         }
-        // Reserve explicit source ids first. Legacy exports used database UUIDs,
-        // so match the remaining nodes by their complete normalized shape once each.
-        if (base && input.elements) {
-          const remaining = new Map(base.file.elements.map(e=>[e.id,e]));
-          const shape = (e: Plans.PlanFile["elements"][number]) => ({
-            kind:e.kind, layer:e.layer, label:e.label, x:e.x, y:e.y,
-            rotation:e.rotation ?? 0, w:e.w ?? null, h:e.h ?? null, attrs:e.attrs ?? null,
-          });
-          const candidates = input.elements.filter(e=>!e.modelId && (e.kind==="label" || e.kind==="power" || e.kind==="truss"));
-          for (const node of candidates) {
-            if (remaining.get(node.id)?.kind !== node.kind) continue;
-            ids.set(node.id,floor.get(node.id)!);
-            remaining.delete(node.id);
+        const main=list[0]!;
+        await query(client,"UPDATE plans.plans SET is_current=false WHERE project_id=$1",[input.projectId]);
+        const row=await one<PlanRow>(client,
+          `INSERT INTO plans.plans(project_id,venue_id,name,version,is_current,stage_w,stage_h,base_version)
+           SELECT $1::uuid,$2,$3,coalesce(max(version),0)+1,true,$4,$5,$6 FROM plans.plans WHERE project_id=$1 RETURNING *`,
+          [input.projectId,prev?prev.venue_id:input.venueId??null,main.name,main.stageW,main.stageH,main.baseVersion??null]);
+        for(const [i,zone] of list.entries()){
+          if(i) await addZone(client,row!.id,zone,i);
+          if(prev && zone.id!==selected){
+            await clone(client,prev.id,row!.id,zone.id);
+            continue;
           }
-          for (const node of candidates) {
-            if (ids.has(node.id)) continue;
-            for (const original of remaining.values()) {
-              if (!isDeepStrictEqual(shape(original),shape(node))) continue;
-              ids.set(node.id,floor.get(original.id)!);
-              remaining.delete(original.id);
-              break;
-            }
-          }
+          const floor=original && zone.baseVersion ? Plans.pinnedFloor(Plans.zoneView(original,zone.id)) : files[i];
+          await populate(client,{...row!,stage_w:zone.stageW,stage_h:zone.stageH},zone.id,
+            zone.id===selected?input:{...input,elements:[]},floor?{file:floor}:undefined);
         }
-        const resolve = (id?: string | null) => {
-          if (id == null) return null;
-          const mapped = ids.get(id);
-          if (!mapped) throw BadRequest("Unknown endpoint " + id);
-          return mapped;
-        };
-        // Insert nodes before cables, regardless of file order.
-        for (const cable of [false, true]) {
-          for (const { id, fromId, toId, ...item } of input.elements ?? []) {
-            if ((item.kind === "cable") !== cable) continue;
-            if (ids.has(id)) continue;
-            validateCableShape(item.layer, item.kind, fromId ?? null, toId ?? null);
-            const element = await insertElement(client, row!, {
-              ...item, planId: row!.id, fromId: resolve(fromId), toId: resolve(toId),
-            });
-            ids.set(id, element.id);
-            elements.push(element);
-          }
-        }
-        return { ...planBase(row!), elements };
+        return withElements(row!,client);
       });
     },
 
@@ -287,27 +395,7 @@ export function createPlansService(db: Sql): Plans.PlansService {
            VALUES ($1,$2,$3,1,true,$4,$5,$6) RETURNING *`,
           [projectId, src.venue_id, src.name, src.stage_w, src.stage_h, src.base_version]
         );
-        const elements = await query<ElementRow>(client, `SELECT * FROM plans.elements WHERE plan_id=$1 ORDER BY created_at`, [src.id]);
-        const idMap = new Map<string, string>();
-        for (const element of elements.filter((item) => item.kind !== "cable")) {
-          const inserted = await one<{ id: string }>(client,
-            `INSERT INTO plans.elements (plan_id, layer, kind, label, x, y, rotation, w, h, model_id, unit_id, attrs, locked, floor_id)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NULL,$11,$12,$13) RETURNING id`,
-            [dst!.id, element.layer, element.kind, element.label, element.x, element.y, element.rotation, element.w, element.h, element.model_id, element.attrs ? JSON.stringify(element.attrs) : null, element.locked, element.floor_id]
-          );
-          idMap.set(element.id, inserted!.id);
-        }
-        for (const element of elements.filter((item) => item.kind === "cable")) {
-          await query(client,
-            `INSERT INTO plans.elements (plan_id, layer, kind, label, x, y, rotation, w, h, from_id, to_id, model_id, unit_id, attrs)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,NULL,$13)`,
-            [dst!.id, element.layer, element.kind, element.label, element.x, element.y, element.rotation, element.w, element.h,
-              element.from_id ? idMap.get(element.from_id) ?? null : null,
-              element.to_id ? idMap.get(element.to_id) ?? null : null,
-              element.model_id, element.attrs ? JSON.stringify(element.attrs) : null]
-          );
-        }
-        return withElements(dst!, client);
+        return copyZones(client,src,dst!,true);
       });
     },
 
@@ -325,34 +413,7 @@ export function createPlansService(db: Sql): Plans.PlansService {
            VALUES ($1,$2,$3,$4,true,$5,$6,$7) RETURNING *`,
           [src.project_id, src.venue_id, src.name, version, src.stage_w, src.stage_h, src.base_version]
         );
-        // Clone elements into the new version. Cables reference other elements
-        // by id, so we clone points first (building an old→new id map) and then
-        // clone cables with their endpoints remapped to the new element ids.
-        const src_els = await query<ElementRow>(client, `SELECT * FROM plans.elements WHERE plan_id=$1 ORDER BY created_at`, [planId]);
-        const idMap = new Map<string, string>();
-        for (const e of src_els.filter((e) => e.kind !== "cable")) {
-          const ins = await one<{ id: string }>(
-            client,
-            `INSERT INTO plans.elements (plan_id, layer, kind, label, x, y, rotation, w, h, model_id, unit_id, attrs, mounted, locked, floor_id)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
-            [dst!.id, e.layer, e.kind, e.label, e.x, e.y, e.rotation, e.w, e.h, e.model_id, e.unit_id, e.attrs ? JSON.stringify(e.attrs) : null, e.mounted, e.locked, e.floor_id]
-          );
-          idMap.set(e.id, ins!.id);
-        }
-        for (const e of src_els.filter((e) => e.kind === "cable")) {
-          await query(
-            client,
-            `INSERT INTO plans.elements (plan_id, layer, kind, label, x, y, rotation, w, h, from_id, to_id, model_id, unit_id, attrs)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
-            [
-              dst!.id, e.layer, e.kind, e.label, e.x, e.y, e.rotation, e.w, e.h,
-              e.from_id ? idMap.get(e.from_id) ?? null : null,
-              e.to_id ? idMap.get(e.to_id) ?? null : null,
-              e.model_id, e.unit_id, e.attrs ? JSON.stringify(e.attrs) : null,
-            ]
-          );
-        }
-        return withElements(dst!, client);
+        return copyZones(client,src,dst!);
       });
     },
 
@@ -368,25 +429,27 @@ export function createPlansService(db: Sql): Plans.PlansService {
     },
 
     async updatePlan(id, input) {
-      const existing = await one<PlanRow>(db, `SELECT * FROM plans.plans WHERE id=$1`, [id]);
-      if (!existing) throw NotFound("plan", id);
-      const nextW = input.stageW ?? existing.stage_w;
-      const nextH = input.stageH ?? existing.stage_h;
-      if (existing.base_version && (nextW !== existing.stage_w || nextH !== existing.stage_h ||
-        (input.venueId !== undefined && input.venueId !== existing.venue_id))) throw BadRequest("Основа закреплена");
-      const outside = await one<{ id: string }>(db, `SELECT id FROM plans.elements WHERE plan_id=$1 AND (x>$2 OR y>$3 OR w>$2 OR h>$3) LIMIT 1`, [id, nextW, nextH]);
-      if (outside) throw BadRequest("сначала переместите элементы внутрь нового размера сцены");
-      const row = await one<PlanRow>(
-        db,
-        `UPDATE plans.plans SET
-           name=COALESCE($2,name),
-           venue_id=$3,
-           stage_w=COALESCE($4,stage_w),
-           stage_h=COALESCE($5,stage_h)
-         WHERE id=$1 RETURNING *`,
-        [id, input.name ?? null, input.venueId === undefined ? existing.venue_id : input.venueId, input.stageW ?? null, input.stageH ?? null]
-      );
-      return withElements(row!);
+      return tx(async client=>{
+        const existing = await lock(client,id);
+        if (!existing) throw NotFound("plan", id);
+        const nextW = input.stageW ?? existing.stage_w;
+        const nextH = input.stageH ?? existing.stage_h;
+        if (existing.base_version && (nextW !== existing.stage_w || nextH !== existing.stage_h ||
+          (input.venueId !== undefined && input.venueId !== existing.venue_id))) throw BadRequest("Основа закреплена");
+        const outside = await one<{ id: string }>(client, `SELECT id FROM plans.elements WHERE plan_id=$1 AND (x>$2 OR y>$3 OR w>$2 OR h>$3) LIMIT 1`, [id, nextW, nextH]);
+        if (outside) throw BadRequest("сначала переместите элементы внутрь нового размера сцены");
+        const row = await one<PlanRow>(
+          client,
+          `UPDATE plans.plans SET
+             name=COALESCE($2,name),
+             venue_id=$3,
+             stage_w=COALESCE($4,stage_w),
+             stage_h=COALESCE($5,stage_h)
+           WHERE id=$1 RETURNING *`,
+          [id, input.name ?? null, input.venueId === undefined ? existing.venue_id : input.venueId, input.stageW ?? null, input.stageH ?? null]
+        );
+        return withElements(row!,client);
+      });
     },
 
     async deletePlan(id) {
@@ -399,69 +462,74 @@ export function createPlansService(db: Sql): Plans.PlansService {
     },
 
     async addElement(input) {
-      return insertElement(db, await getPlanRow(input.planId), input);
+      return tx(async sql=>insertElement(sql,await canvas(sql,await lock(sql,input.planId),input.zoneId),input));
     },
 
     async updateElement(id, input) {
-      const existing = await one<ElementRow>(db, `SELECT * FROM plans.elements WHERE id=$1`, [id]);
-      if (!existing) throw NotFound("element", id);
-      if (existing.locked) throw BadRequest("Основа закреплена");
-      const plan = await getPlanRow(existing.plan_id);
-      const next = {
-        x: input.x ?? Number(existing.x),
-        y: input.y ?? Number(existing.y),
-        w: input.w === undefined ? (existing.w === null ? null : Number(existing.w)) : input.w,
-        h: input.h === undefined ? (existing.h === null ? null : Number(existing.h)) : input.h,
-      };
-      validatePlanGeometry(plan, next);
-      validatePlanAttrs(input.attrs === undefined ? existing.attrs as Plans.PlanElementAttrs | null : input.attrs);
-      await validateCable(
-        db,
-        existing.plan_id,
-        input.layer ?? existing.layer,
-        existing.kind,
-        input.fromId === undefined ? existing.from_id : input.fromId,
-        input.toId === undefined ? existing.to_id : input.toId,
-      );
-      const row = await one<ElementRow>(
-        db,
-        `UPDATE plans.elements SET
-           layer=COALESCE($2,layer), label=COALESCE($3,label),
-           x=COALESCE($4,x), y=COALESCE($5,y), rotation=COALESCE($6,rotation),
-           w=$7, h=$8, from_id=$9, to_id=$10, model_id=$11, unit_id=$12, attrs=$13
-         WHERE id=$1 RETURNING *`,
-        [
-          id,
-          input.layer ?? null,
-          input.label ?? null,
-          input.x ?? null,
-          input.y ?? null,
-          input.rotation ?? null,
-          input.w === undefined ? existing.w : input.w,
-          input.h === undefined ? existing.h : input.h,
+      return tx(async client=>{
+        const existing = await one<ElementRow>(client, `SELECT * FROM plans.all_elements WHERE id=$1`, [id]);
+        if (!existing) throw NotFound("element", id);
+        if (existing.locked) throw BadRequest("Основа закреплена");
+        const plan = await canvas(client,await lock(client,existing.plan_id),existing.zone_id);
+        const next = {
+          x: input.x ?? Number(existing.x),
+          y: input.y ?? Number(existing.y),
+          w: input.w === undefined ? (existing.w === null ? null : Number(existing.w)) : input.w,
+          h: input.h === undefined ? (existing.h === null ? null : Number(existing.h)) : input.h,
+        };
+        validatePlanGeometry(plan, next);
+        validatePlanAttrs(input.attrs === undefined ? existing.attrs as Plans.PlanElementAttrs | null : input.attrs);
+        await validateCable(
+          client,
+          existing.plan_id, existing.zone_id ?? "main",
+          input.layer ?? existing.layer,
+          existing.kind,
           input.fromId === undefined ? existing.from_id : input.fromId,
           input.toId === undefined ? existing.to_id : input.toId,
-          input.modelId === undefined ? existing.model_id : input.modelId,
-          input.unitId === undefined ? existing.unit_id : input.unitId,
-          input.attrs === undefined ? existing.attrs : input.attrs ? JSON.stringify(input.attrs) : null,
-        ]
-      );
-      return elementDTO(row!);
+        );
+        const row = await one<ElementRow>(
+          client,
+          `UPDATE ${table(existing.zone_id)} SET
+             layer=COALESCE($2,layer), label=COALESCE($3,label),
+             x=COALESCE($4,x), y=COALESCE($5,y), rotation=COALESCE($6,rotation),
+             w=$7, h=$8, from_id=$9, to_id=$10, model_id=$11, unit_id=$12, attrs=$13
+           WHERE id=$1 RETURNING *`,
+          [
+            id,
+            input.layer ?? null,
+            input.label ?? null,
+            input.x ?? null,
+            input.y ?? null,
+            input.rotation ?? null,
+            input.w === undefined ? existing.w : input.w,
+            input.h === undefined ? existing.h : input.h,
+            input.fromId === undefined ? existing.from_id : input.fromId,
+            input.toId === undefined ? existing.to_id : input.toId,
+            input.modelId === undefined ? existing.model_id : input.modelId,
+            input.unitId === undefined ? existing.unit_id : input.unitId,
+            input.attrs === undefined ? existing.attrs : input.attrs ? JSON.stringify(input.attrs) : null,
+          ]
+        );
+        return elementDTO(row!);
+      });
     },
 
     async moveElements(planId, items) {
       if (items.length === 0) return;
       await tx(async (client) => {
-        const plan = await getPlanRow(planId, client);
+        const plan = await lock(client,planId);
         const ids = [...new Set(items.map((item) => item.id))];
         if (ids.length !== items.length) throw BadRequest("элемент указан для перемещения более одного раза");
-        const found = await query<{ id: string }>(client, `SELECT id FROM plans.elements WHERE plan_id=$1 AND NOT locked AND id=ANY($2::uuid[])`, [planId, ids]);
+        const found = await query<{ id: string;zone_id:string }>(client, `SELECT id,zone_id FROM plans.all_elements WHERE plan_id=$1 AND NOT locked AND id=ANY($2::uuid[])`, [planId, ids]);
         if (found.length !== ids.length) throw BadRequest("в запросе есть элементы другого плана");
+        const owners=new Map(found.map(e=>[e.id,e.zone_id]));
+        const sizes=new Map((await zones(client,plan)).map(z=>[z.id,{stage_w:z.stageW,stage_h:z.stageH}]));
         for (const it of items) {
-          validatePlanGeometry(plan, it);
+          const zone=owners.get(it.id)!;
+          validatePlanGeometry(sizes.get(zone)!, it);
           await query(
             client,
-            `UPDATE plans.elements SET x=$2, y=$3, rotation=COALESCE($4,rotation) WHERE id=$1 AND plan_id=$5`,
+            `UPDATE ${table(zone)} SET x=$2, y=$3, rotation=COALESCE($4,rotation) WHERE id=$1 AND plan_id=$5`,
             [it.id, it.x, it.y, it.rotation ?? null, planId]
           );
         }
@@ -470,13 +538,14 @@ export function createPlansService(db: Sql): Plans.PlansService {
 
     async deleteElement(id) {
       await tx(async (client) => {
-        const existing = await one<ElementRow>(client, `SELECT * FROM plans.elements WHERE id=$1`, [id]);
+        const existing = await one<ElementRow>(client, `SELECT * FROM plans.all_elements WHERE id=$1`, [id]);
         if (!existing) throw NotFound("element", id);
-      if (existing.locked) throw BadRequest("Основа закреплена");
+        await lock(client,existing.plan_id);
+        if (existing.locked) throw BadRequest("Основа закреплена");
         if (existing.kind !== "cable") {
-          await query(client, `DELETE FROM plans.elements WHERE plan_id=$1 AND kind='cable' AND (from_id=$2 OR to_id=$2)`, [existing.plan_id, id]);
+          await query(client, `DELETE FROM ${table(existing.zone_id)} WHERE plan_id=$1 AND kind='cable' AND (from_id=$2 OR to_id=$2)`, [existing.plan_id, id]);
         }
-        await query(client, `DELETE FROM plans.elements WHERE id=$1`, [id]);
+        await query(client, `DELETE FROM ${table(existing.zone_id)} WHERE id=$1`, [id]);
       });
     },
   };

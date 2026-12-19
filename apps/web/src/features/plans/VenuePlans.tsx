@@ -50,26 +50,45 @@ function Canvas({file,change}:{file:FilePlan;change?:(file:FilePlan)=>void}) {
   </>;
 }
 
-export function VenuePreview({plan,venueId,close}:{plan:Plans.PlanDTO;venueId:string;close:(success:boolean)=>void}) {
-  const [source] = useState(()=>Plans.venueCopy(Plans.portablePlan({...plan,elements:plan.elements.filter(e=>!e.unitId)})));
-  const [excluded,exclude] = useState<string[]>([]);
-  const file = {...source,elements:source.elements.filter(e=>!excluded.includes(e.id))};
-  const save = useVenueWrite(venueId);
+export function VenuePreview({plan,snapshot,venueId,close}:{plan:Plans.PlanDTO;snapshot?:Plans.PlanDTO|null;venueId:string;close:(success:boolean)=>void}) {
+  const [sources]=useState(()=>Plans.zonesOf(snapshot??plan).map(z=>{
+    const view=Plans.zoneView(snapshot??plan,z.id);
+    const file=Plans.venueCopy(Plans.portablePlan({...view,elements:view.elements.filter(e=>!e.unitId)}));
+    return {id:z.id,file,total:view.elements.length};
+  }));
+  const [selected,select]=useState([plan.zoneId??"main"]);
+  const [excluded,exclude]=useState<string[]>([]);
+  const save=useVenueWrite(venueId);
+  const previews=sources.filter(s=>selected.includes(s.id)).map(s=>({...s,copy:{...s.file,
+    elements:s.file.elements.filter(e=>!excluded.includes(s.id+":"+e.id))}}));
+  const files=previews.map(s=>s.copy);
   return <section className="venue-editor">
     <strong>Предпросмотр плана площадки</strong>
-    <p>{file.stageW} × {file.stageH} см · объектов {file.elements.length} · исключено {plan.elements.length-file.elements.length}</p>
-    {!file.elements.length && <p>Нет объектов площадки для сохранения.</p>}
-    <Canvas file={file}/>
-    <details><summary>Состав копии</summary>
-      <p>Снимите отметки с временных объектов.</p>
-      {source.elements.map(e=><label className="venue-choice" key={e.id}>
-        <input type="checkbox" disabled={save.isPending} checked={!excluded.includes(e.id)}
-          onChange={event=>exclude(event.target.checked ? excluded.filter(id=>id!==e.id) : [...excluded,e.id])}/>
-        {e.label} · {e.x}, {e.y} {e.attrs?.circuit}
-      </label>)}
-    </details>
+    <p>Новая версия станет основной для новых мероприятий. Уже закреплённые основы не изменятся.</p>
+    {sources.length>1 && sources.map(s=><label key={s.id} className="venue-choice">
+      <input type="checkbox" checked={selected.includes(s.id)} disabled={save.isPending}
+        onChange={e=>select(e.target.checked?[...selected,s.id]:selected.filter(id=>id!==s.id))}/>{s.file.name}
+    </label>)}
+    {previews.map(({id,file:source,copy:file,total})=><section key={id}>
+      <strong>{file.name}</strong>
+      <p>{file.stageW} × {file.stageH} см · объектов {file.elements.length} · исключено {total-file.elements.length}</p>
+      {!file.elements.length && <p>Нет объектов площадки для сохранения.</p>}
+      <Canvas file={file}/>
+      <details><summary>Состав копии</summary>
+        <p>Снимите отметки с временных объектов.</p>
+        {source.elements.map(e=>{
+          const key=id+":"+e.id;
+          return <label className="venue-choice" key={key}>
+            <input type="checkbox" disabled={save.isPending} checked={!excluded.includes(key)}
+              onChange={event=>exclude(event.target.checked?excluded.filter(k=>k!==key):[...excluded,key])}/>
+            {e.label} · {e.x}, {e.y} {e.attrs?.circuit}
+          </label>;
+        })}
+      </details>
+    </section>)}
     {save.error && <p role="alert">{save.error.message}</p>}
-    <div className="venue-tools"><button disabled={save.isPending || !file.elements.length} onClick={()=>save.mutate(file,{onSuccess:()=>close(true)})}>Сохранить новую версию</button>
+    <div className="venue-tools"><button disabled={save.isPending || !files.length || files.some(f=>!f.elements.length)}
+      onClick={()=>save.mutate(files.length===1?files[0]!:files,{onSuccess:()=>close(true)})}>Сохранить новую версию</button>
     <button disabled={save.isPending} onClick={()=>close(false)}>Отмена</button></div>
   </section>;
 }
@@ -81,13 +100,16 @@ export function VenuePlans({venue,edit}:{venue:Venues.VenueDTO;edit:boolean}) {
   const [draft,set] = useState<FilePlan>();
   const [error,report] = useState("");
   const latest = history.data?.[0];
-  const file = draft ?? latest?.file;
+  const [index,choose]=useState(0);
+  const files=latest?[latest.file,...latest.extra??[]]:[];
+  const active=files[index]?index:0;
+  const file=draft??files[active];
   const failure = error || save.error?.message || history.error?.message;
   return <section className="venue-editor">
     <h2>План площадки {latest && "· v"+latest.version}</h2>
     {failure && <p role="alert">{failure}</p>}
     {edit && <div className="venue-tools">
-      {!draft && <button disabled={!history.isSuccess || savePreview.isPending} onClick={()=>set(latest?.file ?? {format:"sever.plan.v1",name:venue.name,
+      {!draft && <button disabled={!history.isSuccess || savePreview.isPending} onClick={()=>set(file ?? {format:"sever.plan.v1",name:venue.name,
         stageW:Math.round((venue.widthM||10)*100),stageH:Math.round((venue.depthM||8)*100),elements:[]})}>{latest?"Изменить план":"Создать план"}</button>}
       {!draft && <label>Импорт .sever.json <input type="file" disabled={savePreview.isPending} accept=".json" onChange={async e=>{
         const source=e.target.files?.[0]; e.target.value="";
@@ -98,15 +120,17 @@ export function VenuePlans({venue,edit}:{venue:Venues.VenueDTO;edit:boolean}) {
           report(""); set(value);
         } catch(err) {report((err as Error).message)}
       }}/></label>}
-      {draft && <><button disabled={!draft.elements.length || save.isPending} onClick={()=>save.mutate(draft,{onSuccess:()=>set(undefined)})}>Сохранить новую версию</button>
+      {draft && <><button disabled={!draft.elements.length || save.isPending} onClick={()=>save.mutate(files.length>1?files.map((f,i)=>i===active?draft:f):draft,{onSuccess:()=>set(undefined)})}>Сохранить новую версию</button>
       <button disabled={save.isPending} onClick={()=>set(undefined)}>Отмена</button></>}
     </div>}
     {draft && <p>Черновик · перетащите объект или задайте координаты. Примените изменения свойств перед сохранением версии.</p>}
-    {file && <Canvas key={draft?"draft":"saved"} file={file} change={draft?set:undefined}/>}
+    {!draft && files.length>1 && <select aria-label="Зона площадки" value={active} onChange={e=>choose(Number(e.target.value))}>{files.map((f,i)=><option key={i} value={i}>{f.name}</option>)}</select>}
+    {file && <Canvas key={draft?"draft":"saved"+active+latest?.version} file={file} change={draft?set:undefined}/>}
     {!draft && history.data?.map(v=><div className="venue-tools" key={v.version}>
       <strong>v{v.version} · {new Date(v.createdAt).toLocaleString("ru")}</strong>
       <span>{v.file.stageW} × {v.file.stageH} см · {v.file.elements.length} объектов</span>
-      {edit && latest!==v && <button disabled={save.isPending} onClick={()=>confirm("Восстановить v"+v.version+" как новую версию?") && save.mutate(v.file)}>Восстановить</button>}
+      <span>Зон · {1+(v.extra?.length??0)}</span>
+      {latest===v?<span>Основная</span>:edit && <button disabled={save.isPending} onClick={()=>save.mutate({useVersion:v.version})}>Сделать основной</button>}
       {edit && <button disabled={save.isPending} onClick={()=>confirm("Удалить только версию v"+v.version+"? Схемы мероприятий сохранятся.") && save.mutate(v.version)}>Удалить версию</button>}
     </div>)}
   </section>;
