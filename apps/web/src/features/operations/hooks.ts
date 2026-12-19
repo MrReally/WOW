@@ -65,6 +65,15 @@ export function useOperationUnitMarks(projectId: string | null) {
     queryFn: () => api.get<Projects.OperationUnitMarkDTO[]>(`/api/projects/${projectId}/operation-unit-marks`),
   });
 }
+export function useSetOperationPackedQuantity(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ reservationId, qty }: { reservationId: string; qty: number }) =>
+      api.put<Projects.ReservationDTO>(`/api/projects/${projectId}/operation-quantity-marks/${reservationId}`, { qty }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["projects", "reservations", projectId] }),
+    meta: { successMessage: "Количество на сборе обновлено" },
+  });
+}
 export function useTurnoverReview(projectId: string | null, enabled = true) {
   return useQuery({ enabled: !!projectId && enabled, queryKey: ["equipment", "turnover-review", projectId], queryFn: () => api.get<Equipment.ProjectTurnoverReviewLineDTO[]>(`/api/equipment/projects/${projectId}/turnover-review`) });
 }

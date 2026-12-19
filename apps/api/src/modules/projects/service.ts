@@ -64,6 +64,7 @@ interface ReservationRow {
   project_id: string;
   model_id: string;
   qty: number;
+  packed_qty?: number;
   is_reserve: boolean;
   starts_at: Date | null;
   ends_at: Date | null;
@@ -268,6 +269,7 @@ const reservationDTO = (r: ReservationRow): Projects.ReservationDTO => ({
   projectId: r.project_id,
   modelId: r.model_id,
   qty: r.qty,
+  ...(r.packed_qty ? { packedQty: Math.min(r.packed_qty, r.qty) } : {}),
   isReserve: r.is_reserve ?? false,
   startsAt: r.starts_at?.toISOString() ?? null,
   endsAt: r.ends_at?.toISOString() ?? null,
@@ -1461,7 +1463,7 @@ export function createProjectsService(
         const locked=await one<KitReservationRow>(client,`SELECT * FROM projects.kit_reservations WHERE id=$1 FOR UPDATE`,[id]); if(!locked) throw NotFound("kit reservation",id);
         const children=await query<ReservationRow>(client,`SELECT * FROM projects.reservations WHERE kit_reservation_id=$1 FOR UPDATE`,[id]);
         for(const child of children){const component=locked.components.find(c=>c.modelId===child.model_id)!;const target=component.qty*input.qty;if(target<child.resolved_unit_ids.length) throw BadRequest(`нельзя уменьшить комплект: для модели «${component.modelName}» уже распределено ${child.resolved_unit_ids.length}`);}
-        await query(client,`UPDATE projects.kit_reservations SET qty=$2 WHERE id=$1`,[id,input.qty]);for(const child of children){const component=locked.components.find(c=>c.modelId===child.model_id)!;await query(client,`UPDATE projects.reservations SET qty=$2 WHERE id=$1`,[child.id,component.qty*input.qty]);}
+        await query(client,`UPDATE projects.kit_reservations SET qty=$2 WHERE id=$1`,[id,input.qty]);for(const child of children){const component=locked.components.find(c=>c.modelId===child.model_id)!;await query(client,`UPDATE projects.reservations SET qty=$2, packed_qty=LEAST(packed_qty,$2) WHERE id=$1`,[child.id,component.qty*input.qty]);}
         return locked;
       });
       if(group.starts_at&&group.ends_at) for(const component of group.components) await syncReservationAvailabilityProblems(component.modelId,group.starts_at.toISOString(),group.ends_at.toISOString());
@@ -1485,6 +1487,29 @@ export function createProjectsService(
         [projectId]
       );
       return rows.map(reservationDTO);
+    },
+    async setReservationPackedQuantity(projectId, reservationId, qty) {
+      if (!Number.isSafeInteger(qty) || qty < 0) throw BadRequest("укажите целое количество от нуля");
+      return tx(async client => {
+        const project = await one<Pick<ProjectRow, "operation_stage" | "warehouse_turnover_completed_at">>(
+          client, "SELECT operation_stage, warehouse_turnover_completed_at FROM projects.projects WHERE id=$1 FOR UPDATE", [projectId]
+        );
+        if (!project) throw NotFound("project", projectId);
+        if (project.operation_stage !== "prep" || project.warehouse_turnover_completed_at) {
+          throw BadRequest("количество можно отметить только на этапе «Сбор»");
+        }
+        const reservation = await one<ReservationRow>(
+          client, "SELECT * FROM projects.reservations WHERE id=$1 AND project_id=$2 FOR UPDATE", [reservationId, projectId]
+        );
+        if (!reservation) throw NotFound("reservation", reservationId);
+        const [model] = await loadEquipmentModels([reservation.model_id]);
+        if (!model || model.trackingMode === "serial" || model.effectiveReservationAssignmentMode !== "operations") {
+          throw BadRequest("для этой модели количество при сборе не отмечается");
+        }
+        if (qty > reservation.qty) throw BadRequest("нельзя сложить больше запланированного количества");
+        const saved = await one<ReservationRow>(client, "UPDATE projects.reservations SET packed_qty=$2 WHERE id=$1 RETURNING *", [reservationId, qty]);
+        return reservationDTO(saved!);
+      });
     },
     async findOverlapping(modelId, from, to) {
       const rows = await query<ReservationRow>(
@@ -1552,7 +1577,7 @@ export function createProjectsService(
       if (input.qty < existing.resolved_unit_ids.length) {
         throw BadRequest(`нельзя уменьшить бронь ниже уже распределённого количества (${existing.resolved_unit_ids.length})`);
       }
-      const row = await one<ReservationRow>(db, `UPDATE projects.reservations SET qty=$2 WHERE id=$1 RETURNING *`, [id, input.qty]);
+      const row = await one<ReservationRow>(db, `UPDATE projects.reservations SET qty=$2, packed_qty=LEAST(packed_qty,$2) WHERE id=$1 RETURNING *`, [id, input.qty]);
       if (existing.starts_at && existing.ends_at) {
         await syncReservationAvailabilityProblems(existing.model_id, existing.starts_at.toISOString(), existing.ends_at.toISOString());
       }

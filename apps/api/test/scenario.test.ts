@@ -1588,6 +1588,32 @@ describe("Tech pickup/return → некомплект", () => {
     expect((await wiring.equipment.service.modelStock(quantityModel.id)).inStock).toBe(10);
   });
 
+  it("packs counted Operations equipment without issuing it from the warehouse", async () => {
+    const actor = await makeTech("Counted preparation");
+    const type = await wiring.equipment.service.createType({ name: `PREP-${randomUUID()}`, trackingMode: "cable", reservationAssignmentMode: "operations" });
+    const model = await wiring.equipment.service.createModel({ typeId: type.id, name: "DMX Terminator XLR3 120 Ω", unitCostEUR: 1, dailyPriceEUR: 1 });
+    await wiring.equipment.service.setModelStockTotal(model.id, 5);
+    const client = await wiring.projects.service.createClient({ name: "Prep test client" });
+    const project = await wiring.projects.service.createProject({ name: "Prep test", clientId: client.id });
+    const other = await wiring.projects.service.createProject({ name: "Separate project", clientId: client.id });
+    const reservation = await wiring.projects.service.createReservation({ projectId: project.id, modelId: model.id, qty: 5 });
+    const setPacked = (qty: number) => wiring.projects.service.setReservationPackedQuantity(project.id, reservation.id, qty);
+    await expect(wiring.projects.service.setReservationPackedQuantity(other.id, reservation.id, 2)).rejects.toThrow();
+    await expect(setPacked(6)).rejects.toThrow(/больше запланированного/);
+    await expect(setPacked(2)).resolves.toMatchObject({ packedQty: 2 });
+    expect(await wiring.projects.service.listReservations(project.id)).toEqual([expect.objectContaining({ id: reservation.id, packedQty: 2 })]);
+    expect((await wiring.equipment.service.modelStock(model.id)).inStock).toBe(5);
+    await expect(setPacked(0)).resolves.not.toHaveProperty("packedQty");
+    await setPacked(5);
+    await wiring.projects.service.setOperationStage(project.id, "pickup", actor.id);
+    await expect(setPacked(0)).rejects.toThrow(/только на этапе/);
+    expect((await wiring.equipment.service.modelStock(model.id)).inStock).toBe(5);
+    const issue = await wiring.operations.service.create({ kind: "issue", projectId: project.id, unitIds: [], quantityLines: [{ modelId: model.id, qty: 3 }] }, actor.id);
+    await wiring.operations.service.post(issue.id, actor.id);
+    expect((await wiring.equipment.service.modelStock(model.id)).inStock).toBe(2);
+    expect(await wiring.projects.service.listReservations(project.id)).toEqual([expect.objectContaining({ packedQty: 5 })]);
+  });
+
   it("keeps project reserve visible through Operations assignment and mount", async () => {
     const actor = await makeTech("Reserve Operations");
     const type = await wiring.equipment.service.createType({ name: `RESERVE-${Date.now()}`, trackingMode: "serial" });

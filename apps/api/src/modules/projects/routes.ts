@@ -522,6 +522,13 @@ export function registerProjectsRoutes(
     requirePermission(auth, "operations.view", "projects.timing.viewAll", "projects.manage");
     return service.listOperationUnitMarks(req.params.id);
   });
+  app.put<{ Params: { id: string; reservationId: string } }>("/api/projects/:id/operation-quantity-marks/:reservationId", async req => {
+    const auth = await ctx.auth(req);
+    requirePermission(auth, "operations.view", "projects.timing.manage", "projects.manage");
+    const { id, reservationId } = z.object({ id: z.string().uuid(), reservationId: z.string().uuid() }).parse(req.params);
+    const { qty } = z.object({ qty: z.number().int().nonnegative() }).parse(req.body);
+    return service.setReservationPackedQuantity(id, reservationId, qty);
+  });
   app.put<{ Params: { id: string } }>("/api/projects/:id/operation-unit-marks", async (req) => {
     const auth = await ctx.auth(req);
     requirePermission(auth, "operations.view", "projects.timing.manage", "projects.manage");

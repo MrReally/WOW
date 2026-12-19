@@ -5,6 +5,12 @@ import type { Projects } from "@sever/contracts";
 import { StageProgressCard } from "./OperationsProjectPage.tsx";
 import { contractorProgress, warehouseProgress } from "./equipmentProgress.ts";
 
+it("includes counted items packed in prep without treating them as issued", () => {
+  const quantity = { modelId: "terminator", qty: 5, packedQty: 2 };
+  expect(warehouseProgress("prep", [], 0, [quantity], [], [quantity])).toEqual({ done: 2, total: 5 });
+  expect(warehouseProgress("pickup", [], 0, [quantity], [], [quantity])).toEqual({ done: 0, total: 5 });
+});
+
 afterEach(cleanup);
 
 const stamp = "2026-12-18T12:00:00Z";

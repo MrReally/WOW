@@ -79,3 +79,57 @@ test("operations counts owned equipment and subcontractor handover separately wi
   await expect(page.getByText("LED PAR от Лиса")).toBeVisible();
   expect(log).toEqual([]);
 });
+
+test("Operations packs counted terminators before independently issuing them", async ({ page }) => {
+  let stage = "prep";
+  let packedQty = 0;
+  let issuedQty = 0;
+  const writes: string[] = [];
+  const quantityMark = `/api/projects/${projectId}/operation-quantity-marks/r-cable`;
+  const pickup = "/api/operations/issue";
+  await page.route("**/api/**", route => {
+    const request = route.request();
+    const p = new URL(request.url()).pathname;
+    if (request.method() !== "GET") writes.push(p);
+    const cable = { id: "r-cable", modelId: "m-cable", qty: 5, packedQty, resolvedUnitIds: [], isReserve: false };
+    if (p === quantityMark) {
+      packedQty = request.postDataJSON().qty;
+      return route.fulfill({ json: { ...cable, packedQty } });
+    }
+    if (p.endsWith("/operation-stage")) {
+      stage = request.postDataJSON().stage;
+      return route.fulfill({ json: { ...project, operationStage: stage } });
+    }
+    if (p === pickup) {
+      issuedQty += request.postDataJSON().quantityLines[0].qty;
+      return route.fulfill({ json: {} });
+    }
+    if (p === "/api/people/me") return route.fulfill({ json: { user: { id: "u", displayName: "Проверка", mustChangePassword: false }, permissions: ["operations.view", "projects.view", "projects.manage"], isOwner: false } });
+    if (p === "/api/app-settings/date-time") return route.fulfill({ json: { dateFormat: "DD.MM.YYYY", timeFormat: "24h" } });
+    if (p === "/api/notifications/unread-count") return route.fulfill({ json: { count: 0 } });
+    if (p === `/api/projects/${projectId}`) return route.fulfill({ json: { ...project, operationStage: stage } });
+    if (p === "/api/equipment/models") return route.fulfill({ json: [{ id: "m-cable", name: "DMX Terminator XLR3 120 Ω", trackingMode: "cable", effectiveReservationAssignmentMode: "operations" }] });
+    if (p === "/api/equipment/warehouses") return route.fulfill({ json: [warehouse] });
+    if (p.endsWith("/reservations")) return route.fulfill({ json: [cable] });
+    if (p.endsWith("/journal")) return route.fulfill({ json: issuedQty ? [{ action: "issued", modelId: "m-cable", qty: issuedQty }] : [] });
+    return route.fulfill({ json: [] });
+  });
+  await page.goto(`/operations/projects/${projectId}`);
+  const quantity = page.getByRole("spinbutton", { name: /Количество к сбору: DMX Terminator/ });
+  await expect(quantity).toHaveValue("5");
+  await quantity.fill("2");
+  await page.getByRole("button", { name: "Отметить «сложено»" }).click();
+  await expect(page.getByText("Сложено 2 из 5", { exact: true })).toBeVisible();
+  await expect(page.getByRole("progressbar")).toHaveAttribute("value", "2");
+  expect(writes).toEqual([quantityMark]);
+  expect(issuedQty).toBe(0);
+  await page.reload();
+  await expect(page.getByText("Сложено 2 из 5", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Снять отметку" }).click();
+  await expect(page.getByText("Сложено 0 из 5", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Далее · Забор" }).click();
+  await expect(quantity).toHaveCount(0);
+  await page.getByRole("button", { name: "Выдать 5" }).click();
+  expect(writes).toEqual([quantityMark, quantityMark, `/api/projects/${projectId}/operation-stage`, pickup]);
+  expect(issuedQty).toBe(5);
+});

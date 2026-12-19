@@ -28,6 +28,7 @@ import {
   useReverseReturnedUnit,
   useSetOperationStage,
   useSetOperationUnitMark,
+  useSetOperationPackedQuantity,
   useUpdateProjectTask,
   useContractorOrders,
   useSetContractorOrderLineReceived,
@@ -540,6 +541,7 @@ function StageEquipmentPanel({ projectId, venueId, stage, supplierProgress, supp
   const reverseReturn = useReverseReturnedUnit(projectId);
   const journal = useProjectEquipmentJournal(projectId);
   const issueQuantity = useIssueProjectQuantity();
+  const setPackedQuantity = useSetOperationPackedQuantity(projectId);
   const returnQuantity = useReturnProjectQuantity();
   const canMarkStatus = can("warehouse.unit.status");
   const [returnLocationByUnit, setReturnLocationByUnit] = useState<Record<string,string>>({});
@@ -547,6 +549,7 @@ function StageEquipmentPanel({ projectId, venueId, stage, supplierProgress, supp
   const [issueWarehouseByModel, setIssueWarehouseByModel] = useState<Record<string,string>>({});
   const [actualUnitIdsByReservation, setActualUnitIdsByReservation] = useState<Record<string, string[]>>({});
   const [actualQuantityByModel, setActualQuantityByModel] = useState<Record<string, string>>({});
+  const [packingDraft, setPackingDraft] = useState<Record<string, string | undefined>>({});
   if (stage === "show") return null;
 
   const modelName = (modelId: string) => {
@@ -597,6 +600,7 @@ function StageEquipmentPanel({ projectId, venueId, stage, supplierProgress, supp
   const quantityNeeds = (reservations.data ?? [])
     .filter((reservation) => !serialModelIds.has(reservation.modelId))
     .sort((a, b) => Number(a.isReserve) - Number(b.isReserve));
+  const prepQuantityNeeds = quantityNeeds.filter(need => modelById.get(need.modelId)?.effectiveReservationAssignmentMode === "operations");
   const quantityOutstanding = (modelId: string) => Math.max(0, (journal.data ?? []).filter((entry) => entry.modelId === modelId).reduce((total, entry) =>
     total + (entry.action === "issued" ? entry.qty ?? 0 : entry.action === "returned" || entry.action === "return_incomplete" ? -(entry.qty ?? 0) : 0), 0));
   const title =
@@ -642,7 +646,7 @@ function StageEquipmentPanel({ projectId, venueId, stage, supplierProgress, supp
   const ownedProgress = progressDataAvailable
     ? warehouseProgress(stage, stage === "return" ? returnSerial : progressSerial,
       stage === "return" ? 0 : planSerial + issuedExtras.filter(row => !!row.unit && !assignedUnitIds.has(row.unit.id)).length,
-      quantityNeeds, journal.data ?? [])
+      quantityNeeds, journal.data ?? [], prepQuantityNeeds)
     : null;
   const markUnit = (unitId: string, status: Projects.OperationUnitMarkStatus, active: boolean, note?: string | null) => {
     if (stage === "return" && status === "returned" && active) {
@@ -763,6 +767,14 @@ function StageEquipmentPanel({ projectId, venueId, stage, supplierProgress, supp
                     const outstanding = Math.max(0, Math.min(need.qty, quantityOutstanding(need.modelId) - precedingQty));
                     const remaining = Math.max(0, need.qty - outstanding);
                     const assignByFact = modelById.get(need.modelId)?.effectiveReservationAssignmentMode === "operations";
+                    const packed = need.packedQty ?? 0;
+                    const packingValue = packingDraft[need.id] ?? String(packed || need.qty);
+                    const packingCount = Number(packingValue);
+                    const canPack = packingValue.trim() !== "" && Number.isSafeInteger(packingCount) &&
+                      packingCount >= 1 && packingCount <= need.qty && packingCount !== packed;
+                    const markPacked = (qty: number) => setPackedQuantity.mutate({ reservationId: need.id, qty }, {
+                      onSuccess: () => setPackingDraft(current => ({ ...current, [need.id]: undefined })),
+                    });
                     const actualQuantity = Math.max(0, Math.trunc(Number(actualQuantityByModel[need.id] ?? remaining) || 0));
                     const returnLocation = quantityLocationByModel[need.modelId] || defaultWarehouseId;
                     const issueWarehouseId = issueWarehouseByModel[need.modelId] || defaultWarehouseId;
@@ -771,7 +783,12 @@ function StageEquipmentPanel({ projectId, venueId, stage, supplierProgress, supp
                         <p className="card__title" style={{ fontSize: 16 }}>{modelName(need.modelId)} × {need.qty}</p>
                         <p className="card__subtitle">{need.isReserve ? "ЭКСПЛУАТАЦИОННЫЙ ЗАПАС · не подключать" : outstanding > 0 ? `на проекте ${outstanding}` : assignByFact ? "количество отмечается по факту" : "на складе"}</p>
                       </div>
-                      {stage === "pickup" && assignByFact ? <div className="row"><Select value={issueWarehouseId} onChange={event => setIssueWarehouseByModel(current => ({ ...current, [need.modelId]: event.target.value }))} options={(warehouses.data ?? []).map(warehouse => ({ value: warehouse.id, label: warehouse.name }))} /><Input type="number" min="1" max={remaining} value={actualQuantityByModel[need.id] ?? String(remaining || 1)} onChange={event => setActualQuantityByModel(current => ({ ...current, [need.id]: event.target.value }))} /><Button disabled={issueQuantity.isPending || actualQuantity < 1 || actualQuantity > remaining} onClick={() => issueQuantity.mutate({ projectId, modelId: need.modelId, warehouseId: issueWarehouseId, qty: actualQuantity }, { onSuccess: () => setActualQuantityByModel(current => ({ ...current, [need.id]: "" })) })}>Выдать {actualQuantity}</Button></div>
+                      {stage === "prep" && assignByFact ? <div className="row" style={{ flexWrap: "wrap" }}>
+                        <Chip label={`Сложено ${packed} из ${need.qty}`} tone={packed === need.qty ? "ok" : "neutral"} />
+                        <Input aria-label={`Количество к сбору: ${modelName(need.modelId)}`} type="number" min={1} max={need.qty} value={packingValue} onChange={event => setPackingDraft(current => ({ ...current, [need.id]: event.target.value }))} />
+                        <Button disabled={!canPack || setPackedQuantity.isPending} onClick={() => markPacked(packingCount)}>Отметить «сложено»</Button>
+                        {packed > 0 && <Button variant="secondary" disabled={setPackedQuantity.isPending} onClick={() => markPacked(0)}>Снять отметку</Button>}
+                      </div> : stage === "pickup" && assignByFact ? <div className="row"><Select value={issueWarehouseId} onChange={event => setIssueWarehouseByModel(current => ({ ...current, [need.modelId]: event.target.value }))} options={(warehouses.data ?? []).map(warehouse => ({ value: warehouse.id, label: warehouse.name }))} /><Input type="number" min="1" max={remaining} value={actualQuantityByModel[need.id] ?? String(remaining || 1)} onChange={event => setActualQuantityByModel(current => ({ ...current, [need.id]: event.target.value }))} /><Button disabled={issueQuantity.isPending || actualQuantity < 1 || actualQuantity > remaining} onClick={() => issueQuantity.mutate({ projectId, modelId: need.modelId, warehouseId: issueWarehouseId, qty: actualQuantity }, { onSuccess: () => setActualQuantityByModel(current => ({ ...current, [need.id]: "" })) })}>Выдать {actualQuantity}</Button></div>
                         : stage === "pickup" && remaining > 0 ? <div className="row"><Select value={issueWarehouseId} onChange={event => setIssueWarehouseByModel(current => ({ ...current, [need.modelId]: event.target.value }))} options={(warehouses.data ?? []).map(warehouse => ({ value: warehouse.id, label: warehouse.name }))} /><Button disabled={issueQuantity.isPending} onClick={() => issueQuantity.mutate({ projectId, modelId: need.modelId, warehouseId: issueWarehouseId, qty: remaining })}>Выдать {remaining}</Button></div>
                         : stage === "return" && outstanding > 0 ? <div className="row"><Select value={returnLocation} onChange={event => setQuantityLocationByModel(current => ({ ...current, [need.modelId]: event.target.value }))} options={returnLocationOptions} /><Button disabled={returnQuantity.isPending || !returnLocation} onClick={() => returnQuantity.mutate({ projectId, modelId: need.modelId, qty: outstanding, ...returnInput(returnLocation) })}>Разместить {outstanding}</Button></div>
                         : <Chip label={outstanding > 0 ? "ВЫДАНО" : "ОЖИДАЕТ"} tone={outstanding > 0 ? "warn" : "neutral"} />}

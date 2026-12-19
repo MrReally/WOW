@@ -10,6 +10,7 @@ type SerialRow = {
 };
 type QuantityJournalRow = Pick<Equipment.JournalEntryDTO, "action" | "modelId" | "qty">;
 type PlannedQuantity = Pick<Projects.ReservationDTO, "modelId" | "qty">;
+type PrepQuantity = Pick<Projects.ReservationDTO, "qty" | "packedQty">;
 
 const completedStatus = {
   prep: "packed",
@@ -26,6 +27,7 @@ export function warehouseProgress(
   plannedSerial: number,
   quantities: readonly PlannedQuantity[],
   journal: readonly QuantityJournalRow[],
+  packing: readonly PrepQuantity[] = [],
 ): EquipmentProgress {
   // The same unit can appear in more than one reservation. Count the physical mark once.
   const seen = new Set<string>();
@@ -40,7 +42,13 @@ export function warehouseProgress(
   let done = finished.size;
   let total = Math.max(plannedSerial, seen.size);
 
-  // Quantity-tracked gear has explicit records only for issue and return.
+  if (stage === "prep") {
+    for (const row of packing) {
+      total += row.qty;
+      done += Math.min(row.qty, row.packedQty ?? 0);
+    }
+  }
+  // Stock movement remains separate from packing.
   if (stage === "pickup" || stage === "return") {
     const planned = new Map<string, number>();
     for (const { modelId, qty } of quantities) planned.set(modelId, (planned.get(modelId) ?? 0) + qty);

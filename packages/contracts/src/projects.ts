@@ -219,6 +219,8 @@ export interface ReservationDTO {
   projectId: ID;
   modelId: ID;
   qty: number;
+  /** Counted items packed at preparation; not a warehouse issue. Omitted when zero. */
+  packedQty?: number;
   /** Operational spare: reserved and prepared, but never billed to the client. */
   isReserve: boolean;
   startsAt: ISODateTime | null;
@@ -736,6 +738,7 @@ export interface ProjectsService {
   completeWarehouseTurnover(id: ID, actorId?: ID | null): Promise<ProjectDTO>;
   listOperationEvents(projectId: ID): Promise<ProjectOperationEventDTO[]>;
   listOperationUnitMarks(projectId: ID): Promise<OperationUnitMarkDTO[]>;
+  setReservationPackedQuantity(projectId: ID, reservationId: ID, qty: number): Promise<ReservationDTO>;
   setOperationUnitMark(input: SetOperationUnitMarkInput): Promise<OperationUnitMarkDTO>;
   clearOperationUnitMark(input: ClearOperationUnitMarkInput): Promise<void>;
 

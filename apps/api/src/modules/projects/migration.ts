@@ -141,6 +141,7 @@ CREATE TABLE IF NOT EXISTS projects.reservations (
 ALTER TABLE projects.reservations ALTER COLUMN starts_at DROP NOT NULL;
 ALTER TABLE projects.reservations ALTER COLUMN ends_at DROP NOT NULL;
 ALTER TABLE projects.reservations ADD COLUMN IF NOT EXISTS is_reserve boolean NOT NULL DEFAULT false;
+ALTER TABLE projects.reservations ADD COLUMN IF NOT EXISTS packed_qty integer NOT NULL DEFAULT 0 CHECK (packed_qty >= 0);
 CREATE INDEX IF NOT EXISTS reservations_model_idx ON projects.reservations(model_id, starts_at, ends_at);
 
 -- The snapshot makes a project's commercial kit independent from later edits
