@@ -2,25 +2,20 @@ import {useCanvasZone,ZonePicker} from "../../features/plans/ZonePicker.tsx";
 import { BookingCheck } from "../../features/plans/BookingCheck.tsx";
 import { PlanFiles } from "../../features/plans/PlanFiles.tsx";
 import { useEffect, useMemo, useState } from "react";
-import type { Plans, Projects } from "@sever/contracts";
-import { PLAN_LAYERS } from "@sever/contracts";
+import type { Projects } from "@sever/contracts";
+import { PlotFilters } from "../../features/plans/PlotFilters.tsx";
+import { defaultPlotLayers, togglePlotFilter } from "../../features/plans/plotLayers.ts";
 import { useI18n } from "../../app/i18n.tsx";
 import { useSession } from "../../app/session.ts";
 import { AddElementPanel, ElementInspector, PlanHealth } from "../../features/plans/StagePlanPage.tsx";
 import { StageCanvas } from "../../features/plans/StageCanvas.tsx";
 import { useAddElement, useCreatePlan, useCurrentPlan, useDeleteElement, useMoveElements, useNewVersion, usePlanVersions, useProjectModels, useSetCurrentPlan, useUpdateElement } from "../../features/plans/hooks.ts";
-import { calculatePower, elementLabel, findDmxConflicts, LAYER_COLOR, LAYER_LABEL, stageSymbol } from "../../features/plans/planUtils.ts";
+import { calculatePower, elementLabel, findDmxConflicts, LAYER_LABEL, stageSymbol } from "../../features/plans/planUtils.ts";
 import { rotatedBy, unitCandidateLabel, useProjectPlanUnits } from "../hooks/stagePlan.ts";
 import { Button, Segmented } from "../ui/index.tsx";
 import "./project-stage-plan.css";
 
-type Layer = Plans.PlanLayer;
-const PRESETS: { key: string; label: string; layers: Layer[] }[] = [
-  { key: "all", label: "bo2.plan.all", layers: PLAN_LAYERS },
-  { key: "light", label: "bo2.plan.lightDmx", layers: ["light", "dmx"] },
-  { key: "sound", label: "bo2.plan.soundAudio", layers: ["sound", "audio"] },
-  { key: "power", label: "bo2.plan.power", layers: ["power"] },
-];
+
 
 export function ProjectStagePlanTab({ project }: { project: Projects.ProjectDTO }) {
   const { t } = useI18n();
@@ -39,7 +34,7 @@ export function ProjectStagePlanTab({ project }: { project: Projects.ProjectDTO 
   const deleteElement = useDeleteElement(projectId);
   const moveElements = useMoveElements(projectId);
   const [editMode, setEditMode] = useState(false);
-  const [visible, setVisible] = useState<Set<Layer>>(new Set(PLAN_LAYERS));
+  const [visible, setVisible] = useState(defaultPlotLayers);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [drag, setDrag] = useState<Record<string, { x: number; y: number }>>({});
   const [planName, setPlanName] = useState(t("bo2.plan.defaultName"));
@@ -68,9 +63,9 @@ export function ProjectStagePlanTab({ project }: { project: Projects.ProjectDTO 
   const files = canManage && <PlanFiles canUpdate={can("venues.manage")} key={projectId+data?.id+data?.zoneId} snapshot={plan.data} projectId={projectId} plan={data ?? null} />;
   if (!data) return <div className="bo2-plan-empty"><h2>{t("bo2.plan.empty")}</h2>{files}{canManage ? <div><input aria-label={t("bo2.plan.name")} value={planName} maxLength={120} onChange={event => setPlanName(event.target.value)} /><Button variant="primary" disabled={!planName.trim() || createPlan.isPending} onClick={() => createPlan.mutate({ name: planName.trim() })}>{t("bo2.plan.create")}</Button></div> : null}</div>;
 
-  const toggle = (layer: Layer) => setVisible(current => { const next = new Set(current); if (next.has(layer)) next.delete(layer); else next.add(layer); return next; });
+
   const remove = (id: string) => { const element = elements.find(item => item.id === id); if (element && confirm(`Удалить «${elementLabel(element, modelOf(element.modelId))}»? Связанные линии тоже будут удалены.`)) deleteElement.mutate(id); };
-  const sameSet = (a: Set<Layer>, b: Layer[]) => a.size === b.length && b.every(layer => a.has(layer));
+
   const symbol = selected ? stageSymbol(modelOf(selected.modelId)) : null;
   const unitOf = selected?.unitId ? units.find(unit => unit.id === selected.unitId) : undefined;
 
@@ -85,8 +80,7 @@ export function ProjectStagePlanTab({ project }: { project: Projects.ProjectDTO 
     </div>
     <div className="bo2-plan-bar bo2-plan-bar--layers">
       <span className="bo2-plan-label">{t("bo2.plan.layers")}</span>
-      <div className="bo2-plan-presets" role="group" aria-label={t("bo2.plan.layers")}>{PRESETS.map(preset => <button type="button" key={preset.key} aria-pressed={sameSet(visible, preset.layers)} onClick={() => setVisible(new Set(preset.layers))}>{t(preset.label as never)}</button>)}</div>
-      <div className="bo2-plan-layers">{PLAN_LAYERS.map(layer => <button type="button" key={layer} aria-pressed={visible.has(layer)} style={{ ["--layer" as string]: LAYER_COLOR[layer] }} onClick={() => toggle(layer)}>{LAYER_LABEL[layer]}</button>)}</div>
+      <PlotFilters visible={visible} toggle={layers => setVisible(current => togglePlotFilter(current, layers))} />
     </div>
     <div className="bo2-plan-body">
       <div className="bo2-plan-canvas">

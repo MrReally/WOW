@@ -1,26 +1,9 @@
 import type { Equipment, Plans } from "@sever/contracts";
+import { extensionCode, isExtensionPoint } from "./plotLayers.ts";
 
 type Point = Plans.PlanElementDTO;
-const legacySymbols: Record<string, string> = {
-  "стул": "chair", "стол": "table", "колонна": "column", "перегородка": "wall",
-  "дальний торец": "wall", "окно": "window", "лестница": "stairs",
-};
-
-export function symbolFor(e: Point) {
-  if (typeof e.attrs?.symbol === "string") return e.attrs.symbol;
-  const title = e.label.toLowerCase().trim();
-  if (e.kind === "label") {
-    if (/точка трассы|waypoint/.test(title)) return "waypoint";
-    if (/стена$/.test(title)) return "wall";
-    return legacySymbols[title] ?? "zone";
-  }
-  if (/led bar/.test(title)) return "bar";
-  if (/bee.eye/.test(title)) return "wash";
-  if (/\bpar\b/.test(title)) return "par";
-  if (/spot/.test(title)) return "spot";
-  return "";
-}
-
+import { symbolFor } from "./plotLayers.ts";
+export { symbolFor };
 export function universe(e: Point) {
   return Number(e.attrs?.dmxUniverse) || Number(/^U(\d+)\b/i.exec(e.label)?.[1]) || 0;
 }
@@ -88,6 +71,22 @@ export function DeviceMark({ e, code }: { e: Point; code: string }) {
   const power = e.kind === "power";
   const audio = e.kind === "audio";
   const color = power ? (/трёхфаз/i.test(e.label) ? "var(--plot-u1)" : /потолоч/i.test(e.label) ? "var(--plot-light)" : "var(--plot-power)") : audio ? "var(--plot-audio)" : ink(universe(e));
+  if (power && isExtensionPoint(e)) {
+    const label = extensionCode(e);
+    const width = Math.max(46, Math.min(80, (label.length || 3) * 12 + 16));
+    return <g transform={`rotate(${-e.rotation})`}>
+      <rect x={-width/2} y={-15} width={width} height={30} rx={4} fill="var(--plot-bg)" stroke={color} strokeWidth={4}/>
+      <text y={6} fontWeight={750} fontSize={18} fill={color}>{label || "E"}</text>
+    </g>;
+  }
+  if (power) {
+    const code = e.label.match(/^\d+[AА]?/iu)?.[0];
+    return <g transform={`rotate(${-e.rotation})`}>
+      <rect x={-21} y={-15} width={42} height={30} rx={8} fill={color}/>
+      <path d="M-15 -6v6m7-6v6m-9 0h11v3a3 3 0 0 1-3 3h-5a3 3 0 0 1-3-3zm5 6v4" stroke="var(--plot-bg)" strokeWidth={2} strokeLinecap="round" fill="none"/>
+      {code && <text x={8} y={5} fontSize={14} fontWeight={750} fill="var(--plot-bg)">{code}</text>}
+    </g>;
+  }
   const width = e.w ?? (key === "bar" ? 14 : 40);
   const height = e.h ?? (key === "bar" ? 23 : 40);
   const text = power ? e.label.match(/\d+А?/i)?.[0] : code;

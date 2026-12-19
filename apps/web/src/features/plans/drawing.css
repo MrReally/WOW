@@ -100,3 +100,19 @@
     background: var(--grabber);
   }
 }
+
+.plot-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.plot-filters button {
+  min-height: 36px; padding: 4px 11px; border: 1px solid var(--separator-strong);
+  border-radius: var(--radius-pill, 999px); background: var(--sheet-group-bg);
+  color: var(--label-secondary); font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer;
+}
+.plot-filters button[aria-pressed="true"] { color: var(--layer); border-color: var(--layer); background: color-mix(in srgb,var(--layer) 12%,transparent); }
+.plot-power-data { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.75fr); gap: 9px 12px; margin: 0; }
+.plot-power-data dt { color: var(--label-secondary); }
+.plot-power-data dd { margin: 0; min-width: 0; }
+@media(max-width:600px) {
+  .plot-filters button { min-height: 44px; padding: 4px 6px; }
+  .plot-filters { gap: 4px; }
+  .plot-power-data dd { overflow-wrap: anywhere; }
+}

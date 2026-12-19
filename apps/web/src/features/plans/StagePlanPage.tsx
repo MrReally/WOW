@@ -4,7 +4,8 @@ import { PlanFiles } from "./PlanFiles.tsx";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import type { Equipment, Plans } from "@sever/contracts";
-import { PLAN_LAYERS } from "@sever/contracts";
+import { PlotFilters } from "./PlotFilters.tsx";
+import { defaultPlotLayers, togglePlotFilter } from "./plotLayers.ts";
 import { Button, Card, Chip, EmptyState, ErrorState, Field, Input, Loading, SectionHead, Select, Textarea } from "../../ui-kit/index.ts";
 import { useSession } from "../../app/session.ts";
 import { StageCanvas } from "./StageCanvas.tsx";
@@ -47,9 +48,9 @@ export function StagePlanPage() {
   const deleteElement = useDeleteElement(projectId);
   const moveElements = useMoveElements(projectId);
 
-  const [filtersOpen, setFiltersOpen] = useState(false);
+
   const [editMode, setEditMode] = useState(false);
-  const [visible, setVisible] = useState<Set<PlanLayer>>(new Set(PLAN_LAYERS));
+  const [visible, setVisible] = useState(defaultPlotLayers);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [drag, setDrag] = useState<Record<string, { x: number; y: number }>>({});
   const [planName, setPlanName] = useState("Сцена");
@@ -90,13 +91,7 @@ export function StagePlanPage() {
   if (plan.error) return <ErrorState error={plan.error} onRetry={plan.refetch} />;
   if (modelsQuery.error) return <ErrorState error={modelsQuery.error} onRetry={modelsQuery.refetch} />;
 
-  const isPreset = (layers: PlanLayer[]) => layers.length === visible.size && layers.every(layer => visible.has(layer));
-  const showPreset = (layers: PlanLayer[]) => setVisible(new Set(layers));
-  const toggleLayer = (layer: PlanLayer) => setVisible((current) => {
-    const next = new Set(current);
-    next.has(layer) ? next.delete(layer) : next.add(layer);
-    return next;
-  });
+
 
   return (
     <div className="stage-plan">
@@ -137,20 +132,7 @@ export function StagePlanPage() {
             )}
           </Card>
 
-          <div className="stage-plan__layers" aria-label="Слои схемы">
-            <button aria-pressed={isPreset(PLAN_LAYERS)} onClick={() => showPreset(PLAN_LAYERS)}>Все</button>
-            <button aria-pressed={isPreset(["light", "dmx"])} onClick={() => showPreset(["light", "dmx"])}>Свет</button>
-            <button aria-pressed={isPreset(["sound", "audio"])} onClick={() => showPreset(["sound", "audio"])}>Звук</button>
-            <button aria-pressed={isPreset(["power"])} onClick={() => showPreset(["power"])}>Питание</button>
-            <button aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>Слои {filtersOpen ? "⌃" : "⌄"}</button>
-          </div>
-          {filtersOpen && <div className="stage-plan__layers" aria-label="Выбор слоёв">
-            {PLAN_LAYERS.map((layer) => (
-              <button key={layer} className={visible.has(layer) ? "is-active" : ""} onClick={() => toggleLayer(layer)}>
-                <span style={{ background: LAYER_COLOR[layer] }} />{LAYER_LABEL[layer]}
-              </button>
-            ))}
-          </div>}
+          <PlotFilters visible={visible} toggle={layers => setVisible(current => togglePlotFilter(current, layers))} />
 
           <StageCanvas key={data.id+data.zoneId}
             plan={data}

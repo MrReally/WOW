@@ -39,7 +39,7 @@ function Canvas({file,change}:{file:FilePlan;change?:(file:FilePlan)=>void}) {
       {Object.entries(tools).map(([symbol,label])=><button key={symbol} onClick={()=>add(symbol,label)}>+ {label}</button>)}
     </div>}
     <div className="venue-workspace">
-      <div className="venue-map">{file.stageW>0 && file.stageH>0 && <StageCanvas plan={plan} elements={elements} models={[]} visible={new Set(PLAN_LAYERS)}
+      <div className="venue-map">{file.stageW>0 && file.stageH>0 && <StageCanvas plan={plan} elements={elements} models={[]} visible={new Set([...PLAN_LAYERS, "other"])}
         editable={!!change} selectedId={id} onSelect={select} onDrag={(key,x,y)=>patch(key,{x:Math.round(x),y:Math.round(y)})} onDrop={()=>{}}/>}</div>
       {selected && change && <div>
         {(["x","y"] as const).map(k=><label key={k}>{k.toUpperCase()} <input type="number" value={selected[k]} onChange={e=>patch(selected.id,{[k]:Number(e.target.value)})}/></label>)}

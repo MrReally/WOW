@@ -1,16 +1,18 @@
 import { DeviceMark, FloorMark, fohCode, floorOrder, ink, universe } from "./drawing.tsx";
 import { FixtureSheet } from "./FixtureSheet.tsx";
+import { PowerPointSheet } from "./PowerPointSheet.tsx";
+import { plotLayer, type PlotLayer } from "./plotLayers.ts";
 import "./drawing.css";
 import { useRef, useState } from "react";
 import type { Equipment, Plans } from "@sever/contracts";
 import { elementLabel, LAYER_COLOR, stageSymbol } from "./planUtils.ts";
 
-type PlanLayer = Plans.PlanLayer;
+
 
 interface Props {
   plan: Plans.PlanDTO;
   elements: Plans.PlanElementDTO[]; // may be a local (optimistic) copy
-  visible: Set<PlanLayer>;
+  visible: ReadonlySet<PlotLayer>;
   editable: boolean;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
@@ -71,7 +73,11 @@ export function StageCanvas({ plan, elements, visible, editable, selectedId, onS
   const points = elements.filter(e => e.kind !== "cable").sort((a,b) => floorOrder(a)-floorOrder(b) || (b.w ?? 0)*(b.h ?? 0)-(a.w ?? 0)*(a.h ?? 0));
   const devices = plan.elements.filter(e => e.kind === "fixture" || e.kind === "audio")
     .sort((a,b) => a.y-b.y || a.x-b.x || a.id.localeCompare(b.id));
-  const foh = points.filter(e => fohCode(e) && (visible.has(e.layer) || !editable))
+  const shown = (e: Plans.PlanElementDTO) => {
+    const layer = plotLayer(e);
+    return layer === "base" || (layer === "waypoint" ? editable && visible.has(e.layer) : visible.has(layer));
+  };
+  const foh = points.filter(e => fohCode(e) && shown(e))
     .sort((a,b) => fohCode(a)!.localeCompare(fohCode(b)!));
   const detailed = points.length > 24 || points.some(e => e.kind === "label" && e.w && e.h);
   const [zoom, setZoom] = useState(1);
@@ -92,7 +98,9 @@ export function StageCanvas({ plan, elements, visible, editable, selectedId, onS
       box.scrollWidth * point.x / plan.stageW - box.clientWidth/2,
       box.scrollHeight * point.y / plan.stageH - box.clientHeight/3));
   };
-  const groups = [...new Set([...devices, ...cables].map(universe).filter(Boolean))].sort((a,b) => a-b);
+  const groups = [...new Set([...devices.filter(shown), ...cables].map(universe).filter(Boolean))].sort((a,b) => a-b);
+  const highlight = groups.includes(active) ? active : 0;
+  const powerPoint = sheet === null ? undefined : points.find(e => e.id === sheet && e.kind === "power");
   const viewport = useRef<HTMLDivElement>(null);
   const scale = (next: number) => {
     const box = viewport.current!;
@@ -101,7 +109,7 @@ export function StageCanvas({ plan, elements, visible, editable, selectedId, onS
     setZoom(next);
     requestAnimationFrame(() => box.scrollTo(left,top));
   };
-  const visibleCableEndpoints = new Set(cables.flatMap((cable) => [cable.fromId, cable.toId]).filter((id): id is string => !!id));
+
 
   return (
     <div className="plot">
@@ -167,8 +175,9 @@ export function StageCanvas({ plan, elements, visible, editable, selectedId, onS
     >
       {!detailed && <><rect x={6} y={6} width={plan.stageW - 12} height={plan.stageH - 12} rx={2} fill="none" stroke="var(--text3)" strokeWidth={1} strokeDasharray="5 4" />
       <text x={plan.stageW / 2} y={18} textAnchor="middle" fontSize={9} fill="var(--text3)" fontFamily="var(--font-mono)">СЦЕНА</text></>}
-      {points.filter(e => floorOrder(e) < 4 && (e.locked || visible.has(e.layer) || (e.kind === "label" && !editable))).map(e => (
-        <g key={e.id} transform={`translate(${e.x} ${e.y}) rotate(${e.rotation})`} onPointerDown={event => {
+      {points.filter(e => floorOrder(e) < 4 && shown(e)).map(e => (
+        <g key={e.id} data-plot-layer={plotLayer(e)} data-plot-id={e.id} opacity={!editable && plotLayer(e) === "base" ? .68 : 1}
+          transform={`translate(${e.x} ${e.y}) rotate(${e.rotation})`} onPointerDown={event => {
           if (e.locked && editable) return;
           onSelect(e.id);
           if (editable) { event.currentTarget.setPointerCapture(event.pointerId); setDragging(e.id); }
@@ -190,7 +199,7 @@ export function StageCanvas({ plan, elements, visible, editable, selectedId, onS
         const mx = (a.x + b.x) / 2;
         const my = (a.y + b.y) / 2;
         return (
-          <g key={el.id} opacity={active && universe(el) !== active ? .12 : 1} style={{ cursor: "pointer" }} onPointerDown={() => onSelect(el.id)}>
+          <g key={el.id} data-plot-layer={el.layer} data-plot-id={el.id} opacity={highlight && el.layer === "dmx" && universe(el) !== highlight ? .12 : 1} style={{ cursor: "pointer" }} onPointerDown={() => onSelect(el.id)}>
             {/* fat transparent hit-line */}
             <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="transparent" strokeWidth={14} />
             <line
@@ -206,17 +215,19 @@ export function StageCanvas({ plan, elements, visible, editable, selectedId, onS
       })}
 
       {/* Keep larger touch targets below the real symbols in dense clusters. */}
-      {!editable && devices.filter(e => visible.has(e.layer)).map(e =>
+      {!editable && points.filter(e => shown(e) && (e.kind === "fixture" || e.kind === "audio" || e.kind === "power")).map(e =>
         <circle key={e.id} cx={e.x} cy={e.y} r={1} fill="transparent" stroke="transparent"
           strokeWidth={38} vectorEffect="non-scaling-stroke" onClick={() => openDevice(e.id)} />
       )}
       {points
-        .filter(el => floorOrder(el) === 4 && (el.locked || visible.has(el.layer) || visibleCableEndpoints.has(el.id)))
+        .filter(el => floorOrder(el) === 4 && shown(el))
         .map((el) => (
           <g
             key={el.id}
-            opacity={active && universe(el) !== active ? .24 : 1}
-            onClick={() => { if (!editable && (el.kind === "fixture" || el.kind === "audio")) openDevice(el.id); }}
+            data-plot-layer={plotLayer(el)}
+            data-plot-id={el.id}
+            opacity={highlight && el.kind === "fixture" && universe(el) !== highlight ? .24 : 1}
+            onClick={() => { if (!editable && (el.kind === "fixture" || el.kind === "audio" || el.kind === "power")) openDevice(el.id); }}
             style={{ cursor: editable && !el.locked ? "grab" : "pointer" }}
             onPointerDown={(e) => {
               if (el.locked && editable) return;
@@ -227,7 +238,7 @@ export function StageCanvas({ plan, elements, visible, editable, selectedId, onS
               }
             }}
           >
-            {detailed ? <g transform={`translate(${el.x} ${el.y}) rotate(${el.rotation})`}>
+            {detailed || el.kind === "power" ? <g transform={`translate(${el.x} ${el.y}) rotate(${el.rotation})`}>
               <title>{el.label}</title>
               {selectedId === el.id && <circle r={31} fill="none" stroke="var(--plot-text)" strokeWidth={3}/>}
               <DeviceMark e={el} code={String(el.attrs?.fixtureId ?? (devices.findIndex(d => d.id === el.id)+1))}/>
@@ -239,7 +250,9 @@ export function StageCanvas({ plan, elements, visible, editable, selectedId, onS
     {foh.length > 0 && <div className="plot-foh">
       {foh.map(e => <span key={e.id}><b>{fohCode(e)}</b>{e.label.replace(/ FOH$/i, "")}</span>)}
     </div>}
-    {sheet !== null && !editable && <FixtureSheet key={plan.id} plan={plan} devices={devices} models={models} initial={sheet} close={() => setSheet(null)} focus={locate}/>}
+    {sheet !== null && !editable && (powerPoint
+      ? <PowerPointSheet key={powerPoint.id} point={powerPoint} elements={elements} models={models} close={() => setSheet(null)}/>
+      : <FixtureSheet key={plan.id} plan={plan} devices={devices} models={models} initial={sheet} close={() => setSheet(null)} focus={locate}/> )}
     </div>
   );
 }
