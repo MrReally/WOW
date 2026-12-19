@@ -219,6 +219,7 @@ export function ProjectDetailPage({ projectId, embedded = false }: { projectId?:
   const [resModelOpen, setResModelOpen] = useState(false);
   const [resQty, setResQty] = useState("1");
   const [reservationQtyDrafts, setReservationQtyDrafts] = useState<Record<string, string>>({});
+  const [editingReservationId, setEditingReservationId] = useState<string | null>(null);
   const [resIsReserve, setResIsReserve] = useState(false);
   const selectedReservationAvailability = useReservationAvailability(
     resModel,
@@ -545,27 +546,29 @@ export function ProjectDetailPage({ projectId, embedded = false }: { projectId?:
             const issuedCount = issuedUnits.length;
             const shownIds = [...new Set([...visibleResolvedUnitIds, ...issuedUnits.map((u) => u.id)])];
             const availability = reservationAvailabilities.data?.[r.id];
+            const editing = editingReservationId === r.id;
             return (
               <Card key={r.id}>
                 <div className="row row--between">
                   <p className="card__title">{modelName(r.modelId)} × {r.qty}</p>
+                  {canReserve && <Button variant="secondary" aria-expanded={editing} onClick={() => setEditingReservationId(editing ? null : r.id)}>{editing ? "Готово" : "Изменить"}</Button>}
                 </div>
-                {r.isReserve && <Chip label="ЭКСПЛУАТАЦИОННЫЙ ЗАПАС · не подключать · не в счёт" tone="warn" />}
-                {(!r.startsAt || !r.endsAt) && (
+                {r.isReserve && <Chip label="Запас · не в счёт" tone="warn" />}
+                {editing && (!r.startsAt || !r.endsAt) && (
                   <p className="card__subtitle" style={{ marginTop: 8, color: "var(--warn)" }}>
                     Дата проекта не указана — наличие необходимо будет подтвердить отдельно.
                   </p>
                 )}
                 <ReservationEquipmentState project={p} reservation={r} model={reservationModel} availability={availability} units={allUnits.data}
-                  assigned={shownIds.length} issued={issuedCount} canAssign={canReserve} onAssign={() => setResolving(r)} />
-                {shownIds.length > 0 && (
+                  assigned={shownIds.length} issued={issuedCount} canAssign={canReserve} onAssign={() => setResolving(r)} editing={editing} />
+                {visibleResolvedUnitIds.length > 0 && (
                   <div className="row" style={{ flexWrap: "wrap", gap: 6, marginTop: 8 }}>
-                    {shownIds.map((uid) => (
-                      <Chip key={uid} label={unitTag(uid)} tone={unit(uid)?.status === "on_project" ? "warn" : "neutral"} />
+                    {visibleResolvedUnitIds.map((uid) => (
+                      <Chip key={uid} label={unitTag(uid)} tone="neutral" />
                     ))}
                   </div>
                 )}
-                {canReserve && (
+                {editing && canReserve && (
                   <div className="row" style={{ marginTop: 10, flexWrap: "wrap" }}>
                     <Field label="Количество">
                       <Input
@@ -599,11 +602,6 @@ export function ProjectDetailPage({ projectId, embedded = false }: { projectId?:
                       <ProjectGlyph type="close" />
                     </button>
                   </div>
-                )}
-                {issuedCount > 0 && canReserve && (
-                  <p className="card__subtitle" style={{ marginTop: 6 }}>
-                    Бронь нельзя удалить, пока у закреплённого оборудования есть отметки на этапах.
-                  </p>
                 )}
               </Card>
             );

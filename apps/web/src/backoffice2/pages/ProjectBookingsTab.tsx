@@ -22,6 +22,7 @@ export function ProjectBookingsTab({ project }: { project: Projects.ProjectDTO }
   const update = useUpdateReservation();
   const remove = useDeleteReservation();
   const [resolving, setResolving] = useState<Projects.ReservationDTO | null>(null);
+  const [editingReservationId, setEditingReservationId] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [query, setQuery] = useState("");
   const [modelId, setModelId] = useState("");
@@ -54,21 +55,21 @@ export function ProjectBookingsTab({ project }: { project: Projects.ProjectDTO }
       const issuedUnits = issuedUnitsForReservation(row, units.data ?? []);
       const shown = [...new Set([...visibleResolved, ...issuedUnits.map(unit => unit.id)])];
       const availability = availabilities.data?.[row.id];
+      const editing = editingReservationId === row.id;
       const draft = drafts[row.id] ?? String(row.qty);
       const draftQty = Number(draft);
       const minQty = Math.max(1, shown.length);
       const canSave = Number.isInteger(draftQty) && draftQty >= minQty && draftQty !== row.qty;
       return <article key={row.id} className="bo2-bookings-row">
-        <div className="bo2-bookings-head"><strong>{item?.name ?? "Модель недоступна"} × {row.qty}</strong>{row.isReserve && <Pill tone="warn">запас · не в счёт</Pill>}</div>
+        <div className="bo2-bookings-head"><strong>{item?.name ?? "Модель недоступна"} × {row.qty}</strong>{row.isReserve && <Pill tone="warn">запас · не в счёт</Pill>}{canReserve && <Button aria-expanded={editing} onClick={() => setEditingReservationId(editing ? null : row.id)}>{editing ? "Готово" : "Изменить"}</Button>}</div>
         <ReservationEquipmentState project={project} reservation={row} model={item} availability={availability} units={units.data}
-          assigned={shown.length} issued={issuedUnits.length} canAssign={canReserve} onAssign={() => setResolving(row)} desktop />
-        {shown.length > 0 && <div className="bo2-bookings-units">{shown.map(id => <Pill key={id} tone={unitOf(id)?.status === "on_project" ? "warn" : "mute"}>{unitOf(id)?.assetTag ?? id.slice(0, 6)}</Pill>)}</div>}
-        {canReserve && <div className="bo2-bookings-actions">
+          assigned={shown.length} issued={issuedUnits.length} canAssign={canReserve} onAssign={() => setResolving(row)} editing={editing} desktop />
+        {visibleResolved.length > 0 && <div className="bo2-bookings-units">{visibleResolved.map(id => <Pill key={id} tone="mute">{unitOf(id)?.assetTag ?? id.slice(0, 6)}</Pill>)}</div>}
+        {editing && canReserve && <div className="bo2-bookings-actions">
           <label>Количество<input type="number" min={minQty} step={1} value={draft} onChange={event => setDrafts(current => ({ ...current, [row.id]: event.target.value }))} /></label>
           <Button disabled={update.isPending || !canSave} onClick={() => update.mutate({ id: row.id, qty: draftQty }, { onSuccess: () => setDrafts(current => { const next = { ...current }; delete next[row.id]; return next; }) })}>Сохранить количество</Button>
           <Button variant="danger" disabled={remove.isPending} onClick={() => { if (issuedUnits.length > 0) { toast("error", ISSUED_RESERVATION_DELETE_ERROR); return; } if (confirm("Удалить эту бронь?")) remove.mutate(row.id); }}>Удалить</Button>
         </div>}
-        {issuedUnits.length > 0 && canReserve && <p className="bo2-bookings-note">Бронь нельзя удалить, пока закреплённое оборудование выдано на проект.</p>}
       </article>;
     })}</div>}
     {canReserve && <section className="bo2-bookings-add" aria-label="Добавить бронь">
