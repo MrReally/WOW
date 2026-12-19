@@ -1,5 +1,5 @@
 import type { Equipment, Plans } from "@sever/contracts";
-import { extensionCode, isExtensionPoint } from "./plotLayers.ts";
+import { extensionCode, isExtensionPoint, sellerPlace } from "./plotLayers.ts";
 
 type Point = Plans.PlanElementDTO;
 import { symbolFor } from "./plotLayers.ts";
@@ -71,6 +71,11 @@ export function DeviceMark({ e, code }: { e: Point; code: string }) {
   const power = e.kind === "power";
   const audio = e.kind === "audio";
   const color = power ? (/трёхфаз/i.test(e.label) ? "var(--plot-u1)" : /потолоч/i.test(e.label) ? "var(--plot-light)" : "var(--plot-power)") : audio ? "var(--plot-audio)" : ink(universe(e));
+  const place = sellerPlace(e);
+  if (place) return <g transform={`rotate(${-e.rotation})`}>
+    <rect x={-27} y={-12} width={54} height={24} rx={12} fill="var(--plot-bg)" stroke="var(--plot-muted)" strokeWidth={2}/>
+    <text y={5} fontWeight={650} fontSize={14} fill="var(--plot-text)">{place.table}·{place.number}</text>
+  </g>;
   if (power && isExtensionPoint(e)) {
     const label = extensionCode(e);
     const width = Math.max(46, Math.min(80, (label.length || 3) * 12 + 16));

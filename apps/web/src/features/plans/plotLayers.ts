@@ -44,7 +44,20 @@ export function togglePlotFilter(current: Set<PlotLayer>, layers: PlotLayer[]) {
 
 const architecture = new Set(["wall", "column", "window", "stairs", "door", "entrance", "exit", "stage", "aisle"]);
 const orientation = /^(?:стена|дверь|лестничный пролёт|основная сцена|главная сцена|main stage|stage|сцена|tech room|tech|backstage|б[эе]кстейдж|вход|выход|exit|entrance|проход|коридор|туалет|wc|reception|лестница|landing|ступени|танцпол|dancefloor|бар|bar)(?:$|\s|[_↑↓←→-])/iu;
+// Legacy fair plans encode a seller's demand as a power node so the
+// supply cable can end there. A real socket or distribution point wins.
+export function sellerPlace(e: Element) {
+  const a = e.attrs;
+  if (e.kind !== "power" || !a || !positive(a.requiredOutlets) || e.modelId || e.unitId ||
+      a.fixed || a.outletId || a.connector || a.modelName || a.symbol || a.powerType ||
+      a.type || a.circuit || a.voltage || a.maxPowerW || a.availableOutlets ||
+      a.socketCount || a.outletCount || a.cableLengthM) return;
+  const match = /^(T\d+)_place([1-9]\d*)$/i.exec(e.label.trim());
+  if (match) return { table: match[1]!, number: match[2]!, name: match[1] + " · место " + match[2] };
+}
+
 export function plotLayer(e: Element): PlotLayer | "base" | "waypoint" {
+  if (sellerPlace(e)) return "other";
   if (e.kind !== "label") return e.kind === "power" ? "power" : e.layer;
   const symbol = symbolFor(e);
   if (symbol === "waypoint") return "waypoint";
@@ -95,7 +108,7 @@ export function powerConnections(target: Element, elements: Element[]) {
     }
     return result;
   }
-  const sources = elements.filter(e => e.kind === "power" && !isExtensionPoint(e));
+  const sources = elements.filter(e => e.kind === "power" && !sellerPlace(e) && !isExtensionPoint(e));
   const depth = new Map(sources.map(e => [e.id, 0]));
   for (const source of sources) {
     for (const next of neighbors(source)) {
@@ -108,7 +121,8 @@ export function powerConnections(target: Element, elements: Element[]) {
   const level = depth.get(target.id);
   for (const point of neighbors(target)) {
     const other = depth.get(point.id);
-    if (point.kind === "fixture" || point.kind === "audio") downstream.push(point);
+    if (point.kind === "fixture" || point.kind === "audio" || sellerPlace(point)) downstream.push(point);
+    else if (sellerPlace(target) && point.kind === "power") upstream.push(point);
     else if (other === undefined || level === undefined || level === other) unknown.push(point);
     else if (other < level) upstream.push(point);
     else downstream.push(point);

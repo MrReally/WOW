@@ -75,15 +75,19 @@ describe("stage plan calculations and abuse cases", () => {
     expect(stageSymbol(broken)).toEqual({ shape: "circle", code: "1234567890123456", width: 24, height: 24, color: null });
   });
 
-  it("renders a long LED bar and keeps cable endpoints visible in a power-only layer", () => {
+  it("keeps the power line but only renders the LED bar with light enabled", () => {
     const bar = model("LED BAR", { stageSymbol: { shape: "bar", code: "BAR", width: 80, height: 10, color: "#123456" } });
     const fixture = element("fixture", "light", "fixture", {}, { modelId: bar.id });
     const source = element("source", "power", "power", { availableOutlets: 1 }, { x: 150 });
     const line = element("line", "power", "cable", {}, { fromId: source.id, toId: fixture.id });
     const plan: Plans.PlanDTO = { id: "plan", projectId: "project", venueId: null, name: "Stage", version: 1, isCurrent: true, stageW: 400, stageH: 300, createdAt: now, elements: [fixture, source, line] };
-    const { container } = render(<StageCanvas plan={plan} elements={plan.elements} models={[bar]} visible={new Set(["power"])} editable={false} selectedId={null} onSelect={() => {}} onDrag={() => {}} onDrop={() => {}} />);
+    const canvas = (visible: Set<Plans.PlanLayer>) => <StageCanvas plan={plan} elements={plan.elements} models={[bar]} visible={visible} editable={false} selectedId={null} onSelect={() => {}} onDrag={() => {}} onDrop={() => {}} />;
+    const { container, rerender } = render(canvas(new Set(["power"])));
+    expect(container.querySelector('[data-plot-id="fixture"]')).toBeNull();
+    expect(container.querySelector('[data-plot-id="line"] line[x1="150"][x2="50"]')).toBeTruthy();
+    rerender(canvas(new Set(["power", "light"])));
     expect(container.querySelector('rect[width="80"][height="10"]')).toBeTruthy();
-    expect(container.querySelector('g[opacity="0.45"]')).toBeTruthy();
+    expect(container.querySelector('[data-plot-id="fixture"]')).toBeTruthy();
     expect(container.querySelectorAll("line").length).toBeGreaterThanOrEqual(2);
   });
 });

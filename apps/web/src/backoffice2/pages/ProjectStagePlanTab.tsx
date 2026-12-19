@@ -4,7 +4,7 @@ import { PlanFiles } from "../../features/plans/PlanFiles.tsx";
 import { useEffect, useMemo, useState } from "react";
 import { Plans, type Projects } from "@sever/contracts";
 import { PlotFilters } from "../../features/plans/PlotFilters.tsx";
-import { defaultPlotLayers, togglePlotFilter } from "../../features/plans/plotLayers.ts";
+import { plotLayer, defaultPlotLayers, togglePlotFilter } from "../../features/plans/plotLayers.ts";
 import { useI18n } from "../../app/i18n.tsx";
 import { useSession } from "../../app/session.ts";
 import { AddElementPanel, ElementInspector, PlanHealth } from "../../features/plans/StagePlanPage.tsx";
@@ -96,7 +96,7 @@ export function ProjectStagePlanTab({ project }: { project: Projects.ProjectDTO 
           <h3>{t("bo2.plan.element")}</h3>
           {selected && symbol ? <>
             <strong className="bo2-plan-name">{elementLabel(selected, modelOf(selected.modelId))}</strong>
-            <span className="bo2-plan-layer">{t("bo2.plan.layer")} «{LAYER_LABEL[selected.layer]}»</span>
+            <span className="bo2-plan-layer">{t("bo2.plan.layer")} «{plotLayer(selected) === "other" ? "Другое" : LAYER_LABEL[selected.layer]}»</span>
             <dl>
               <dt>{t("bo2.plan.position")}</dt><dd>{Math.round(selected.x)} × {Math.round(selected.y)}</dd>
               {selected.kind !== "cable" && <><dt>{t("bo2.plan.size")}</dt><dd>{selected.w ?? symbol.width} × {selected.h ?? symbol.height}</dd></>}

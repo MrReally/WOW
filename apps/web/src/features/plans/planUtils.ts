@@ -1,3 +1,4 @@
+import { sellerPlace } from "./plotLayers.ts";
 import type { Equipment, Plans } from "@sever/contracts";
 
 export const LAYER_LABEL: Record<Plans.PlanLayer, string> = {
@@ -48,7 +49,7 @@ export function cableAttrs(model: Equipment.EquipmentModelDTO | undefined): Equi
 }
 
 export function elementLabel(element: Plans.PlanElementDTO, model: Equipment.EquipmentModelDTO | undefined): string {
-  return element.label.trim() || stageSymbol(model).code || model?.name || "Без названия";
+  return sellerPlace(element)?.name || element.label.trim() || stageSymbol(model).code || model?.name || "Без названия";
 }
 
 export interface DmxConflict {
@@ -97,8 +98,8 @@ export function calculatePower(
 ): PowerSummary {
   const byId = new Map(elements.map((element) => [element.id, element]));
   const modelById = new Map(models.map((model) => [model.id, model]));
-  const sources = elements.filter((element) => element.kind === "power");
-  const consumers = elements.filter((element) => element.kind !== "cable" && element.kind !== "power" && ((numberAttr(element, "powerW") ?? 0) > 0 || (numberAttr(element, "requiredOutlets") ?? 0) > 0));
+  const sources = elements.filter((element) => element.kind === "power" && !sellerPlace(element));
+  const consumers = elements.filter((element) => element.kind !== "cable" && (element.kind !== "power" || sellerPlace(element)) && ((numberAttr(element, "powerW") ?? 0) > 0 || (numberAttr(element, "requiredOutlets") ?? 0) > 0));
   const powerCables = elements.filter((element) => element.kind === "cable" && element.layer === "power");
   const graph = new Map<string, string[]>();
   for (const cable of powerCables) {
