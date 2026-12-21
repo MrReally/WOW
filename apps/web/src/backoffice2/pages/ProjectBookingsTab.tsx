@@ -22,7 +22,6 @@ export function ProjectBookingsTab({ project }: { project: Projects.ProjectDTO }
   const update = useUpdateReservation();
   const remove = useDeleteReservation();
   const [resolving, setResolving] = useState<Projects.ReservationDTO | null>(null);
-  const [editingReservationId, setEditingReservationId] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [query, setQuery] = useState("");
   const [modelId, setModelId] = useState("");
@@ -35,6 +34,13 @@ export function ProjectBookingsTab({ project }: { project: Projects.ProjectDTO }
   const requested = Number(qty);
   const validQty = Number.isInteger(requested) && requested > 0;
   const rows = reservations.data ?? [];
+
+  const groups = new Map<string, Projects.ReservationDTO[]>();
+  for (const row of [...rows].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))) {
+    const group = groups.get(row.modelId);
+    if (group) group.push(row);
+    else groups.set(row.modelId, [row]);
+  }
 
   if (reservations.isLoading) return <div className="bo2-project-tab"><p>Загрузка…</p></div>;
   if (reservations.isError) return <div className="bo2-project-tab"><p>Не удалось загрузить брони</p></div>;
@@ -49,27 +55,68 @@ export function ProjectBookingsTab({ project }: { project: Projects.ProjectDTO }
   return <div className="bo2-project-tab bo2-bookings">
     <h2>Брони</h2>
     {(!project.startsAt || !project.endsAt) && <p className="bo2-bookings-warn">Дата проекта не указана — наличие необходимо подтвердить отдельно, распределение недоступно.</p>}
-    {rows.length === 0 ? <p>Броней нет</p> : <div className="bo2-bookings-list">{rows.map(row => {
-      const item = model(row.modelId);
-      const visibleResolved = row.resolvedUnitIds.filter(id => { const unit = unitOf(id); return !unit || isUnitVisibleForProject(unit, project); });
-      const issuedUnits = issuedUnitsForReservation(row, units.data ?? []);
-      const shown = [...new Set([...visibleResolved, ...issuedUnits.map(unit => unit.id)])];
-      const availability = availabilities.data?.[row.id];
-      const editing = editingReservationId === row.id;
-      const draft = drafts[row.id] ?? String(row.qty);
-      const draftQty = Number(draft);
-      const minQty = Math.max(1, shown.length);
-      const canSave = Number.isInteger(draftQty) && draftQty >= minQty && draftQty !== row.qty;
-      return <article key={row.id} className="bo2-bookings-row">
-        <div className="bo2-bookings-head"><strong>{item?.name ?? "Модель недоступна"} × {row.qty}</strong>{row.isReserve && <Pill tone="warn">запас · не в счёт</Pill>}{canReserve && <Button aria-expanded={editing} onClick={() => setEditingReservationId(editing ? null : row.id)}>{editing ? "Готово" : "Изменить"}</Button>}</div>
-        <ReservationEquipmentState project={project} reservation={row} model={item} availability={availability} units={units.data}
-          assigned={shown.length} issued={issuedUnits.length} canAssign={canReserve} onAssign={() => setResolving(row)} editing={editing} desktop />
-        {visibleResolved.length > 0 && <div className="bo2-bookings-units">{visibleResolved.map(id => <Pill key={id} tone="mute">{unitOf(id)?.assetTag ?? id.slice(0, 6)}</Pill>)}</div>}
-        {editing && canReserve && <div className="bo2-bookings-actions">
-          <label>Количество<input type="number" min={minQty} step={1} value={draft} onChange={event => setDrafts(current => ({ ...current, [row.id]: event.target.value }))} /></label>
-          <Button disabled={update.isPending || !canSave} onClick={() => update.mutate({ id: row.id, qty: draftQty }, { onSuccess: () => setDrafts(current => { const next = { ...current }; delete next[row.id]; return next; }) })}>Сохранить количество</Button>
-          <Button variant="danger" disabled={remove.isPending} onClick={() => { if (issuedUnits.length > 0) { toast("error", ISSUED_RESERVATION_DELETE_ERROR); return; } if (confirm("Удалить эту бронь?")) remove.mutate(row.id); }}>Удалить</Button>
-        </div>}
+    {rows.length === 0 ? <p>Броней нет</p> : <div className="bo2-bookings-list">{Array.from(groups, ([id, group]) => {
+      const item = model(id);
+      const name = item?.name ?? "Модель недоступна";
+      return <article key={id} className="bo2-bookings-row">
+        <strong>{name}</strong>
+        {group.map((row, index) => {
+          const visibleResolved = row.resolvedUnitIds.filter(id => { const unit = unitOf(id); return !unit || isUnitVisibleForProject(unit, project); });
+          const issuedUnits = issuedUnitsForReservation(row, units.data ?? []);
+          const shown = [...new Set([...visibleResolved, ...issuedUnits.map(unit => unit.id)])];
+          const availability = availabilities.data?.[row.id];
+          const draft = drafts[row.id] ?? String(row.qty);
+          const draftQty = Number(draft);
+          const minQty = Math.max(1, shown.length);
+          const valid = Number.isSafeInteger(draftQty) && draftQty >= minQty;
+          const increasing = draftQty > row.qty && !!row.startsAt && !!row.endsAt;
+          const unavailable = increasing && (!availability || availabilities.isError || draftQty - row.qty > availability.free);
+          const pending = update.isPending || remove.isPending;
+          const kind = row.isReserve ? "Резерв" : "В счёт";
+          const label = name + " · " + kind + " · строка " + (index + 1);
+          const save = () => {
+            if (!valid || unavailable || draftQty === row.qty || pending) return;
+            update.mutate({ id: row.id, qty: draftQty }, {
+              onSuccess: () => setDrafts(current => {
+                const next = { ...current };
+                delete next[row.id];
+                return next;
+              }),
+            });
+          };
+          return <div key={row.id} className="bo2-booking-line">
+            <div className="bo2-bookings-head">
+              {canReserve ? <input aria-label={"Количество · " + label} type="number" min={minQty} step={1}
+                value={draft} disabled={pending} aria-invalid={!valid || unavailable}
+                onChange={event => {
+                  const value = event.currentTarget.value;
+                  setDrafts(current => ({ ...current, [row.id]: value }));
+                }}
+                onKeyDown={event => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    save();
+                  }
+                }} /> : <b>{row.qty} шт.</b>}
+              <Pill tone={row.isReserve ? "warn" : "mute"}>{kind}</Pill>
+              {canReserve && draftQty !== row.qty && <Button disabled={pending || unavailable || !valid} onClick={save}>Сохранить</Button>}
+              {canReserve && <Button variant="danger" disabled={pending} onClick={() => {
+                if (issuedUnits.length > 0) {
+                  toast("error", ISSUED_RESERVATION_DELETE_ERROR);
+                  return;
+                }
+                if (confirm("Удалить бронь?\n" + label + " · " + row.qty + " шт.")) remove.mutate(row.id);
+              }}>Удалить</Button>}
+            </div>
+            {canReserve && !valid && <span role="alert" className="bo2-bookings-warn">Введите целое число от {minQty}</span>}
+            {canReserve && valid && unavailable && <span role="alert" className="bo2-bookings-warn">
+              {availabilities.isError ? "Не удалось проверить наличие" : availability ? "Можно добавить ещё: " + availability.free : "Проверяем наличие…"}
+            </span>}
+            <ReservationEquipmentState project={project} reservation={row} model={item} availability={availability} units={units.data}
+              assigned={shown.length} issued={issuedUnits.length} canAssign={canReserve} onAssign={() => setResolving(row)} editing={canReserve} desktop />
+            {visibleResolved.length > 0 && <div className="bo2-bookings-units">{visibleResolved.map(id => <Pill key={id} tone="mute">{unitOf(id)?.assetTag ?? id.slice(0, 6)}</Pill>)}</div>}
+          </div>;
+        })}
       </article>;
     })}</div>}
     {canReserve && <section className="bo2-bookings-add" aria-label="Добавить бронь">

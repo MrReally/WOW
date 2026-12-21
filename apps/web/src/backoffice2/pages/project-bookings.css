@@ -6,8 +6,13 @@
 .bo2-bookings-meta b { color: var(--warn, #f08a4b); }
 .bo2-bookings-note { margin: 0; color: var(--text-4); font-size: 12px; }
 .bo2-bookings-units { display: flex; gap: 6px; flex-wrap: wrap; }
-.bo2-bookings-actions, .bo2-bookings-form { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
-.bo2-bookings-actions label { display: flex; flex-direction: column; gap: 3px; color: var(--text-4); font-size: 11px; }
+.bo2-bookings-form { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
+.bo2-bookings-row { overflow-wrap: anywhere; }
+.bo2-booking-line + .bo2-booking-line { border-top: 1px solid var(--line); padding-top: 8px; }
+.bo2-bookings-head > button:last-child { margin-left: auto; }
+.bo2-booking-line .reservation-equipment-state:empty { display: none; }
+.bo2-booking-line .reservation-equipment-state:not(:empty), .bo2-booking-line .bo2-bookings-units { margin-top: 6px; }
+.bo2-bookings-search, .bo2-bookings-search input, .bo2-bookings-search ul { max-width: 100%; box-sizing: border-box; }
 .bo2-bookings input[type="number"], .bo2-bookings-search input { height: 32px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--bg); color: var(--text); font: inherit; }
 .bo2-bookings input[type="number"] { width: 84px; }
 .bo2-bookings-add { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
