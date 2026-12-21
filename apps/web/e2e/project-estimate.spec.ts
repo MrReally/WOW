@@ -159,19 +159,23 @@ async function openPlan(page: Page, permissions?: string[], moves: unknown[] = [
   } });
 }
 
-test("stage plan shows versions, all five layers and the element panel for the selected element", async ({ page }, testInfo) => {
+test("stage plan shows versions, all five layer filters and the element panel for the selected element", async ({ page }, testInfo) => {
   await openPlan(page);
   await expect(page.getByRole("tab", { name: /v2 · текущая/ })).toHaveAttribute("aria-selected", "true");
-  for (const layer of ["Свет", "Звук", "DMX", "Питание", "Аудио"]) await expect(page.locator(".bo2-plan-layers").getByRole("button", { name: layer, exact: true })).toBeVisible();
+  const filters = page.getByRole("group", { name: "Слои схемы" });
+  for (const layer of ["Свет", "Звук", "DMX", "Питание", "Другое"]) await expect(filters.getByRole("button", { name: layer, exact: true })).toBeVisible();
   await expect(page.getByText("Выберите элемент на схеме")).toBeVisible();
   await page.locator("svg").getByText("MH2").click();
+  const device = page.getByRole("dialog", { name: "Монтаж приборов" });
+  await expect(device).toContainText("MH2");
+  await device.getByRole("button", { name: "Закрыть карточку" }).click();
   const panel = page.getByRole("region", { name: "Элемент" });
   await expect(panel).toContainText("MH2");
   await expect(panel).toContainText("TAG-u-issued · на проекте");
   await expect(panel).not.toContainText("уже на схеме"); // the element owns this unit; the hint is for choosing another one
   await page.screenshot({ path: testInfo.outputPath("stage.png") });
-  await page.locator(".bo2-plan-layers").getByRole("button", { name: "Свет", exact: true }).click();
-  await expect(page.locator(".bo2-plan-layers").getByRole("button", { name: "Свет", exact: true })).toHaveAttribute("aria-pressed", "false");
+  await filters.getByRole("button", { name: "Свет", exact: true }).click();
+  await expect(filters.getByRole("button", { name: "Свет", exact: true })).toHaveAttribute("aria-pressed", "false");
 });
 
 test("stage plan offers units distributed to the project before they are issued", async ({ page }) => {
