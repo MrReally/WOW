@@ -4,11 +4,11 @@ const projectId = "11111111-1111-4111-8111-111111111111";
 const startsAt = "2026-12-19T08:00:00Z", endsAt = "2026-12-20T08:00:00Z";
 const current = { id: projectId, clientId: "client", name: "Тестовая бронь", status: "confirmed", operationStage: "prep", serviceMode: "dry_rental", startsAt, endsAt };
 const other = { ...current, id: "p2", name: "Другой проект" };
-const qtyRow = { id: "qty-row", projectId, modelId: "bars", qty: 4, startsAt, endsAt, resolvedUnitIds: [], isReserve: false };
+const qtyRow = { id: "qty-row", projectId, modelId: "bars", qty: 4, startsAt, endsAt, createdAt: startsAt, resolvedUnitIds: [], isReserve: false };
 
 test("bookings distinguishes an assignable screen at zero surplus from a real bar conflict and a picked unit", async ({ page }) => {
   test.setTimeout(120000);
-  const reservation = { id: "r", projectId, modelId: "screen", qty: 1, startsAt, endsAt, resolvedUnitIds: [] as string[], isReserve: false };
+  const reservation = { id: "r", projectId, modelId: "screen", qty: 1, startsAt, endsAt, createdAt: startsAt, resolvedUnitIds: [] as string[], isReserve: false };
   let confirmedPickup = false;
   let writes = 0;
   await page.route("**/api/**", async route => {
@@ -40,16 +40,14 @@ test("bookings distinguishes an assignable screen at zero surplus from a real ba
   });
   await page.goto(`/backoffice-v2/projects/${projectId}?tab=bookings`, {waitUntil:"domcontentloaded", timeout: 90000});
   const screen = page.locator("article").filter({ hasText: "Ширма" });
-  await expect(screen.getByText("Ширма × 1")).toBeVisible();
+  await expect(screen.getByText("Ширма", { exact: true })).toBeVisible();
   await expect(screen.getByText("Дефицит")).toHaveCount(0);
-  await expect(screen.getByRole("spinbutton")).toHaveCount(0);
-  await expect(screen.getByRole("button", { name: "Назначить SCREEN-001-001" })).toHaveCount(0);
-  await screen.getByRole("button", { name: "Изменить", exact: true }).click();
-  await expect(screen.getByRole("spinbutton")).toBeVisible();
+  await expect(screen.getByRole("spinbutton")).toHaveValue("1");
+  await expect(screen.getByRole("button", { name: "Удалить" })).toBeVisible();
+  expect(writes).toBe(0);
   await screen.getByRole("button", { name: "Назначить SCREEN-001-001" }).click();
   await expect(screen.getByText("SCREEN-001-001", { exact:true })).toBeVisible();
-  await screen.getByRole("button", { name: "Готово", exact: true }).click();
-  await expect(screen.getByRole("spinbutton")).toHaveCount(0);
+  await expect(screen.getByRole("spinbutton")).toHaveValue("1");
   confirmedPickup = true;
   await page.reload({waitUntil:"domcontentloaded", timeout: 90000});
   await expect(screen.getByText("SCREEN-001-001", { exact:true })).toBeVisible();
@@ -58,12 +56,10 @@ test("bookings distinguishes an assignable screen at zero surplus from a real ba
   await expect(bars.getByText("Дефицит: 4 ед.")).toBeVisible();
   await bars.getByText("Брони на пересекающиеся даты").click();
   await expect(bars.getByRole("link",{ name:"Другой проект" })).toBeVisible();
-  await bars.getByRole("button", { name: "Изменить", exact:true }).click();
   await bars.getByRole("spinbutton").fill("3");
-  await bars.getByRole("button", { name: "Сохранить количество" }).click();
-  await expect(bars.getByText("LED Bar 96W × 3")).toBeVisible();
+  await bars.getByRole("button", { name: "Сохранить", exact:true }).click();
+  await expect(bars.getByRole("spinbutton")).toHaveValue("3");
   await expect(bars.getByRole("button", { name: "Удалить", exact:true })).toBeVisible();
-  await bars.getByRole("button", { name: "Готово", exact:true }).click();
-  await expect(bars.getByRole("button", { name: "Удалить", exact:true })).toHaveCount(0);
+  await expect(bars.getByRole("button", { name: "Сохранить", exact:true })).toHaveCount(0);
   expect(writes).toBe(2);
 });
