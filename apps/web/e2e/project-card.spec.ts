@@ -47,7 +47,7 @@ const reservation = (over: Record<string, unknown> = {}) => ({ id: "r1", project
 
 test("bookings add a reservation for a searched model", async ({ page }) => {
   const log = await open(page, "bookings", { reservations: [reservation()] });
-  await expect(page.getByText("Chauvet Batten × 2")).toBeVisible();
+  await expect(page.getByRole("spinbutton", { name: /Количество · Chauvet Batten/ })).toHaveValue("2");
   await page.getByLabel("Модель оборудования").fill("chauv");
   await page.getByRole("button", { name: "Chauvet Batten", exact: true }).click();
   await page.getByLabel("Количество брони").fill("3");
@@ -58,8 +58,12 @@ test("bookings add a reservation for a searched model", async ({ page }) => {
 
 test("bookings change the quantity and delete after confirmation", async ({ page }) => {
   const log = await open(page, "bookings", { reservations: [reservation()] });
-  await page.getByLabel("Количество", { exact: true }).fill("4");
-  await page.getByRole("button", { name: "Сохранить количество" }).click();
+  const qty = page.getByRole("spinbutton", { name: /Количество · Chauvet Batten/ });
+  await expect(page.getByRole("button", { name: "Сохранить", exact: true })).toHaveCount(0);
+  await qty.fill("7");
+  await expect(page.getByText("Можно добавить ещё: 4")).toBeVisible();
+  await qty.fill("4");
+  await page.getByRole("button", { name: "Сохранить", exact: true }).click();
   await expect.poll(() => log.some(item => item.method === "PATCH" && item.path === "/api/reservations/r1")).toBe(true);
   expect(log.find(item => item.method === "PATCH")!.body).toEqual({ qty: 4 });
   page.once("dialog", dialog => void dialog.accept());
@@ -67,9 +71,26 @@ test("bookings change the quantity and delete after confirmation", async ({ page
   await expect.poll(() => log.some(item => item.method === "DELETE" && item.path === "/api/reservations/r1")).toBe(true);
 });
 
+test("bookings group one model and save the selected row with Enter", async ({ page }) => {
+  const log = await open(page, "bookings", { reservations: [
+    reservation(), reservation({ id: "r2", isReserve: true }), reservation({ id: "r3" }),
+  ] });
+  await expect(page.getByText("Chauvet Batten", { exact: true })).toHaveCount(1);
+  await expect(page.getByRole("spinbutton", { name: /Количество · Chauvet Batten/ })).toHaveCount(3);
+  const reserve = page.getByRole("spinbutton", { name: /Chauvet Batten · Резерв/ });
+  await reserve.fill("3");
+  await expect(page.getByRole("button", { name: "Сохранить", exact: true })).toBeEnabled();
+  await reserve.press("Enter");
+  await expect.poll(() => log.filter(item => item.method === "PATCH")).toEqual([
+    { method: "PATCH", path: "/api/reservations/r2", body: { qty: 3 } },
+  ]);
+});
+
 test("bookings are read-only without projects.reservation.manage", async ({ page }) => {
   await open(page, "bookings", { reservations: [reservation()], permissions: ["backoffice.access", "projects.view"] });
-  await expect(page.getByText("Chauvet Batten × 2")).toBeVisible();
+  await expect(page.getByText("Chauvet Batten", { exact: true })).toBeVisible();
+  await expect(page.getByText("2 шт.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("spinbutton")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "+ Бронь" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Удалить" })).toHaveCount(0);
 });
