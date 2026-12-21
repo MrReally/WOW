@@ -87,11 +87,12 @@ test("days and zones lay lines out per zone and day and patch a day copy", async
   const patchLog: { path: string; body: unknown }[] = [];
   await open(page, "days", { patchLog });
   await expect(page.getByText("Цепочка на 11.06")).toBeVisible();
-  await expect(page.getByText("Общие на весь проект")).toBeVisible();
+  await expect(page.getByText("Вся площадка", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Пульт/ })).toHaveCount(3);
   await expect(page.getByRole("button", { name: /Позиция 2/ })).toHaveCount(1); // only on day 2
   await page.screenshot({ path: testInfo.outputPath("days.png") });
   await page.getByRole("button", { name: /Позиция 2/ }).click();
-  await page.getByRole("button", { name: "Копировать набор в День 3" }).click();
+  await page.getByRole("button", { name: "Копировать набор на 13.06" }).click();
   await expect.poll(() => patchLog.length).toBe(1);
   expect(patchLog[0]!.body).toEqual({ dayKeys: ["2026-06-12", "2026-06-13"] });
 });
