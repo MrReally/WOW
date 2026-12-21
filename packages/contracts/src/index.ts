@@ -4,7 +4,7 @@ export * as Projects from "./projects.js";
 export * as Finance from "./finance.js";
 export * as People from "./people.js";
 export * as Venues from "./venues.js";
-export * as Plans from "./plans.js";
+export * as Plans from "./planExports.js";
 export * as Notifications from "./notifications.js";
 export * as Catalog from "./catalog.js";
 export * as Operations from "./operations.js";
