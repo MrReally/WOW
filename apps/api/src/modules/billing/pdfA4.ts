@@ -163,6 +163,27 @@ function rowHeight(doc: PDFKit.PDFDocument, line: Finance.EstimatePdfLineDTO, co
   return Math.max(compact ? 21 : 27, Math.max(textHeight(doc, clean(line.name), nameW, 8.2), textHeight(doc, clean(line.comment), commentW, 7.2)) + (compact ? 4 : 10));
 }
 
+// The API accepts unbounded text. Split only rows too tall for a sheet,
+// measuring both columns in the same font and width used for drawing.
+function splitCell(doc: PDFKit.PDFDocument, value: string, width: number, size: number, limit: number) {
+  const chars = Array.from(clean(value));
+  const parts: string[] = [];
+  for (let start = 0; start < chars.length;) {
+    let low = start + 1;
+    let high = Math.min(chars.length, start + 8192);
+    while (low < high) {
+      const mid = Math.ceil((low + high) / 2);
+      if (textHeight(doc, chars.slice(start, mid).join(""), width, size) <= limit) low = mid;
+      else high = mid - 1;
+    }
+    const space = chars.slice(start, low).lastIndexOf(" ");
+    if (low < chars.length && space > (low - start) / 2) low = start + space + 1;
+    parts.push(chars.slice(start, low).join(""));
+    start = low;
+  }
+  return parts;
+}
+
 function drawSection(doc: PDFKit.PDFDocument, value: string, y: number): number {
   const height = 18;
   doc.fillColor(SECTION).rect(MARGIN_X, y, CONTENT_W, height).fill();
@@ -170,7 +191,7 @@ function drawSection(doc: PDFKit.PDFDocument, value: string, y: number): number 
   return y + height;
 }
 
-function drawLine(doc: PDFKit.PDFDocument, req: Finance.EstimatePdfRequestDTO, line: Finance.EstimatePdfLineDTO, y: number, height: number, cols: Column[], rowIndex: number): number {
+function drawLine(doc: PDFKit.PDFDocument, req: Finance.EstimatePdfRequestDTO, line: Finance.EstimatePdfLineDTO, y: number, height: number, cols: Column[], rowIndex: number, continuation: boolean): number {
   if (rowIndex % 2 === 1) doc.fillColor(STRIPE).rect(MARGIN_X, y, CONTENT_W, height).fill();
   const before = Math.max(line.originalPriceEUR ?? line.priceEUR, line.priceEUR);
   const discount = Math.max(0, before - line.priceEUR);
@@ -186,6 +207,7 @@ function drawLine(doc: PDFKit.PDFDocument, req: Finance.EstimatePdfRequestDTO, l
   };
   let x = MARGIN_X;
   for (const col of cols) {
+    if (continuation && col.key !== "name" && col.key !== "comment") { x += col.width; continue; }
     const emphasized = col.key === "final" || col.key === "price" || (col.key === "discount" && discount > .004);
     fitText(doc, values[col.key], x, y, col.width, height, { size: emphasized ? 8.6 : col.key === "comment" ? 7.2 : 8.2, color: col.key === "before" ? MUTED : BLACK, align: col.align, padding: 8, minSize: 5.5, bold: emphasized });
     x += col.width;
@@ -288,7 +310,17 @@ export async function renderSeverA4Pdf(req: Finance.EstimatePdfRequestDTO, setti
       const capacity = bottom - 55; // continuation margin and table header
       const summary = summaryRequiredHeight(req);
       const measure = (compact: boolean) => [...grouped].map(([section, items]) => {
-        const rows = items.map(line => ({ line, height: rowHeight(doc, line, cols, compact) }));
+        const rows = items.flatMap(line => {
+          const height = rowHeight(doc, line, cols, compact);
+          const limit = bottom - y - 18 - 10;
+          if (height <= limit + 10) return [{ line, height, continuation: false }];
+          const names = splitCell(doc, line.name, cols[0]!.width, 8.2, limit);
+          const comments = splitCell(doc, line.comment, cols[cols.length - 1]!.width, 7.2, limit);
+          return Array.from({ length: Math.max(names.length, comments.length) }, (_, i) => {
+            const part = { ...line, name: names[i] ?? "", comment: comments[i] ?? "" };
+            return { line: part, height: rowHeight(doc, part, cols, compact), continuation: i > 0 };
+          });
+        });
         return { section, rows, height: 18 + rows.reduce((sum, row) => sum + row.height, 0) };
       });
       let groups = measure(false);
@@ -300,17 +332,17 @@ export async function renderSeverA4Pdf(req: Finance.EstimatePdfRequestDTO, setti
         const tail = index === last ? summary
           : index === last - 1 && groups[last]!.rows.length === 1 ? groups[last]!.height + summary : 0;
         const required = group.height + tail;
-        if (required <= capacity && y + required > bottom) newTablePage();
+        if (rowIndex > 0 && required <= capacity && y + required > bottom) newTablePage();
 
         // Oversized sections continue under the same heading. Reserve the last pair together.
         for (const [i, row] of group.rows.entries()) {
           const next = group.rows[i + 1];
           const reserve = !next ? tail : i === group.rows.length - 2 ? next.height + tail : 0;
-          const keep = 18 + row.height + reserve <= capacity ? reserve : 0;
+          const keep = rowIndex > 0 && 18 + row.height + reserve <= capacity ? reserve : 0;
           const continued = y + (i === 0 ? 18 : 0) + row.height + keep > bottom;
           if (continued) newTablePage();
           if (continued || i === 0) y = drawSection(doc, group.section, y);
-          y = drawLine(doc, req, row.line, y, row.height, cols, rowIndex++);
+          y = drawLine(doc, req, row.line, y, row.height, cols, rowIndex++, row.continuation);
         }
       }
       drawTotalsAndContacts(doc, req, y, hasDiscount, l);

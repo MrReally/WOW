@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import PDFDocument from "pdfkit";
 import { renderEstimatePdf } from "../src/modules/billing/pdf.js";
 
 describe("estimate PDF", () => {
@@ -40,6 +41,43 @@ describe("estimate PDF", () => {
     });
     expect((pdf.toString("latin1").match(/\/Type \/Page\b/g) ?? []).length).toBe(length > 17 ? 4 : 1);
   });
+
+  it.each([28, 34, 1])("keeps content on every sheet for %i positions", async (length) => {
+    const lines = Array.from({ length }, (_, i) => ({
+      id: String(i), section: i < 31 ? "Main" : "Extra", count: "1", priceEUR: 62.5, costEUR: 0,
+      name: length === 1 ? "START " + "Микрофон ".repeat(650) + "ENDNAME" : "Item " + i,
+      comment: length === 1 ? "Stage ".repeat(600) + "ENDNOTE" : "",
+    }));
+    // Capture actual page boundaries and text passed to PDFKit, including repeated headers.
+    const add = vi.spyOn(PDFDocument.prototype, "addPage");
+    const text = vi.spyOn(PDFDocument.prototype, "text");
+    try {
+      await renderEstimatePdf({
+        number: "EST-LONG", documentTitle: "Long multi-page proposal", date: "2026-11-11", place: "Belgrade", clientName: "Client",
+        company: { name: "SEVER", requisites: "", phone: "+381 62 850 8797", email: "sever.beo.contact@gmail.com", telegram: "@sever_contact", website: "https://severbeo.rs", logoDataUrl: null },
+        lang: "EN", currency: "EUR", rateToEUR: 1, note: "Not printed", lines, totalDiscountEUR: 25, rentalPeriodDays: 3, templateId: "sever_a4", templateVersion: 1,
+      });
+      const starts = add.mock.invocationCallOrder;
+      const pages = starts.map((start, i) => text.mock.calls
+        .filter((_, j) => text.mock.invocationCallOrder[j]! > start &&
+          text.mock.invocationCallOrder[j]! < (starts[i + 1] ?? Infinity))
+        .map(call => String(call[0])));
+      expect(pages.length).toBeGreaterThan(1);
+      expect(pages.at(-1)).toContain("CONTACTS");
+      if (length === 1) {
+        expect(pages[0]?.join(" ")).toContain("START");
+        expect(pages.flat().join(" ")).toContain("ENDNAME");
+        expect(pages.flat().join(" ")).toContain("ENDNOTE");
+      } else {
+        expect(pages[0]).toContain("Item 0");
+        for (const page of pages) expect(page.filter(t => t.startsWith("Item ")).length).toBeGreaterThan(1);
+        expect(pages.flat().filter(t => t.startsWith("Item "))).toEqual(lines.map(line => line.name));
+      }
+    } finally {
+      add.mockRestore();
+      text.mockRestore();
+    }
+  }, 20000);
 
   it("paginates long A4 proposals without dropping totals", async () => {
     const lines = Array.from({ length: 80 }, (_, index) => ({
