@@ -109,9 +109,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           <small>ERP</small>
         </button>
         {can("backoffice.access") && (
-          <button className="desktop-backoffice-link" onClick={() => navigate("/backoffice")}>
+          <button className="desktop-backoffice-link" onClick={() => navigate("/backoffice-v2")}>
             <strong>Backoffice</strong>
-            <small>Desktop ERP режим</small>
+            <small>2.0 ↗</small>
           </button>
         )}
         <nav className="desktop-nav" aria-label={t("common.workspaces")}>

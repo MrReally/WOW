@@ -1,5 +1,5 @@
 .bo2-schedule { margin: -24px; min-width: 0; }
-.bo2-schedule-toolbar { display: flex; gap: 9px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.bo2-schedule-toolbar { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); overflow-x: auto; }
 .bo2-schedule-segment { display: flex; flex: none; border: 1px solid var(--line-strong); border-radius: 7px; overflow: hidden; }
 .bo2-schedule-segment a, .bo2-schedule-segment button { padding: 6px 10px; border: 0; border-right: 1px solid var(--line); background: var(--surface); color: var(--text-3); font: inherit; white-space: nowrap; cursor: pointer; }
 .bo2-schedule-segment :last-child { border-right: 0; }

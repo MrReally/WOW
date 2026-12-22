@@ -1,5 +1,5 @@
 /* Design v2 tokens are scoped so the existing application remains unchanged. */
-.bo2 {
+.bo2, .desktop-backoffice-link {
   --bg: #07080b;
   --bg-nav: #0b0d12;
   --surface: #0d0f15;

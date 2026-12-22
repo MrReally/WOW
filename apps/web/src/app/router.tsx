@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useSyncExternalStore, type ReactNode } from "react";
 import type { Permission } from "@sever/contracts";
 import { useSession } from "./session.ts";
@@ -24,6 +24,15 @@ import { SuppliesPage } from "../features/supplies/SuppliesPage.tsx";
 
 const desktopMedia = "(min-width: 1200px)";
 function subscribeViewport(callback: () => void) { const media = window.matchMedia(desktopMedia); media.addEventListener("change", callback); return () => media.removeEventListener("change", callback); }
+function BackofficeRedirect() {
+  const { pathname, search, hash } = useLocation();
+  const params = new URLSearchParams(search);
+  // V1 workspace links can target records with no standalone v2 page.
+  const legacy = params.has("domain") || params.has("id");
+  const target = legacy ? "/backoffice-old" : pathname.replace(/^\/backoffice/i, "/backoffice-v2");
+  return <Navigate replace to={{ pathname: target, search, hash }} />;
+}
+
 function BackofficeEntry() {
   const desktop = useSyncExternalStore(subscribeViewport, () => window.matchMedia(desktopMedia).matches, () => false);
   return desktop ? <BackofficeShell /> : <BackofficePage />;
@@ -44,7 +53,7 @@ export function AppRouter() {
     <Routes>
       <Route path="/" element={<Navigate to={home} replace />} />
       <Route path="/backoffice-old" element={<Guard allow={["backoffice.access"]}><BackofficePage /></Guard>} />
-      <Route path="/backoffice" element={<Guard allow={["backoffice.access"]}><BackofficePage /></Guard>} />
+      <Route path="/backoffice/*" element={<Guard allow={["backoffice.access"]}><BackofficeRedirect /></Guard>} />
       <Route path="/backoffice-v2/*" element={<Guard allow={["backoffice.access"]}><BackofficeEntry /></Guard>} />
       <Route path="/apex" element={<Guard allow={["apex.view"]}><ApexPage /></Guard>} />
       <Route path="/operations" element={<Guard allow={["operations.view"]}><OperationsPage /></Guard>} />

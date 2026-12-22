@@ -27,7 +27,7 @@ let loaded: Promise<Fixtures> | null = null;
 const load = () => (loaded ??= Promise.all([import("../backoffice2/fixtures/today.json"), import("../backoffice2/fixtures/profit-daily.json"), import("../backoffice2/fixtures/60-venues.json"), import("../backoffice2/fixtures/61-venues-fleet.json"), import("../backoffice2/fixtures/50-finance-summary.json")]).then(([today, daily, venues, fleet, finance]) => ({ today: today.default as Record<string, unknown>, daily: daily.default as Finance.ProfitDayDTO[], venues: venues.default, fleet: fleet.default, finance: finance.default as FinanceSummaryFixture })));
 type FinanceSummaryFixture = Fixtures["finance"];
 
-const PROJECT_FIXTURE = [
+const scheduledProjects = [
   { id: "p-forum", name: "Форум «Север-Энерго»", baseName: "Форум «Север-Энерго»", clientId: "c-elektro", status: "in_progress", operationStage: "pickup", warehouseTurnoverCompletedAt: null, financeTracked: true, serviceMode: "full_service", dryRental: false, venueId: "v-belex", dressCodeOptionId: null, dressCodeLabel: null, dressCodeUniform: false, note: null, startsAt: "2026-06-11T09:00:00+02:00", endsAt: "2026-06-13T18:00:00+02:00", seriesId: null, seriesOccurrenceKey: null, seriesTemplateVersion: null, createdAt: "2026-05-01T10:00:00Z" },
   { id: "p-white", name: "Концерт «Белые ночи»", baseName: "Концерт «Белые ночи»", clientId: "c-white", status: "in_progress", operationStage: "pickup", warehouseTurnoverCompletedAt: null, financeTracked: true, serviceMode: "full_service", dryRental: false, venueId: "v-ada", dressCodeOptionId: null, dressCodeLabel: null, dressCodeUniform: false, note: null, startsAt: "2026-06-13T12:00:00+02:00", endsAt: "2026-06-15T22:00:00+02:00", seriesId: null, seriesOccurrenceKey: null, seriesTemplateVersion: null, createdAt: "2026-05-02T10:00:00Z" },
   { id: "p-logistics", name: "Корпоратив «Т-Логистик»", baseName: "Корпоратив «Т-Логистик»", clientId: "c-logistics", status: "confirmed", operationStage: "prep", warehouseTurnoverCompletedAt: null, financeTracked: true, serviceMode: "full_service", dryRental: false, venueId: "v-avala", dressCodeOptionId: null, dressCodeLabel: null, dressCodeUniform: false, note: null, startsAt: "2026-06-14T09:00:00+02:00", endsAt: "2026-06-15T18:00:00+02:00", seriesId: null, seriesOccurrenceKey: null, seriesTemplateVersion: null, createdAt: "2026-05-03T10:00:00Z" },
@@ -35,6 +35,16 @@ const PROJECT_FIXTURE = [
   { id: "p-jazz-4", name: "Джаз по четвергам · клуб", baseName: "Джаз по четвергам · клуб", clientId: "c-dom", status: "confirmed", operationStage: "prep", warehouseTurnoverCompletedAt: null, financeTracked: true, serviceMode: "dry_rental_delivery", dryRental: true, venueId: "v-dom", dressCodeOptionId: null, dressCodeLabel: null, dressCodeUniform: false, note: null, startsAt: "2026-06-18T18:00:00+02:00", endsAt: "2026-06-18T23:00:00+02:00", seriesId: "s-jazz", seriesOccurrenceKey: "4", seriesTemplateVersion: 1, createdAt: "2026-05-04T10:00:00Z" },
   { id: "p-graduation", name: "Выпускной университета", baseName: "Выпускной университета", clientId: "c-university", status: "confirmed", operationStage: "prep", warehouseTurnoverCompletedAt: null, financeTracked: true, serviceMode: "full_service", dryRental: false, venueId: "v-sava", dressCodeOptionId: null, dressCodeLabel: null, dressCodeUniform: false, note: null, startsAt: "2026-06-19T09:00:00+02:00", endsAt: "2026-06-20T23:00:00+02:00", seriesId: null, seriesOccurrenceKey: null, seriesTemplateVersion: null, createdAt: "2026-05-05T10:00:00Z" },
   { id: "p-medtech", name: "Выставка «Медтех»", baseName: "Выставка «Медтех»", clientId: "c-medtech", status: "awaiting_payment", operationStage: "return", warehouseTurnoverCompletedAt: null, financeTracked: true, serviceMode: "full_service", dryRental: false, venueId: "v-sava", dressCodeOptionId: null, dressCodeLabel: null, dressCodeUniform: false, note: null, startsAt: "2026-06-05T09:00:00+02:00", endsAt: "2026-06-09T18:00:00+02:00", seriesId: null, seriesOccurrenceKey: null, seriesTemplateVersion: null, createdAt: "2026-05-06T10:00:00Z" },
+];
+const PROJECT_FIXTURE = [
+  ...scheduledProjects,
+  ...([
+    ["draft", "Черновик проекта"],
+    ["completed", "Завершённый проект"],
+    ["cancelled", "Отменённый проект"],
+  ] as const).map(([status, name]) => ({
+    ...scheduledProjects[0]!, id: `p-${status}`, status, name, baseName: name, startsAt: null, endsAt: null,
+  })),
 ];
 const PROJECT_CLIENTS = ["Elektro Sever d.o.o.", "Фонд «Белые ночи»", "T-Logistik a.d.", "Дом омладине", "Дом омладине", "Универзитет у Београду", "Medtech Expo"].map((name, index) => ({ id: ["c-elektro", "c-white", "c-logistics", "c-dom", "c-dom", "c-university", "c-medtech"][index], name }));
 const PROJECT_VENUES = [{ id: "v-belex", name: "Belexpocentar" }, { id: "v-ada", name: "Летняя сцена «Ада»" }, { id: "v-avala", name: "вилла «Авала»" }, { id: "v-dom", name: "Дом омладине" }, { id: "v-sava", name: "Сава Центар" }];

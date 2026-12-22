@@ -94,11 +94,11 @@ test("narrow viewport keeps the previous backoffice", async ({ page }) => {
   await expect(page.locator(".bo-workspace")).toBeVisible();
 });
 
-test("production backoffice stays on the existing interface on desktop", async ({ page }) => {
+test("desktop backoffice opens v2 with restricted permissions", async ({ page }) => {
   await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест", mustChangePassword: false }, permissions: ["backoffice.access"], isOwner: false } }));
   await page.goto("/backoffice");
-  await expect(page.locator(".bo2-shell")).toHaveCount(0);
-  await expect(page.locator(".bo-workspace")).toBeVisible();
+  await expect(page.locator(".bo2-shell")).toBeVisible();
+  await expect(page.locator('a[href="/backoffice-v2/projects"]')).toHaveCount(0);
 });
 
 
@@ -503,3 +503,55 @@ test("draft deletion requires confirmation and restores a copy", async ({ page }
 
 
 
+
+test("entry chooses a permitted section without Apex access", async ({ page }) => {
+  await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест" }, permissions: ["backoffice.access", "operations.view"], isOwner: false } }));
+  await page.goto("/backoffice");
+  await expect(page).toHaveURL(/backoffice-v2\/operations$/);
+  await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест" }, permissions: ["backoffice.access", "projects.view"], isOwner: false } }));
+  await page.goto("/backoffice");
+  await expect(page).toHaveURL(/backoffice-v2\/resources$/);
+});
+
+test("backoffice entry, aliases and legacy workspace links", async ({ page }) => {
+  await page.goto("/apex?fixture=demo");
+  await page.locator(".desktop-backoffice-link").click();
+  await expect(page.locator(".bo2-shell")).toBeVisible();
+  await page.goto("/backoffice/projects?fixture=demo&tab=list#list");
+  await expect(page).toHaveURL(/backoffice-v2\/projects\?fixture=demo&tab=list#list$/);
+  await expect(page.locator(".bo2-project-filters")).toBeVisible();
+  await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест" }, permissions: ["backoffice.access", "projects.view"], isOwner: false } }));
+  for (const path of ["projects", "clients", "contractor-items/open", "venues"]) {
+    await page.route("**/api/" + path, route => route.fulfill({ json: [] }));
+  }
+  await page.goto("/backoffice?domain=projects&id=example#saved");
+  await expect(page).toHaveURL(/backoffice-old\?domain=projects&id=example#saved$/);
+  await expect(page.locator(".bo-workspace")).toBeVisible();
+});
+
+test("project groups include completed, exclude cancelled by default and combine with search", async ({ page }) => {
+  await page.goto("/backoffice-v2/projects?fixture=demo");
+  const filters = page.locator(".bo2-project-filters");
+  const rows = page.locator(".bo2-project-row");
+  await expect(filters.locator("button")).toHaveText(["Все", "Подтверждены", "Черновики", "К оплате", "Архив"]);
+  await expect(rows).toHaveCount(9);
+  await expect(rows.filter({ hasText: "Завершённый" })).toHaveCount(1);
+  await expect(rows.filter({ hasText: "Отменённый" })).toHaveCount(0);
+  for (const [label, count] of [["Подтверждены", 6], ["Черновики", 1], ["К оплате", 1], ["Архив", 2]] as const) {
+    await filters.getByRole("button", { name: label }).click();
+    await expect(rows).toHaveCount(count);
+  }
+  await filters.getByRole("searchbox").fill("отменённый");
+  await expect(rows).toHaveCount(1);
+  await filters.getByRole("button", { name: "Все" }).click();
+  await expect(rows).toHaveCount(0);
+});
+
+test("backoffice permission gates both versions", async ({ page }) => {
+  await page.route("**/api/people/me", route => route.fulfill({ json: { user: { id: "test-user", displayName: "Тест" }, permissions: ["apex.view"], isOwner: false } }));
+  for (const path of ["/backoffice", "/backoffice-old", "/backoffice-v2/projects"]) {
+    await page.goto(path);
+    await expect(page).toHaveURL(/\/apex$/);
+    await expect(page.locator(".desktop-backoffice-link, .bo2-shell, .bo-workspace")).toHaveCount(0);
+  }
+});
