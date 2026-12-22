@@ -40,7 +40,7 @@ export function ProjectDetailV2({ project, client, venue }: { project: Projects.
   const models = useEquipmentModels();
   const people = usePeople(can("people.view"));
   const finance = useProjectInvoice(project.id, can("finance.view"));
-  const currency = (value: number) => `${new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 }).format(value)} €`;
+  const currency = (value: number) => `${new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(value)} €`;
   const tabsVisible = tabs.filter(([id]) => !["estimate", "proposal", "print"].includes(id) || can("finance.view"));
   const modelName = (id: string) => models.data?.find(model => model.id === id)?.name ?? "Модель недоступна";
   const personName = (id: string) => can("people.view") ? people.data?.find(person => person.id === id)?.displayName ?? "—" : "—";

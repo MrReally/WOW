@@ -1028,6 +1028,43 @@ describe("Tech pickup/return → некомплект", () => {
     expect((await wiring.contractors.service.listEquipment(contractor.id)).find(item => item.id===equipment.id)?.availableQty).toBe(2);
   });
 
+  it("updates Wing in the active estimate without replacing discounts or overrides", async () => {
+    const { projects, finance, equipment, billing } = wiring;
+    const contractor = await equipment.service.createContractor({ name: "Wing " + Date.now() });
+    const project = await projects.service.createProject({ clientId: (await projects.service.createClient({ name: "Drugstore QA" })).id, name: "Drugstore 20.12", startsAt: "2030-12-20T10:00:00Z", endsAt: "2030-12-22T10:00:00Z" });
+    const item = await projects.service.addContractorItem({ projectId: project.id, contractorId: contractor.id, name: "Wing", kind: "equipment", qty: 1, pricingMode: "flat_total", priceEUR: 0, costEUR: 0 });
+    const line = { section: "Equipment", name: "Wing", qty: 1, priceEUR: 0, costEUR: 0 };
+    const [saved] = await finance.service.replaceProjectEstimateLines(project.id, [
+      { ...line, source: "equipment", sourceRefId: item.id },
+      { ...line, source: "manual" },
+    ]);
+    const version = await finance.service.createInvoiceVersion({
+      projectId: project.id, number: "QA", documentTitle: "Wing", date: "2030-12-20", place: "Belgrade",
+      clientName: "Drugstore", totalEUR: 0, currency: "EUR", lang: "RU",
+      lines: [{ ...line, id: "wing", count: "1", comment: "" }], totalDiscountType: "percent",
+      totalDiscountValue: 0, rentalPeriodDays: 2, templateId: "sever_a4", templateVersion: 1,
+    });
+    await projects.service.updateContractorItem(item.id, { priceEUR: 43.75, costEUR: 33.75 });
+    expect(await billing.projectInvoice(project.id)).toMatchObject({ rentalEUR: 43.75, costEUR: 33.75 });
+    expect(await finance.service.listProjectEstimateLines(project.id)).toMatchObject([
+      { id: saved!.id, priceEUR: 43.75, costEUR: 33.75 }, line,
+    ]);
+    await finance.service.replaceProjectEstimateLines(project.id, [{ ...saved!, source: "contractor", priceEUR: 60, costEUR: 33.75, discountValue: 10, discountType: "percent" }]);
+    await projects.service.updateContractorItem(item.id, { qty: 3, pricingMode: "per_day", priceEUR: 12, costEUR: 5 });
+    expect(await billing.projectInvoice(project.id)).toMatchObject({ rentalEUR: 54, costEUR: 30 });
+    const prior = await finance.service.listProjectEstimateLines(project.id);
+    await projects.service.updateProject(project.id, { endsAt: "2030-12-23T10:00:00Z" });
+    expect(await billing.projectInvoice(project.id)).toMatchObject({ rentalEUR: 54, costEUR: 45 });
+    await expect(finance.service.replaceProjectEstimateLines(project.id, prior, undefined, prior)).rejects.toThrow(/смета изменена/);
+    expect(await finance.service.listInvoiceVersions(project.id)).toEqual([version]);
+    await finance.service.replaceProjectEstimateLines(project.id, [
+      { ...saved!, source: "contractor", hidden: true }, { ...line, source: "manual", priceEUR: 81, costEUR: 12 },
+    ]);
+    await projects.service.updateContractorItem(item.id, { priceEUR: 99, costEUR: 9 });
+    expect(await billing.projectInvoice(project.id)).toMatchObject({ rentalEUR: 81, costEUR: 12 });
+    expect((await finance.service.listProjectEstimateLines(project.id))[0]).toMatchObject({ hidden: true, priceEUR: 0, costEUR: 0 });
+  });
+
   it("creates a packaged contractor order from catalog and closes its independent turnover", async () => {
     const contractor=await wiring.equipment.service.createContractor({name:`Package supplier ${Date.now()}`});
     const warehouse=await wiring.contractors.service.createWarehouse({contractorId:contractor.id,name:"Zemun",address:"Industrijska 12",latitude:44.84,longitude:20.38,secretComment:"alarm 1234"});
@@ -1054,6 +1091,17 @@ describe("Tech pickup/return → некомплект", () => {
     await wiring.projects.service.setContractorOrderLineReturned(order.id,order.lines[0]!.id,true);
     expect((await wiring.projects.service.completeContractorOrderReturn(order.id)).returnCompletedAt).toBeTruthy();
     expect((await wiring.projects.service.listContractorItems(project.id)).find(item=>item.id===order.contractorItemId)?.returnedAt).toBeTruthy();
+    await wiring.finance.service.replaceProjectEstimateLines(project.id, [{
+      source: "equipment", sourceRefId: order.contractorItemId, section: "Equipment", name: order.name, qty: 3, priceEUR: 240, costEUR: 150,
+    }]);
+    for (const price of [43.75, 44]) {
+      const changed = await wiring.projects.service.updateContractorOrder(order.id, {
+        ...order, clientPriceEUR: price, supplierPriceEUR: 33.76,
+      });
+      expect(changed.lines[0]?.id).toBe(order.lines[0]!.id);
+      expect(changed.returnCompletedAt).toBeTruthy();
+      expect(await wiring.billing.projectInvoice(project.id)).toMatchObject({ rentalEUR: price, costEUR: 33.76, contractorCostEUR: 33.76 });
+    }
     expect((await wiring.projects.service.getProject(project.id))?.status).toBe("completed");
   });
 

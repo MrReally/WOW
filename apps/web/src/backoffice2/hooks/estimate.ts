@@ -26,7 +26,7 @@ const fromSaved = (line: Finance.ProjectEstimateLineDTO): EstimateDraftRow => ({
 });
 
 const fromDerived = (line: Finance.InvoiceLineDTO): EstimateDraftRow => ({
-  key: `derived-${line.refId}`, source: line.section === "Crew" ? "labor" : "equipment", sourceRefId: line.refId, section: line.section, zone: null, dayKeys: null,
+  key: `derived-${line.refId}`, source: line.source ?? (line.section === "Crew" ? "labor" : "equipment"), sourceRefId: line.refId, section: line.section, zone: null, dayKeys: null,
   isShared: false, name: line.label, qty: line.qty, priceEUR: line.amountEUR, costEUR: line.costEUR, discountType: "percent", discountValue: 0, comment: line.detail, hidden: false,
 });
 
@@ -41,21 +41,23 @@ export function useEstimateEditor(projectId: string, enabled: boolean) {
   const replace = useReplaceProjectEstimateLines(projectId);
   const [rows, setRows] = useState<EstimateDraftRow[] | null>(null);
   const [total, setTotal] = useState<{ type: Finance.DiscountType; value: number }>({ type: "percent", value: 0 });
+  const [expectedLines, setExpectedLines] = useState<Finance.ExpectedEstimateLine[]>([]);
   const [baseline, setBaseline] = useState("");
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   const rsdRate = fx.data?.find(rate => rate.currency === "RSD")?.rateToEUR ?? 0;
 
   // Seed the draft once all sources arrived; later refetches never overwrite unsaved edits.
   useEffect(() => {
-    if (rows || !lines.data || !settings.data || !invoice.data) return;
+    if (rows || lines.isFetching || invoice.isFetching || !lines.data || !settings.data || !invoice.data) return;
     const saved = lines.data.map(fromSaved);
     const known = new Set(lines.data.flatMap(line => [line.id, line.sourceRefId ?? ""]));
     const missing = invoice.data.rentalLines.filter(line => !known.has(line.refId)).map(fromDerived);
     const seeded = [...saved, ...missing];
+    setExpectedLines(lines.data.map(({ id, updatedAt }) => ({ id, updatedAt })));
     setRows(seeded);
     setTotal({ type: settings.data.totalDiscountType, value: settings.data.totalDiscountValue });
     setBaseline(JSON.stringify([seeded, settings.data.totalDiscountType, settings.data.totalDiscountValue]));
-  }, [rows, lines.data, settings.data, invoice.data]);
+  }, [rows, lines.data, settings.data, invoice.data, lines.isFetching, invoice.isFetching]);
 
   const dirty = !!rows && (JSON.stringify([rows, total.type, total.value]) !== baseline || rows.some(row => !row.id));
   const totals = useMemo(() => estimateTotals(rows ?? [], total, rsdRate), [rows, total, rsdRate]);
@@ -77,7 +79,7 @@ export function useEstimateEditor(projectId: string, enabled: boolean) {
         priceEUR: row.priceEUR, costEUR: row.costEUR, discountType: row.discountType, discountValue: row.discountValue, comment: row.comment, hidden: row.hidden,
       })),
       settings: { totalDiscountType: total.type, totalDiscountValue: total.value },
-      expectedLines: (lines.data ?? []).map(line => ({ id: line.id, updatedAt: line.updatedAt })),
+      expectedLines,
     });
     setRows(null);
     setSavedAt(new Date());

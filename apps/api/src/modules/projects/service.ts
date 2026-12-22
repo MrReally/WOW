@@ -1,5 +1,5 @@
 import { catalogAvailability } from "./catalogAvailability.js";
-import { DEFAULT_DATE_TIME_SETTINGS, DEFAULT_PROJECT_NAME_TEMPLATE, PROJECT_CHECKLIST_GROUPS, formatProjectName, projectServiceSkipsStage, type AppSettings, type Equipment, type Projects, type Problem, type ISODateTime, type ID } from "@sever/contracts";
+import { projectRentalDays, DEFAULT_DATE_TIME_SETTINGS, DEFAULT_PROJECT_NAME_TEMPLATE, PROJECT_CHECKLIST_GROUPS, formatProjectName, projectServiceSkipsStage, type AppSettings, type Equipment, type Projects, type Problem, type ISODateTime, type ID } from "@sever/contracts";
 import { one, query, tx, type Sql } from "../../core/db.js";
 import { NotFound, BadRequest, Conflict } from "../../core/errors.js";
 import { peakBookedQuantity } from "./reservationAvailability.js";
@@ -181,6 +181,8 @@ interface ProjectReminderRow {
   created_at: Date;
 }
 interface ContractorItemRow {
+  client_price_eur?: string | null;
+  supplier_price_eur?: string | null;
   id: string;
   project_id: string;
   contractor_id: string;
@@ -392,8 +394,8 @@ const contractorItemDTO = (r: ContractorItemRow): Projects.ContractorItemDTO => 
   pricingMode: r.pricing_mode ?? "flat_total",
   name: r.name,
   qty: r.qty,
-  priceEUR: Number(r.price_eur),
-  costEUR: Number(r.cost_eur),
+  priceEUR: r.client_price_eur == null ? Number(r.price_eur) : Number(r.client_price_eur) / r.qty,
+  costEUR: r.supplier_price_eur == null ? Number(r.cost_eur) : Number(r.supplier_price_eur) / r.qty,
   note: r.note,
   receivedAt: r.received_at ? r.received_at.toISOString() : null,
   returnedAt: r.returned_at ? r.returned_at.toISOString() : null,
@@ -476,6 +478,8 @@ function nextSeriesStart(current: Date, series: ProjectSeriesRow): Date {
   return new Date(current.getTime() + 7 * series.interval_count * 86_400_000);
 }
 
+type EstimateAmounts = { qty: number; price: number; cost: number };
+
 export function createProjectsService(
   db: Sql,
   bus: EventBus,
@@ -485,7 +489,20 @@ export function createProjectsService(
   appSettings?: AppSettings.AppSettingsService,
   loadVenueName: (venueId: string | null) => Promise<string | null> = async () => null,
   loadContractorCatalogItems: (ids:string[])=>Promise<{id:string;maxQty:number|null;note:string|null}[]> = async()=>[],
+  syncEstimate?: (client: Sql, projectId: string, itemId: string, before: EstimateAmounts, after: EstimateAmounts | null) => Promise<void>,
 ): Projects.ProjectsService {
+  async function syncItem(client: Sql, before: ContractorItemRow, after: ContractorItemRow | null, previousDays?: number) {
+    if (!syncEstimate) return;
+    const project = await one<ProjectRow>(client, `SELECT starts_at, ends_at FROM projects.projects WHERE id=$1`, [before.project_id]);
+    const days = projectRentalDays(project!.starts_at?.toISOString() ?? null, project!.ends_at?.toISOString() ?? null);
+    const amounts = (row: ContractorItemRow, periods = days) => {
+      if (row.client_price_eur != null) return { qty: row.qty, price: Number(row.client_price_eur), cost: Number(row.supplier_price_eur) };
+      const units = row.qty * (row.pricing_mode === "per_day" ? periods : 1);
+      return { qty: row.qty, price: Math.round(Number(row.price_eur) * units * 100) / 100, cost: Math.round(Number(row.cost_eur) * units * 100) / 100 };
+    };
+    await syncEstimate(client, before.project_id, before.id, amounts(before, previousDays), after && amounts(after));
+  }
+
   async function kitReservationDTO(row: KitReservationRow): Promise<Projects.KitReservationDTO> {
     const childRows=await query<ReservationRow>(db,`SELECT * FROM projects.reservations WHERE kit_reservation_id=$1 ORDER BY created_at`,[row.id]);
     const byModel=new Map(childRows.map(child=>[child.model_id,child]));
@@ -1156,6 +1173,12 @@ export function createProjectsService(
             `UPDATE projects.reservations SET starts_at=$2, ends_at=$3 WHERE project_id=$1`,
             [id, startsAt, endsAt]
           );
+        }
+        const previousDays = projectRentalDays(existing.startsAt, existing.endsAt);
+        if (projectRentalDays(startsAt, endsAt) !== previousDays) {
+          const items = await query<ContractorItemRow>(client,
+            `SELECT * FROM projects.contractor_items WHERE project_id=$1 AND pricing_mode='per_day' FOR UPDATE`, [id]);
+          for (const item of items) await syncItem(client, item, item, previousDays);
         }
         return updated;
       });
@@ -2295,7 +2318,8 @@ export function createProjectsService(
     async listContractorItems(projectId) {
       const rows = await query<ContractorItemRow>(
         db,
-        `SELECT * FROM projects.contractor_items WHERE project_id=$1 ORDER BY created_at`,
+        `SELECT ci.*, co.client_price_eur, co.supplier_price_eur FROM projects.contractor_items ci
+         LEFT JOIN projects.contractor_orders co ON co.id=ci.order_id WHERE ci.project_id=$1 ORDER BY ci.created_at`,
         [projectId]
       );
       return rows.map(contractorItemDTO);
@@ -2347,14 +2371,18 @@ export function createProjectsService(
       return dto;
     },
     async updateContractorItem(id, input) {
-      const existing = await one<ContractorItemRow>(db, `SELECT * FROM projects.contractor_items WHERE id=$1`, [id]);
-      if (!existing) throw NotFound("contractor item", id);
-      if (existing.order_id) throw BadRequest("пакетный заказ нельзя изменить как ручную позицию");
-      const row = await one<ContractorItemRow>(
-        db,
-        `UPDATE projects.contractor_items SET contractor_id=$2, kind=$3, pricing_mode=$4, name=$5, qty=$6, price_eur=$7, cost_eur=$8, note=$9, booked=$10 WHERE id=$1 RETURNING *`,
-        [id, input.contractorId ?? existing.contractor_id, input.kind ?? existing.kind, input.pricingMode ?? existing.pricing_mode, input.name ?? existing.name, input.qty ?? existing.qty, input.priceEUR ?? Number(existing.price_eur), input.costEUR ?? Number(existing.cost_eur), input.note === undefined ? existing.note : input.note, input.booked ?? existing.booked]
-      );
+      const row = await tx(async client => {
+        const existing = await one<ContractorItemRow>(client, `SELECT * FROM projects.contractor_items WHERE id=$1 FOR UPDATE`, [id]);
+        if (!existing) throw NotFound("contractor item", id);
+        if (existing.order_id) throw BadRequest("пакетный заказ нельзя изменить как ручную позицию");
+        const row = await one<ContractorItemRow>(
+          client,
+          `UPDATE projects.contractor_items SET contractor_id=$2, kind=$3, pricing_mode=$4, name=$5, qty=$6, price_eur=$7, cost_eur=$8, note=$9, booked=$10 WHERE id=$1 RETURNING *`,
+          [id, input.contractorId ?? existing.contractor_id, input.kind ?? existing.kind, input.pricingMode ?? existing.pricing_mode, input.name ?? existing.name, input.qty ?? existing.qty, input.priceEUR ?? Number(existing.price_eur), input.costEUR ?? Number(existing.cost_eur), input.note === undefined ? existing.note : input.note, input.booked ?? existing.booked]
+        );
+        await syncItem(client, existing, row!);
+        return row;
+      });
       const dto = contractorItemDTO(row!);
       await bus.publish({ type: "project.contractor_items.changed", projectId: dto.projectId, contractorId: dto.contractorId, at: new Date().toISOString() });
       return dto;
@@ -2426,21 +2454,26 @@ export function createProjectsService(
       return contractorItemDTO(row);
     },
     async removeContractorItem(id) {
-      const existing=await one<ContractorItemRow>(db,`SELECT * FROM projects.contractor_items WHERE id=$1`,[id]);
-      if (!existing) throw NotFound("contractor item", id);
-      if(existing?.order_id)throw BadRequest("пакетный заказ нельзя удалить как ручную позицию");
-      await query(db, `DELETE FROM projects.contractor_items WHERE id=$1`, [id]);
+      const existing = await tx(async client => {
+        const existing=await one<ContractorItemRow>(client,`SELECT * FROM projects.contractor_items WHERE id=$1 FOR UPDATE`,[id]);
+        if (!existing) throw NotFound("contractor item", id);
+        if(existing?.order_id)throw BadRequest("пакетный заказ нельзя удалить как ручную позицию");
+        await query(client, `DELETE FROM projects.contractor_items WHERE id=$1`, [id]);
+        await syncItem(client, existing, null);
+        return existing;
+      });
       await bus.publish({ type: "project.contractor_items.changed", projectId: existing.project_id, contractorId: existing.contractor_id, at: new Date().toISOString() });
     },
     async contractorDebts() {
       const rows = await query<{ contractor_id: string; debt: string }>(
         db,
         `SELECT ci.contractor_id,
-                COALESCE(SUM(ci.cost_eur * ci.qty * CASE
+                COALESCE(SUM(COALESCE(co.supplier_price_eur, ci.cost_eur * ci.qty) * CASE
                   WHEN ci.pricing_mode='per_day' THEN COALESCE(GREATEST(1, CEIL(EXTRACT(EPOCH FROM (p.ends_at-p.starts_at))/86400)),1)
                   ELSE 1
                 END),0)::text AS debt
          FROM projects.contractor_items ci
+         LEFT JOIN projects.contractor_orders co ON co.id=ci.order_id
          JOIN projects.projects p ON p.id=ci.project_id
          WHERE ci.paid_at IS NULL AND p.finance_tracked=true
          GROUP BY ci.contractor_id`
@@ -2504,9 +2537,22 @@ export function createProjectsService(
         if (!sameOrder) throw BadRequest("после приёмки можно изменить только цену подрядчика и цену клиенту");
       }
       const updated = await tx(async client => {
+        const before = await one<ContractorItemRow>(client, `SELECT ci.*, co.client_price_eur, co.supplier_price_eur
+          FROM projects.contractor_items ci JOIN projects.contractor_orders co ON co.id=ci.order_id WHERE ci.order_id=$1 FOR UPDATE`, [id]);
+        if (!before) throw NotFound("contractor item", id);
         let deliveryTimingId = order.delivery_timing_id;
         let pickupTimingId = order.pickup_timing_id;
-        if (input.fulfillmentMode === "contractor_delivery") {
+        if (order.receipt_completed_at) {
+          // A closed turnover permits only the two prices, even when an older
+          // editor sends all fields (including a default booked=false).
+          const row = await one<ContractorOrderRow>(client,
+            `UPDATE projects.contractor_orders SET client_price_eur=$2, supplier_price_eur=$3 WHERE id=$1 RETURNING *`,
+            [id, input.clientPriceEUR, input.supplierPriceEUR]);
+          await query(client, `UPDATE projects.contractor_items SET price_eur=$2::numeric/qty, cost_eur=$3::numeric/qty WHERE id=$1`,
+            [before.id, row!.client_price_eur, row!.supplier_price_eur]);
+          await syncItem(client, before, { ...before, client_price_eur: row!.client_price_eur, supplier_price_eur: row!.supplier_price_eur });
+          return row;
+        } else if (input.fulfillmentMode === "contractor_delivery") {
           const deliveryEnd = new Date(Date.parse(input.deliveryAt!) + 30 * 60_000).toISOString();
           const pickupEnd = new Date(Date.parse(input.pickupAt!) + 30 * 60_000).toISOString();
           if (deliveryTimingId) await query(client, `UPDATE projects.timings SET title=$2, starts_at=$3, ends_at=$4 WHERE id=$1`, [deliveryTimingId, `Доставка подрядчика: ${input.name.trim()}`, input.deliveryAt, deliveryEnd]);
@@ -2521,7 +2567,8 @@ export function createProjectsService(
         }
         const row = await one<ContractorOrderRow>(client, `UPDATE projects.contractor_orders SET contractor_id=$2, warehouse_id=$3, name=$4, fulfillment_mode=$5, supplier_price_eur=$6, client_price_eur=$7, delivery_at=$8, pickup_at=$9, booked=$10, delivery_timing_id=$11, pickup_timing_id=$12 WHERE id=$1 RETURNING *`, [id, input.contractorId, input.warehouseId ?? null, input.name.trim(), input.fulfillmentMode, input.supplierPriceEUR, input.clientPriceEUR, input.deliveryAt ?? null, input.pickupAt ?? null, input.booked ?? false, deliveryTimingId, pickupTimingId]);
         const totalQty=input.lines.reduce((sum,line)=>sum+line.qty,0);
-        await query(client, `UPDATE projects.contractor_items SET contractor_id=$2, name=$3, qty=$4, price_eur=$5, cost_eur=$6, note=$7, booked=$8 WHERE order_id=$1`, [id, input.contractorId, input.name.trim(), totalQty, input.clientPriceEUR/totalQty, input.supplierPriceEUR/totalQty, null, input.booked ?? false]);
+        const after = await one<ContractorItemRow>(client, `UPDATE projects.contractor_items SET contractor_id=$2, name=$3, qty=$4, price_eur=$5, cost_eur=$6, note=$7, booked=$8 WHERE order_id=$1 RETURNING *`, [id, input.contractorId, input.name.trim(), totalQty, input.clientPriceEUR/totalQty, input.supplierPriceEUR/totalQty, null, input.booked ?? false]);
+        await syncItem(client, before, { ...after!, client_price_eur: row!.client_price_eur, supplier_price_eur: row!.supplier_price_eur });
         if (!order.receipt_completed_at) {
           await query(client, `DELETE FROM projects.contractor_order_lines WHERE order_id=$1`, [id]);
           for (const line of input.lines) {

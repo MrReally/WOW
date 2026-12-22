@@ -181,7 +181,7 @@ export function InvoicePage() {
         const stored = saved.find((line) => line.id === l.refId || line.sourceRefId === l.refId);
         return {
           id: stored?.id ?? l.refId,
-          source: stored?.source ?? (l.section === "Crew" ? "labor" : "equipment"),
+          source: stored?.source ?? l.source ?? (l.section === "Crew" ? "labor" : "equipment"),
           sourceRefId: stored?.sourceRefId ?? l.refId,
           section: l.section,
           name: l.label,

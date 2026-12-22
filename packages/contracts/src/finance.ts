@@ -222,6 +222,7 @@ export interface SaveProjectEstimateSettingsInput {
 // project estimate lines maintained in the € tab.
 
 export interface InvoiceLineDTO {
+  source?: ProjectEstimateLineSource;
   refId: ID;
   /** Grouping section for the document (equipment type, or "Команда"). */
   section: string;

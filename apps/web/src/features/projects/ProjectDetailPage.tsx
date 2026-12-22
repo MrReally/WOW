@@ -263,6 +263,7 @@ export function ProjectDetailPage({ projectId, embedded = false }: { projectId?:
   const [deliveryOpen, setDeliveryOpen] = useState(false);
   const [invoiceVersions, setInvoiceVersions] = useState<StoredInvoiceVersion[]>([]);
   const [estimateDrafts, setEstimateDrafts] = useState<FinanceDraftLine[]>([]);
+  const lastEstimate = useRef<FinanceDraftLine[]>([]);
   const [estimateSeeded, setEstimateSeeded] = useState(false);
   const [totalDiscountType, setTotalDiscountType] = useState<Finance.DiscountType>("percent");
   const [totalDiscountValue, setTotalDiscountValue] = useState("0");
@@ -288,12 +289,12 @@ export function ProjectDetailPage({ projectId, embedded = false }: { projectId?:
   }, [serverInvoiceVersions.data]);
 
   useEffect(() => {
-    if (estimateSeeded || !invoice.data || !estimateLines.data) return;
+    if (invoice.isFetching || estimateLines.isFetching || !invoice.data || !estimateLines.data) return;
     const saved = estimateLines.data;
     const staleIds = staleDurationEstimateIds(saved, invoice.data.rentalLines, invoice.data.days);
     const missingDerived = invoice.data.rentalLines.filter((line) => !saved.some((item) => item.id === line.refId || item.sourceRefId === line.refId)).map((line) => ({
       id: line.refId,
-      source: line.section === "Crew" ? "labor" as const : "equipment" as const,
+      source: line.source ?? (line.section === "Crew" ? "labor" as const : "equipment" as const),
       sourceRefId: line.refId,
       section: line.section,
       name: line.label,
@@ -308,7 +309,7 @@ export function ProjectDetailPage({ projectId, embedded = false }: { projectId?:
     const reconciledSaved = saved.map((line) => staleIds.has(line.id) ? { ...line, hidden: true } : line);
     const source = saved.length > 0 ? [...reconciledSaved, ...missingDerived] : invoice.data.rentalLines.map((line) => ({
       id: line.refId,
-      source: line.section === "Crew" ? "labor" as const : "equipment" as const,
+      source: line.source ?? (line.section === "Crew" ? "labor" as const : "equipment" as const),
       sourceRefId: line.refId,
       section: line.section,
       name: line.label,
@@ -320,9 +321,23 @@ export function ProjectDetailPage({ projectId, embedded = false }: { projectId?:
       comment: line.detail,
       hidden: false,
     }));
-    setEstimateDrafts(source.map((line) => ({ id: line.id, source: line.source, sourceRefId: line.sourceRefId, section: line.section, name: line.name, qty: String(line.qty), priceEUR: String(line.priceEUR), costEUR: String(line.costEUR), discountType: line.discountType ?? "percent", discountValue: String(line.discountValue ?? 0), comment: line.comment, hidden: line.hidden ?? false })));
+    const next: FinanceDraftLine[] = source.map((line) => ({ id: line.id, source: line.source, sourceRefId: line.sourceRefId, section: line.section, name: line.name, qty: String(line.qty), priceEUR: String(line.priceEUR), costEUR: String(line.costEUR), discountType: line.discountType ?? "percent", discountValue: String(line.discountValue ?? 0), comment: line.comment, hidden: line.hidden ?? false }));
+    const previous = lastEstimate.current;
+    lastEstimate.current = next;
+    // This editor stays mounted while switching tabs. Refresh linked values
+    // independently so a local edit to one field survives a source refresh.
+    if (!estimateSeeded) setEstimateDrafts(next);
+    else setEstimateDrafts(rows => rows.map(row => {
+      const fresh = next.find(item => item.id === row.id && item.source === "contractor");
+      const old = previous.find(item => item.id === row.id);
+      if (!fresh || !old || row.hidden || row.source === "manual") return row;
+      return { ...row, source: fresh.source,
+        priceEUR: row.priceEUR === old.priceEUR ? fresh.priceEUR : row.priceEUR,
+        costEUR: row.costEUR === old.costEUR ? fresh.costEUR : row.costEUR,
+        qty: row.qty === old.qty ? fresh.qty : row.qty };
+    }));
     setEstimateSeeded(true);
-  }, [estimateLines.data, estimateSeeded, invoice.data]);
+  }, [estimateLines.data, estimateSeeded, invoice.data, invoice.isFetching, estimateLines.isFetching]);
 
   useEffect(() => {
     if (!estimateSettings.data) return;

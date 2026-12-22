@@ -11,7 +11,7 @@ import { Button, Segmented } from "../ui/index.tsx";
 import "./project-estimate.css";
 
 type Grouping = "category" | "day" | "zone" | "contractor";
-const money = (value: number) => `${new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 }).format(value)} €`;
+const money = (value: number) => `${new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(value)} €`;
 const money2 = (value: number) => new Intl.NumberFormat("ru-RU", { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(value);
 const parse = (value: string) => Number(value.replace(",", "."));
 

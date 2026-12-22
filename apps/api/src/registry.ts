@@ -12,7 +12,7 @@ import { z } from "zod";
 import { createPeopleModule } from "./modules/people/index.js";
 import { createEquipmentModule } from "./modules/equipment/index.js";
 import { createProjectsModule } from "./modules/projects/index.js";
-import { createFinanceModule } from "./modules/finance/index.js";
+import { createFinanceModule, syncContractorEstimate } from "./modules/finance/index.js";
 import { createVenuesModule } from "./modules/venues/index.js";
 import { createPlansModule } from "./modules/plans/index.js";
 import { createNotificationsModule } from "./modules/notifications/index.js";
@@ -51,6 +51,7 @@ export function createModules(bus: EventBus = new EventBus()) {
     async (venueId) => venueId ? (await venues.service.get(venueId))?.name ?? null : null,
     async (ids) => (await contractors.service.listEquipment()).filter(item=>ids.includes(item.id)).map(item=>({id:item.id,maxQty:item.maxQty,note:item.note})),
     equipment.service,
+    syncContractorEstimate,
   );
   bus.on("app_settings.project_name_template.updated", async () => projects.service.refreshProjectNames());
   const authorizeFinanceProject = async (auth: AuthContext, projectId: string) => {
@@ -72,12 +73,6 @@ export function createModules(bus: EventBus = new EventBus()) {
     // A source-linked automatic estimate line contains a snapshot of quantity
     // and amount. Drop that snapshot so billing regenerates it from the new reservation.
     await finance.service.removeProjectEstimateLinesBySourceRef(event.reservationId);
-  });
-  bus.on("project.contractor_items.changed", async (event) => {
-    await finance.service.removeVisibleProjectEstimateLinesBySource(event.projectId, "contractor");
-  });
-  bus.on("project.schedule.updated", async (event) => {
-    await finance.service.removeVisibleProjectEstimateLinesBySource(event.projectId, "contractor");
   });
   for (const type of ["project.role.updated", "project.assigned", "project.unassigned", "project.invite.responded"] as const) {
     bus.on(type, async (event) => {

@@ -74,6 +74,7 @@ export function createBillingService(deps: BillingDeps): BillingService {
       const periods = it.pricingMode === "per_day" ? projectDays : 1;
       return {
         refId: it.id,
+        source: "contractor",
         section: it.kind === "delivery" ? "Delivery" : it.kind === "setup" ? "Setup" : "Equipment",
         label: it.name,
         // Contractor details are operational-only and must never appear in a
