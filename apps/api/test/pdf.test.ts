@@ -28,6 +28,19 @@ describe("estimate PDF", () => {
     expect(pdf.toString("latin1")).toContain("/MediaBox [0 0 595.28 841.89]");
   });
 
+  it.each([[14, "RU", 2058.75], [16, "EN", 642.25], [17, "RS", 904.5], [17, "RU", 2058.75], [36, "RU", 2058.75]] as const)(
+    "prints %i rows in %s with total %f", async (length, lang, total) => {
+    const lines = Array.from({ length }, (_, index) => ({
+      id: String(index), section: `Section ${index === length - 1 ? 7 : Math.floor(index * 6 / (length - 1)) + 1}`, name: `Equipment ${index + 1}`, count: "2", priceEUR: [62.5, 137.5, 218.75, total - 418.75 - (length - 4)][index] ?? 1, originalPriceEUR: index === 0 ? 125 : undefined, costEUR: 0, comment: length === 36 ? "Main stage / extended setup with sound check and delivery" : "Main stage",
+    }));
+    const pdf = await renderEstimatePdf({
+      number: "EST-LONG", documentTitle: "Long multi-page proposal", date: "2026-11-11", place: "Belgrade", clientName: "Client",
+      company: { name: "SEVER", requisites: "", phone: "+381 62 850 8797", email: "sever.beo.contact@gmail.com", telegram: "@sever_contact", website: "https://severbeo.rs", logoDataUrl: null },
+      lang, currency: "EUR", rateToEUR: 1, note: "Not printed", lines, totalDiscountEUR: 0, rentalPeriodDays: 3, templateId: "sever_a4", templateVersion: 1,
+    });
+    expect((pdf.toString("latin1").match(/\/Type \/Page\b/g) ?? []).length).toBe(length > 17 ? 4 : 1);
+  });
+
   it("paginates long A4 proposals without dropping totals", async () => {
     const lines = Array.from({ length: 80 }, (_, index) => ({
       id: String(index), section: `Section ${Math.floor(index / 8) + 1}`, name: `Equipment ${index + 1} with a deliberately long descriptive name`, count: "2", priceEUR: 40, originalPriceEUR: index % 3 === 0 ? 50 : 40, costEUR: 0, comment: "Main stage",

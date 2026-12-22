@@ -145,7 +145,7 @@ function drawTableHeader(doc: PDFKit.PDFDocument, y: number, cols: Column[], l: 
   doc.fillColor(BLACK).rect(MARGIN_X, y, CONTENT_W, height).fill();
   let x = MARGIN_X;
   for (const col of cols) {
-    fitText(doc, headerLabel(col, l), x, y, col.width, height, { size: 7.8, color: "#ffffff", align: col.align, padding: 7, minSize: 5.5, bold: true });
+    fitText(doc, headerLabel(col, l), x, y, col.width, height, { size: col.key === "comment" ? 7 : 7.8, color: "#ffffff", align: col.align, padding: 3, minSize: 6, bold: true });
     x += col.width;
   }
   return y + height;
@@ -160,7 +160,7 @@ function textHeight(doc: PDFKit.PDFDocument, value: string, width: number, size:
 function rowHeight(doc: PDFKit.PDFDocument, line: Finance.EstimatePdfLineDTO, cols: Column[], compact: boolean): number {
   const nameW = cols.find((col) => col.key === "name")!.width;
   const commentW = cols.find((col) => col.key === "comment")!.width;
-  return Math.max(compact ? 25.5 : 27, Math.max(textHeight(doc, clean(line.name), nameW, 8.2), textHeight(doc, clean(line.comment), commentW, 7.2)) + 10);
+  return Math.max(compact ? 21 : 27, Math.max(textHeight(doc, clean(line.name), nameW, 8.2), textHeight(doc, clean(line.comment), commentW, 7.2)) + (compact ? 4 : 10));
 }
 
 function drawSection(doc: PDFKit.PDFDocument, value: string, y: number): number {
@@ -284,19 +284,33 @@ export async function renderSeverA4Pdf(req: Finance.EstimatePdfRequestDTO, setti
         doc.addPage({ size: "A4", margin: 0 });
         y = drawTableHeader(doc, 28, cols, l);
       };
-      const groups = [...grouped.entries()];
-      for (let groupIndex = 0; groupIndex < groups.length; groupIndex += 1) {
-        const [section, items] = groups[groupIndex]!;
-        const firstH = items[0] ? rowHeight(doc, items[0], cols, hasDiscount) : 0;
-        const isLastGroup = groupIndex === groups.length - 1;
-        if (y + 18 + firstH + (isLastGroup && items.length === 1 ? summaryRequiredHeight(req) : 0) > PAGE_H - 28) newTablePage();
-        y = drawSection(doc, section, y);
-        for (let lineIndex = 0; lineIndex < items.length; lineIndex += 1) {
-          const line = items[lineIndex]!;
-          const height = rowHeight(doc, line, cols, hasDiscount);
-          const isLastLine = isLastGroup && lineIndex === items.length - 1;
-          if (y + height + (isLastLine ? summaryRequiredHeight(req) : 0) > PAGE_H - 28) newTablePage();
-          y = drawLine(doc, req, line, y, height, cols, rowIndex++);
+      const bottom = PAGE_H - 28;
+      const capacity = bottom - 55; // continuation margin and table header
+      const summary = summaryRequiredHeight(req);
+      const measure = (compact: boolean) => [...grouped].map(([section, items]) => {
+        const rows = items.map(line => ({ line, height: rowHeight(doc, line, cols, compact) }));
+        return { section, rows, height: 18 + rows.reduce((sum, row) => sum + row.height, 0) };
+      });
+      let groups = measure(false);
+      if (y + groups.reduce((sum, group) => sum + group.height, 0) + summary > bottom) groups = measure(true);
+
+      // Keep a final singleton (typically delivery) with the preceding section.
+      const last = groups.length - 1;
+      for (const [index, group] of groups.entries()) {
+        const tail = index === last ? summary
+          : index === last - 1 && groups[last]!.rows.length === 1 ? groups[last]!.height + summary : 0;
+        const required = group.height + tail;
+        if (required <= capacity && y + required > bottom) newTablePage();
+
+        // Oversized sections continue under the same heading. Reserve the last pair together.
+        for (const [i, row] of group.rows.entries()) {
+          const next = group.rows[i + 1];
+          const reserve = !next ? tail : i === group.rows.length - 2 ? next.height + tail : 0;
+          const keep = 18 + row.height + reserve <= capacity ? reserve : 0;
+          const continued = y + (i === 0 ? 18 : 0) + row.height + keep > bottom;
+          if (continued) newTablePage();
+          if (continued || i === 0) y = drawSection(doc, group.section, y);
+          y = drawLine(doc, req, row.line, y, row.height, cols, rowIndex++);
         }
       }
       drawTotalsAndContacts(doc, req, y, hasDiscount, l);

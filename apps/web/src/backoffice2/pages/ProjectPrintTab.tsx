@@ -43,8 +43,8 @@ export function ProjectPrintTab({ project }: { project: Projects.ProjectDTO }) {
       {Array.from({ length: Math.max(1, Math.ceil(printLines.length / 28)) }, (_, page) => <article className="bo2-print-page" key={page}>
         <header><strong>{project.name} · {version.number}</strong><span>{version.documentTitle}</span><small>{version.date} · {version.place} · {version.clientName}</small></header>
         <div className="bo2-print-table-head"><span>Позиция</span><span>Кол.</span><span>Срок</span><span>Сумма, €</span></div>
-        {printLines.slice(page * 28, page * 28 + 28).map(line => <div className="bo2-print-row" key={line.id}><span>{line.name}</span><span>{line.count}</span><span>{line.comment || "—"}</span><span>{new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 }).format(line.priceEUR)}</span></div>)}
-        {page === Math.ceil(printLines.length / 28) - 1 && <div className="bo2-print-total">Итого: {new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 }).format(version.totalEUR)} €</div>}
+        {printLines.slice(page * 28, page * 28 + 28).map(line => <div className="bo2-print-row" key={line.id}><span>{line.name}</span><span>{line.count}</span><span>{line.comment || "—"}</span><span>{new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(line.priceEUR)}</span></div>)}
+        {page === Math.ceil(printLines.length / 28) - 1 && <div className="bo2-print-total">Итого: {new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(version.totalEUR)} €</div>}
         {page > 0 && <div className="bo2-print-continuation">Продолжение таблицы</div>}<footer>стр. {page + 1} из {Math.max(1, Math.ceil(printLines.length / 28))}</footer>
       </article>)}
     </div>
