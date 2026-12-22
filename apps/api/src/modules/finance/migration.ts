@@ -82,6 +82,14 @@ FROM finance.transaction_categories c
 WHERE t.category_id IS NULL AND t.transfer_id IS NULL
   AND c.seed_key=CASE WHEN t.category='other' THEN 'other_' || t.kind ELSE t.category END;
 CREATE UNIQUE INDEX IF NOT EXISTS tx_request_key_idx ON finance.transactions(request_key) WHERE request_key IS NOT NULL;
+ALTER TABLE finance.transactions ADD COLUMN IF NOT EXISTS included_in_estimate boolean NOT NULL DEFAULT false;
+CREATE TABLE IF NOT EXISTS finance.transaction_project_history (
+  id bigserial PRIMARY KEY,
+  transaction_id uuid NOT NULL REFERENCES finance.transactions(id),
+  old_project_id uuid, new_project_id uuid,
+  old_included boolean NOT NULL, new_included boolean NOT NULL,
+  actor_id uuid NOT NULL, changed_at timestamptz NOT NULL DEFAULT now()
+);
 CREATE UNIQUE INDEX IF NOT EXISTS tx_replacement_idx ON finance.transactions(replaces_transaction_id) WHERE replaces_transaction_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS tx_assignment_idx ON finance.transactions(assignment_id);
 CREATE INDEX IF NOT EXISTS tx_contractor_idx ON finance.transactions(contractor_id);

@@ -159,7 +159,7 @@ export function createBillingService(deps: BillingDeps): BillingService {
       if (t.kind === "income" && (t.category === "prepayment" || t.category === "debt_settlement")) paidEUR += t.amountEUR;
       else if (t.kind === "income" && t.category === "rental_revenue") recordedIncomeEUR += t.amountEUR;
       // Paying a planned obligation settles it; it is not a second cost.
-      else if (t.kind === "expense" && !t.assignmentId && !t.contractorId) recordedExpenseEUR += t.amountEUR;
+      else if (t.kind === "expense" && !t.assignmentId && !t.contractorId && !t.includedInEstimate) recordedExpenseEUR += t.amountEUR;
     }
     paidEUR = round2(paidEUR);
     recordedIncomeEUR = round2(recordedIncomeEUR);

@@ -1,15 +1,18 @@
+import { ProjectLink } from "./ProjectLink.tsx";
 import { useState } from "react";
 import type { Finance } from "@sever/contracts";
 import { Button, Field, Input, Select } from "../../../ui-kit/index.ts";
 
-export function TransactionActions({ transaction, accounts, pending, canEdit = true, onSave, onVoid }: {
+export function TransactionActions({ transaction, projects, accounts, pending, canEdit = true, onSave, onVoid }: {
   transaction: Finance.TransactionDTO;
+  projects: { id: string; name: string }[];
   accounts: Finance.AccountDTO[];
   pending: boolean;
   canEdit?: boolean;
-  onSave: (input: Finance.UpdateTransactionInput) => Promise<unknown>;
+  onSave: (input: Finance.UpdateTransactionInput | Finance.ProjectLinkInput) => Promise<unknown>;
   onVoid: () => Promise<unknown>;
 }) {
+  const [linking, setLinking] = useState(false);
   const [editing, setEditing] = useState(false);
   const [accountId, setAccountId] = useState(transaction.accountId);
   const [amount, setAmount] = useState(String(transaction.amount));
@@ -23,7 +26,9 @@ export function TransactionActions({ transaction, accounts, pending, canEdit = t
   };
   if (transaction.voidedAt) return null;
   return <div className="stack">
-    {editing ? <>
+    {linking ? <ProjectLink row={transaction} projects={projects} pending={pending} onSave={onSave}
+      onCancel={() => { setLinking(false); setEditing(false); }} /> : editing ? <>
+      {transaction.canRelinkProject && <Button disabled={pending} variant="ghost" onClick={() => setLinking(true)}>Изменить проект</Button>}
       <Field label="Счёт"><Select value={accountId} onChange={e => setAccountId(e.target.value)} options={accounts.map(a => ({ value: a.id, label: `${a.name} · ${a.currency}` }))} /></Field>
       <Field label={`Сумма, ${selectedAccount?.currency ?? transaction.currency}`}><Input type="number" min="0.01" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} /></Field>
       <Field label="Комментарий"><Input value={note} onChange={e => setNote(e.target.value)} /></Field>

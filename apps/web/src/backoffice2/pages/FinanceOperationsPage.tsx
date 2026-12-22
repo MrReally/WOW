@@ -1,3 +1,4 @@
+import { ProjectLink } from "../../features/finance/components/ProjectLink.tsx";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Finance } from "@sever/contracts";
@@ -79,7 +80,8 @@ export function FinanceOperationsPage() {
     const link = document.createElement("a"); link.href = url; link.download = "finance-operations.csv"; link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
-  const beginEdit = (row: Finance.TransactionDTO) => { setEditing(row); setAmount(String(row.amount)); setNote(row.note ?? ""); setActionError(""); };
+  const [linking, setLinking] = useState(false);
+  const beginEdit = (row: Finance.TransactionDTO) => { setLinking(false); setEditing(row); setAmount(String(row.amount)); setNote(row.note ?? ""); setActionError(""); };
   const saveEdit = async () => {
     if (!editing || !(Number(amount) > 0) || isDemo) return;
     try { await update.mutateAsync({ id: editing.id, input: { accountId: editing.accountId, amount: Number(amount), note } }); setEditing(null); reset(); }
@@ -106,7 +108,12 @@ export function FinanceOperationsPage() {
       <button className="bo2-fin-ops-more" type="button" disabled={shown >= filteredRows.length} onClick={() => setShown(value => value + 30)}>{t("bo2.fin.opShown")} {rows.length} {t("bo2.fin.opOf")} {kind === "all" ? total : filteredRows.length}{shown < filteredRows.length || isDemo ? ` · ${t("bo2.fin.opMore")}` : ""}</button>
     </>}
     {actionError && <p role="alert">{actionError}</p>}
-    {editing && <div className="bo2-fin-ops-overlay" role="dialog" aria-modal="true" aria-label={t("bo2.fin.opEdit")}><div><h2>{t("bo2.fin.opEdit")}</h2><label>{t("bo2.fin.opAmount")}<input type="number" min="0.01" step="0.01" value={amount} onChange={event => setAmount(event.target.value)} /></label><label>{t("bo2.fin.opComment")}<input value={note} onChange={event => setNote(event.target.value)} /></label><p>{t("bo2.fin.opEditHint")}</p><button type="button" disabled={update.isPending || !(Number(amount) > 0)} onClick={() => void saveEdit()}>{t("bo2.fin.opSave")}</button><button type="button" onClick={() => setEditing(null)}>{t("bo2.fin.opCancel")}</button></div></div>}
+    {editing && <div className="bo2-fin-ops-overlay" role="dialog" aria-modal="true" aria-label={t("bo2.fin.opEdit")}><div><h2>{t("bo2.fin.opEdit")}</h2>
+      {linking ? <ProjectLink row={editing} projects={projects.data ?? []} pending={update.isPending}
+        onSave={async input => { await update.mutateAsync({ id: editing.id, input }); reset(); }}
+        onCancel={() => setEditing(null)} /> : <>
+      {editing.canRelinkProject && <button type="button" disabled={update.isPending} onClick={() => setLinking(true)}>{t("bo2.fin.linkProject")}</button>}
+      <label>{t("bo2.fin.opAmount")}<input type="number" min="0.01" step="0.01" value={amount} onChange={event => setAmount(event.target.value)} /></label><label>{t("bo2.fin.opComment")}<input value={note} onChange={event => setNote(event.target.value)} /></label><p>{t("bo2.fin.opEditHint")}</p><button type="button" disabled={update.isPending || !(Number(amount) > 0)} onClick={() => void saveEdit()}>{t("bo2.fin.opSave")}</button><button type="button" onClick={() => setEditing(null)}>{t("bo2.fin.opCancel")}</button></>}</div></div>}
     {!isDemo && <AddTransactionSheet open={txOpen} onClose={() => { setTxOpen(false); reset(); void qc.invalidateQueries({ queryKey: ["finance", "operations-v2"] }); }} accounts={accounts} projects={projects.data ?? []} currentUserId={user?.id ?? null} canManage={can("finance.manage")} />}
   </section>;
 }

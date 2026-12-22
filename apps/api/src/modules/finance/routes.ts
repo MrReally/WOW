@@ -56,6 +56,12 @@ const txSchema = z.object({
   currency: z.enum(CURRENCIES as [string, ...string[]]),
   note: z.string().nullable().optional(),
 });
+const projectLinkSchema = z.object({
+  projectId: z.string().uuid().nullable(),
+  expectedProjectId: z.string().uuid().nullable(),
+  expectedUpdatedAt: z.string().datetime().nullable(),
+  includedInEstimate: z.boolean(),
+}).strict();
 const txUpdateSchema = z.object({ accountId: z.string().uuid(), amount: z.number().positive(), note: z.string().nullable().optional() });
 const invoiceCompanySchema = z.object({
   name: z.string(),
@@ -232,6 +238,12 @@ export function registerFinanceRoutes(
     if (transaction.category === "adjustment") throw BadRequest("корректировку остатка нельзя редактировать; сторнируйте её и создайте новую");
     requireTransactionWrite(auth, transaction);
     if (transaction.projectId) await authorizeProject?.(auth, transaction.projectId);
+    if (req.body && typeof req.body === "object" && "projectId" in req.body) {
+      requirePermission(auth, "finance.manage");
+      const input = projectLinkSchema.parse(req.body);
+      if (input.projectId) await authorizeProject?.(auth, input.projectId);
+      return service.linkTransactionProject(transaction.id, input, auth.userId);
+    }
     return service.updateTransaction(req.params.id, txUpdateSchema.parse(req.body), auth.userId);
   });
   app.post<{ Params: { id: string } }>("/api/finance/transactions/:id/void", async (req) => {

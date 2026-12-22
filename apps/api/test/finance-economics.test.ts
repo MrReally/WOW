@@ -16,6 +16,15 @@ function fixture(options: { transactions?: Partial<Finance.TransactionDTO>[]; it
 }
 
 describe("one project financial model", () => {
+  it("keeps covered cash out of additional project costs", async () => {
+    const invoice = await fixture({ transactions: [
+      { kind: "expense", amountEUR: 100, includedInEstimate: true },
+      { kind: "expense", amountEUR: 7 },
+    ] }).projectInvoice("project");
+    expect(invoice.recordedExpenseEUR).toBe(7);
+    expect(invoice.profitEUR).toBe(93);
+  });
+
   it("includes crew in the first invoice, before any estimate is saved", async () => {
     const invoice = await fixture().projectInvoice("project");
     expect(invoice.invoiceEUR).toBe(250);

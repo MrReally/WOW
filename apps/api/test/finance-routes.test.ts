@@ -11,20 +11,32 @@ const payment = { accountId, projectId, kind: "income", category: "prepayment", 
 async function request(permissions: Permission[], method: "GET" | "POST" | "PATCH", url: string, payload?: object, authorizeProject?: (auth: AuthContext, projectId: string) => Promise<void>) {
   const app = Fastify();
   const createTransaction = vi.fn(async (input: unknown) => input);
-  const listTransactions = vi.fn(async () => [{ id: "payroll", category: "salary" }, { id: "client", category: "prepayment" }]);
+  const listTransactions = vi.fn(async () => url.endsWith("/manual")
+    ? [{ id: "manual", kind: "expense", category: "other", projectId: accountId }]
+    : [{ id: "payroll", category: "salary" }, { id: "client", category: "prepayment" }]);
   const listTransactionsPage = vi.fn(async () => ({ items: [], total: 0, deletedCount: 0, nextCursor: null }));
   const updateProjectEstimateLineSchedule = vi.fn(async () => ({}));
   const listAccounts = vi.fn(async () => [{ id: accountId, name: "Bank", currency: "EUR", balance: 500 }]);
   const adjustAccountBalance = vi.fn(async (input: unknown) => input);
   const createTransfer = vi.fn(async (input: unknown) => input);
   app.setErrorHandler((error, _req, reply) => reply.code((error as { status?: number }).status ?? 400).send({ message: error.message }));
-  registerFinanceRoutes(app, { auth: async () => ({ permissions, userId: assignmentId } as AuthContext) }, { createTransaction, listTransactions, listTransactionsPage, updateProjectEstimateLineSchedule, listAccounts, adjustAccountBalance, createTransfer } as unknown as Finance.FinanceService, authorizeProject);
+  registerFinanceRoutes(app, { auth: async () => ({ permissions, userId: assignmentId } as AuthContext) }, { linkTransactionProject: async () => ({}), createTransaction, listTransactions, listTransactionsPage, updateProjectEstimateLineSchedule, listAccounts, adjustAccountBalance, createTransfer } as unknown as Finance.FinanceService, authorizeProject);
   const response = await app.inject({ method, url, ...(payload ? { payload } : {}) });
   await app.close();
   return { response, createTransaction, listTransactions, listTransactionsPage, updateProjectEstimateLineSchedule, adjustAccountBalance, createTransfer };
 }
 
 describe("finance permission boundaries", () => {
+  it("checks both projects and rejects mixed edits", async () => {
+    const path = "/api/finance/transactions/manual";
+    const body = { projectId, expectedProjectId: accountId, expectedUpdatedAt: null, includedInEstimate: false };
+    const check = vi.fn(async (_auth: AuthContext, _id: string) => {});
+    expect((await request(["finance.manage"], "PATCH", path, body, check)).response.statusCode).toBe(200);
+    expect(check.mock.calls.map(call => call[1])).toEqual([accountId, projectId]);
+    expect((await request(["finance.manage"], "PATCH", path, { ...body, amount: 2 })).response.statusCode).toBe(400);
+    expect((await request(["finance.view"], "PATCH", path, body)).response.statusCode).toBeGreaterThanOrEqual(400);
+  });
+
   it("authorizes estimate schedule edits and limits updates to schedule fields", async () => {
     const url = `/api/projects/${projectId}/estimate-lines/${assignmentId}`;
     const denied = await request(["finance.view"], "PATCH", url, { zone: "Stage" });

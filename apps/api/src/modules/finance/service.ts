@@ -35,6 +35,7 @@ interface AccountRow {
   created_at: Date;
 }
 interface TxRow {
+  included_in_estimate: boolean;
   id: string;
   replaces_transaction_id: string | null;
   account_id: string;
@@ -130,11 +131,17 @@ const accountDTO = (r: AccountRow): Finance.AccountDTO => ({
   balance: Number(r.balance),
   createdAt: r.created_at.toISOString(),
 });
+const canRelink = (r: TxRow) => !!r.created_by && !r.voided_at && !r.transfer_id &&
+  !r.assignment_id && !r.contractor_id && !r.unit_id &&
+  (r.category === "other" || (r.kind === "expense" && ["purchase", "repair"].includes(r.category)));
+
 const txDTO = (r: TxRow): Finance.TransactionDTO => ({
   id: r.id,
   replacesTransactionId: r.replaces_transaction_id ?? null,
   accountId: r.account_id,
   projectId: r.project_id,
+  includedInEstimate: r.included_in_estimate,
+  canRelinkProject: canRelink(r),
   unitId: r.unit_id,
   assignmentId: r.assignment_id,
   contractorId: r.contractor_id,
@@ -475,6 +482,25 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
       });
       return dto;
     },
+    async linkTransactionProject(id, input, actorId) {
+      return tx(async client => {
+        const row = await one<TxRow>(client, `SELECT * FROM finance.transactions WHERE id=$1 FOR UPDATE`, [id]);
+        if (!row) throw NotFound("transaction", id);
+        if (!canRelink(row)) throw BadRequest("Операция связана с источником или недоступна для переноса");
+        if (row.project_id !== input.expectedProjectId || txDTO(row).updatedAt !== input.expectedUpdatedAt)
+          throw BadRequest("Операция изменилась. Обновите список");
+        if (input.includedInEstimate && (!input.projectId || row.kind !== "expense"))
+          throw BadRequest("Учёт в смете доступен только для расхода проекта");
+        if (row.project_id === input.projectId && row.included_in_estimate === input.includedInEstimate) return txDTO(row);
+        await query(client, `INSERT INTO finance.transaction_project_history
+          (transaction_id,old_project_id,new_project_id,old_included,new_included,actor_id)
+          VALUES ($1,$2,$3,$4,$5,$6)`, [id,row.project_id,input.projectId,row.included_in_estimate,input.includedInEstimate,actorId]);
+        const result = await one<TxRow>(client, `UPDATE finance.transactions SET project_id=$2,
+          included_in_estimate=$3, updated_by=$4, updated_at=clock_timestamp() WHERE id=$1 RETURNING *`,
+          [id,input.projectId,input.includedInEstimate,actorId]);
+        return txDTO(result!);
+      });
+    },
     async updateTransaction(id, input, actorId) {
       if (!Number.isFinite(input.amount) || input.amount <= 0 || input.amount >= 1_000_000_000_000 || Math.abs(input.amount * 100 - Math.round(input.amount * 100)) > 0.000001) throw BadRequest("сумма должна быть положительной, не более двух знаков после запятой");
       const updated = await tx(async (client) => {
@@ -501,9 +527,9 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
         return one<TxRow>(client,
           `INSERT INTO finance.transactions
             (account_id, project_id, unit_id, assignment_id, contractor_id, kind, category, amount, currency,
-             fx_rate_to_eur, amount_eur, note, created_by, updated_by, updated_at, replaces_transaction_id,category_id)
+             fx_rate_to_eur, amount_eur, note, created_by, updated_by, updated_at, replaces_transaction_id,category_id,included_in_estimate)
            SELECT $2, project_id, unit_id, assignment_id, contractor_id, kind, category, $3, $6,
-             $7, ROUND($3::numeric*$7::numeric,2), $4, $5, $5, now(), id,category_id
+             $7, ROUND($3::numeric*$7::numeric,2), $4, $5, $5, now(), id,category_id,included_in_estimate
            FROM finance.transactions WHERE id=$1 RETURNING *`,
           [id, input.accountId, input.amount, input.note ?? null, actorId, account.currency, rate]
         );

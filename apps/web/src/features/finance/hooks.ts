@@ -169,6 +169,7 @@ export function useProjectsForFinance() {
 
 function invalidate(qc: ReturnType<typeof useQueryClient>) {
   qc.invalidateQueries({ queryKey: ["bo"] });
+  qc.invalidateQueries({ queryKey: ["bo2"] });
   qc.invalidateQueries({ queryKey: ["finance"] });
   qc.invalidateQueries({ queryKey: ["apex"] });
   qc.invalidateQueries({ queryKey: ["projects", "assignments"] });
@@ -232,7 +233,7 @@ export function useCreateTransaction() {
 export function useUpdateTransaction() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, input }: { id: string; input: Finance.UpdateTransactionInput }) => api.patch<Finance.TransactionDTO>(`/api/finance/transactions/${id}`, input),
+    mutationFn: ({ id, input }: { id: string; input: Finance.UpdateTransactionInput | Finance.ProjectLinkInput }) => api.patch<Finance.TransactionDTO>(`/api/finance/transactions/${id}`, input),
     onSuccess: () => invalidate(qc),
   });
 }

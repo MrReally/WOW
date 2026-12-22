@@ -38,8 +38,18 @@ export type TxCategory =
   | "adjustment"
   | "other";
 
+export interface ProjectLinkInput {
+  projectId: ID | null;
+  expectedProjectId: ID | null;
+  expectedUpdatedAt: string | null;
+  includedInEstimate: boolean;
+}
+
 export interface TransactionDTO {
   id: ID;
+  /** Cash expense already represented in the project estimate. */
+  includedInEstimate?: boolean;
+  canRelinkProject?: boolean;
   /** Original operation replaced by this correction; null for ordinary entries. */
   replacesTransactionId?: ID | null;
   accountId: ID;
@@ -463,6 +473,7 @@ export interface FinanceService {
   listTransactions(filter?: { projectId?: ID; unitId?: ID; includeVoided?: boolean }): Promise<TransactionDTO[]>;
   listTransactionsPage(filter: TransactionPageFilter): Promise<TransactionPageDTO>;
   createTransaction(input: CreateTransactionInput): Promise<TransactionDTO>;
+  linkTransactionProject(id: ID, input: ProjectLinkInput, actorId: ID): Promise<TransactionDTO>;
   updateTransaction(id: ID, input: UpdateTransactionInput, actorId: ID): Promise<TransactionDTO>;
   voidTransaction(id: ID, actorId: ID): Promise<TransactionDTO>;
   projectWriteoffEUR(projectId: ID): Promise<number>;

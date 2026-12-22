@@ -37,6 +37,6 @@
 .bo2-fin-ops-more { display: block; width: calc(100% - 32px); min-height: 26px; margin: 12px 16px 0; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 11px; font-weight: 400; cursor: pointer; }
 .bo2-fin-ops-more:disabled { cursor: default; }.bo2-fin-ops-state { padding: 24px 16px; color: var(--text-4); }
 .bo2-fin-ops-overlay { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: rgb(0 0 0 / 60%); }
-.bo2-fin-ops-overlay > div { display: grid; gap: 12px; width: 360px; padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
-.bo2-fin-ops-overlay h2 { margin: 0; }.bo2-fin-ops-overlay label { display: grid; gap: 5px; }.bo2-fin-ops-overlay label input { padding: 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface-2); color: var(--text); }
+.bo2-fin-ops-overlay > div { display: grid; gap: 12px; width: min(360px, 92vw); box-sizing: border-box; max-height: 95dvh; overflow: auto; padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.bo2-fin-ops-overlay h2 { margin: 0; }.bo2-fin-ops-overlay label { display: grid; gap: 5px; }.bo2-fin-ops-overlay label :is(input, select) { min-width: 0; padding: 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface-2); color: var(--text); }
 @media (max-width: 1300px) { .bo2-fin-ops-filters { flex-wrap: wrap; }.bo2-fin-ops-table { min-width: 1040px; } }

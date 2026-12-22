@@ -1365,6 +1365,29 @@ describe("Tech pickup/return → некомплект", () => {
     expect((await billing.projectInvoice(project.id)).laborEUR).toBe(280);
   });
 
+  it("links manual cash once without duplicating an estimate cost", async () => {
+    const { projects, billing, finance: { service } } = wiring;
+    const actor = await makeTech("Link operator");
+    const client = await projects.service.createClient({ name: randomUUID() });
+    const project = await projects.service.createProject({ name: "Link", clientId: client.id,
+      startsAt: new Date().toISOString(), endsAt: new Date(Date.now() + 3600000).toISOString() });
+    await service.replaceProjectEstimateLines(project.id, [{ source: "manual", section: "Test", name: "Test", qty: 1, priceEUR: 100, costEUR: 30 }]);
+    const account = await service.createAccount({ name: randomUUID(), currency: "EUR" });
+    const input = { accountId: account.id, kind: "expense" as const, category: "other" as const, amount: 30, currency: "EUR" as const, createdByUserId: actor.id };
+    const original = await service.createTransaction(input);
+    const link = { expectedProjectId: null, expectedUpdatedAt: null, projectId: project.id, includedInEstimate: true };
+    const linked = await service.linkTransactionProject(original.id, link, actor.id);
+    expect(linked).toMatchObject({ id: original.id, createdAt: original.createdAt, amountEUR: 30, projectId: project.id });
+    expect((await billing.projectInvoice(project.id)).profitEUR).toBe(70);
+    await expect(service.linkTransactionProject(original.id, link, actor.id)).rejects.toThrow("изменилась");
+    await service.linkTransactionProject(original.id, { ...link, expectedProjectId: project.id,
+      expectedUpdatedAt: linked.updatedAt, includedInEstimate: false }, actor.id);
+    expect((await billing.projectInvoice(project.id)).profitEUR).toBe(40);
+    expect((await service.listAccounts()).find(a => a.id === account.id)?.balance).toBe(-30);
+    const debt = await service.createTransaction({ ...input, kind: "income", projectId: project.id, category: "debt_settlement" });
+    await expect(service.linkTransactionProject(debt.id, link, actor.id)).rejects.toThrow("источником");
+  });
+
   it("project invoice: rental billed from reservations, costs from crew rates", async () => {
     const { projects, equipment, billing } = wiring;
     const guest = await makeTech("Invoice Crew");
