@@ -6,9 +6,12 @@ export function useReadOnlyProjects(mine = false) {
   return useQuery({ queryKey: ["bo2", "projects", mine], queryFn: () => api.get<Projects.ProjectDTO[]>(`/api/backoffice/projects${mine ? "?mine=true" : ""}`) });
 }
 
-export function useProjectPageSearch(q: string, venueIds: string[], statuses: Projects.ProjectStatus[], enabled = true) {
-  return useInfiniteQuery({ enabled, queryKey: ["bo2", "project-page", q, venueIds, statuses], initialPageParam: "", queryFn: ({ pageParam }) => {
-    const params = new URLSearchParams({ limit: "30" });
+export const projectSorts = ["dateDesc", "dateAsc", "nameAsc", "nameDesc"] as const;
+export type ProjectSort = typeof projectSorts[number];
+
+export function useProjectPageSearch(q: string, venueIds: string[], statuses: Projects.ProjectStatus[], sort: ProjectSort, enabled = true) {
+  return useInfiniteQuery({ enabled, queryKey: ["bo2", "project-page", q, venueIds, statuses, sort], initialPageParam: "", queryFn: ({ pageParam }) => {
+    const params = new URLSearchParams({ limit: "30", sort });
     if (q.trim()) params.set("q", q.trim());
     if (q.trim() && venueIds.length) params.set("venueIds", venueIds.join(","));
     if (statuses.length) params.set("statuses", statuses.join(","));

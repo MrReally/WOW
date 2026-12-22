@@ -33,6 +33,34 @@ describe("availability selection against PostgreSQL", () => {
     expect(reserved.statusCode).toBe(200);
     expect(reserved.json().lines[0]).toMatchObject({ ok: null, models: [{ promisable: null, breakdown: { reservedUnits: 1 } }] });
   });
+  it("sorts mixed names, equal keys and actual start times before pagination", async () => {
+    const marker = randomUUID();
+    const service = wiring.projects.service;
+    const client = await service.createClient({ name: marker });
+    const make = (name: string, day: string) => service.createProject({
+      clientId: client.id, name, startsAt: `2026-12-${day}T09:00:00Z`, endsAt: "2026-12-31T12:00:00Z",
+    });
+    const z = await make("Zoom", "05");
+    const ya = await make("Ярмарка", "18");
+    const a = await make("Альфа", "10");
+    const twin = await make("альфа", "20");
+    const alpha = [a.id, twin.id].sort();
+    const date = [z.id, a.id, ya.id, twin.id];
+    const name = [...alpha, ya.id, z.id];
+    for (const sort of ["dateAsc", "dateDesc", "nameAsc", "nameDesc"] as const) {
+      const filter = { sort, q: marker, limit: 1, statuses: ["draft" as const] };
+      const ids = [];
+      let cursor: string | undefined;
+      do {
+        const page = await service.listProjectsPageReadOnly({ ...filter, cursor });
+        ids.push(...page.items.map(p => p.id));
+        cursor = page.nextCursor ?? undefined;
+      } while (cursor && ids.length <= 4);
+      const expected = sort.startsWith("date") ? date : name;
+      expect(ids).toEqual(sort.endsWith("Asc") ? expected : [...expected].reverse());
+    }
+  });
+
   it("paginates a read-only project search without exposing unassigned projects", async () => {
     const marker = `Page-${randomUUID()}`;
     const client = await wiring.projects.service.createClient({ name: marker });
@@ -40,6 +68,15 @@ describe("availability selection against PostgreSQL", () => {
     const second = await wiring.projects.service.createProject({ name: "Second", clientId: client.id, startsAt: "2026-06-12T08:00:00Z", endsAt: "2026-06-14T16:00:00Z" });
     await pool.query("UPDATE projects.projects SET created_at=$2 WHERE id=$1", [first.id, "2026-06-12T10:00:00.000001Z"]);
     await pool.query("UPDATE projects.projects SET created_at=$2 WHERE id=$1", [second.id, "2026-06-12T10:00:00.000002Z"]);
+    for (const sort of ["nameAsc", "nameDesc", "dateAsc", "dateDesc"] as const) {
+      const filter = { q: marker, limit: 1, sort };
+      const a = await wiring.projects.service.listProjectsPageReadOnly(filter);
+      const b = await wiring.projects.service.listProjectsPageReadOnly({ ...filter, cursor: a.nextCursor! });
+      const ids = [first.id, second.id];
+      if (sort.startsWith("date")) ids.sort();
+      if (sort.endsWith("Desc")) ids.reverse();
+      expect([...a.items, ...b.items].map(p => p.id)).toEqual(ids);
+    }
     const page1 = await wiring.projects.service.listProjectsPageReadOnly({ q: marker, limit: 1 });
     expect(page1.total).toBe(2);
     expect((await wiring.projects.service.listProjectsPageReadOnly({ q: marker, limit: 10, statuses: ["draft"] })).total).toBe(2);

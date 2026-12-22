@@ -5,6 +5,7 @@ export interface RegisterColumn<T> {
   id: string;
   label: string;
   value: (row: T) => string | number;
+  compare?: (a: T, b: T, direction: "asc" | "desc") => number;
   render?: (row: T) => ReactNode;
   align?: "left" | "right";
 }
@@ -21,7 +22,7 @@ interface SavedView {
   filters: ColumnFilter[];
 }
 
-export function Register<T>({ id, rows, columns, rowKey, onOpen, empty = "Нет записей", toolbar, externalQuery = "", searchValues }: {
+export function Register<T>({ id, rows, columns, rowKey, onOpen, empty = "Нет записей", toolbar, externalQuery = "", sortOptions, searchValues }: {
   id: string;
   rows: T[];
   columns: RegisterColumn<T>[];
@@ -29,6 +30,7 @@ export function Register<T>({ id, rows, columns, rowKey, onOpen, empty = "Нет
   onOpen?: (row: T) => void;
   empty?: string;
   toolbar?: ReactNode;
+  sortOptions?: { column: string; direction: "asc" | "desc"; label: string }[];
   externalQuery?: string;
   searchValues?: (row: T) => readonly unknown[];
 }) {
@@ -37,8 +39,8 @@ export function Register<T>({ id, rows, columns, rowKey, onOpen, empty = "Нет
     try { return JSON.parse(localStorage.getItem(storageKey) ?? "null") as (SavedView & { descending?: boolean }) | null; } catch { return null; }
   })();
   const [query, setQuery] = useState(initial?.query ?? "");
-  const [sortId, setSortId] = useState(initial?.sortId ?? "");
-  const [sortDirection, setSortDirection] = useState<SortDirection>(initial?.sortDirection ?? (initial?.sortId ? (initial.descending ? "desc" : "asc") : null));
+  const [sortId, setSortId] = useState(initial?.sortId || sortOptions?.[0]?.column || "");
+  const [sortDirection, setSortDirection] = useState<SortDirection>(initial?.sortDirection ?? (initial?.sortId ? (initial.descending ? "desc" : "asc") : sortOptions?.[0]?.direction ?? null));
   const [filters, setFilters] = useState<ColumnFilter[]>(initial?.filters ?? []);
   const [visible, setVisible] = useState<string[]>(() => {
     const saved = initial?.visible ?? [];
@@ -58,7 +60,7 @@ export function Register<T>({ id, rows, columns, rowKey, onOpen, empty = "Нет
       if (column && value) next = next.filter((row) => { const cell=String(column.value(row)).trim().toLocaleLowerCase();return filter.mode==="equals"?cell===value:cell.includes(value); });
     }
     const column = sortDirection ? columns.find((item) => item.id === sortId) : null;
-    if (column) next.sort((a, b) => String(column.value(a)).localeCompare(String(column.value(b)), "ru", { numeric: true }) * (sortDirection === "desc" ? -1 : 1));
+    if (column) next.sort((a, b) => column.compare?.(a, b, sortDirection!) ?? String(column.value(a)).localeCompare(String(column.value(b)), "ru", { numeric: true }) * (sortDirection === "desc" ? -1 : 1));
     return next;
   }, [columns, externalQuery, filters, query, rows, searchValues, sortDirection, sortId]);
 
@@ -95,11 +97,20 @@ export function Register<T>({ id, rows, columns, rowKey, onOpen, empty = "Нет
   };
 
   return <section className="bo-panel bo-panel--register" data-testid={`register-${id}`}>
-    <div className="bo-register-tools">
+    <div className={sortOptions ? "bo-register-tools bo-register-tools--sort" : "bo-register-tools"}>
       <input aria-label="Поиск в реестре" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Поиск по всем полям" />
       <span>{filtered.length} из {rows.length}</span>
       {filters.length > 0 && <button className="bo-filter-reset" onClick={() => setFilters([])}>Сбросить фильтры ({filters.length})</button>}
       <button onClick={exportCsv}>Экспорт CSV</button>
+      {sortOptions && <select aria-label="Сортировка проектов" value={sortOptions.findIndex(o => o.column === sortId && o.direction === sortDirection)}
+        onChange={event => {
+          const option = sortOptions[Number(event.target.value)]!;
+          setSortId(option.column);
+          setSortDirection(option.direction);
+        }}>
+        <option disabled value={-1}>Сортировка</option>
+        {sortOptions.map((option, index) => <option key={index} value={index}>{option.label}</option>)}
+      </select>}
       {toolbar}
     </div>
     <div className="bo-table-wrap"><table className="bo-table"><thead><tr>{activeColumns.map((column) => {

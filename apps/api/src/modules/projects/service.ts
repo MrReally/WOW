@@ -793,13 +793,19 @@ export function createProjectsService(
       }
       const base = conditions.length ? conditions.join(" AND ") : "TRUE";
       const total = await one<{ count: string }>(db, `SELECT count(*)::text AS count FROM projects.projects p WHERE ${base}`, params);
+      // Keep creation order for callers outside the project list.
+      const asc = filter.sort === "dateAsc" || filter.sort === "nameAsc";
+      const direction = asc ? "ASC" : "DESC";
+      const key = !filter.sort ? "created_at"
+        : filter.sort.startsWith("name") ? 'lower(name COLLATE "ru-x-icu")'
+        : `coalesce(starts_at, '${asc ? "infinity" : "-infinity"}'::timestamptz)`;
       if (filter.cursor) {
         const cursor = await one<{ id: string }>(db, `SELECT p.id FROM projects.projects p WHERE p.id=$${params.length + 1} AND ${base}`, [...params, filter.cursor]);
         if (!cursor) throw BadRequest("неверный курсор");
-        add(n => `(p.created_at,p.id) < (SELECT created_at,id FROM projects.projects WHERE id=$${n})`, filter.cursor);
+        add(n => `(${key},p.id) ${asc ? ">" : "<"} (SELECT ${key},id FROM projects.projects WHERE id=$${n})`, filter.cursor);
       }
       params.push(filter.limit + 1);
-      const rows = await query<ProjectRow>(db, `SELECT p.* FROM projects.projects p WHERE ${conditions.length ? conditions.join(" AND ") : "TRUE"} ORDER BY p.created_at DESC,p.id DESC LIMIT $${params.length}`, params);
+      const rows = await query<ProjectRow>(db, `SELECT p.* FROM projects.projects p WHERE ${conditions.length ? conditions.join(" AND ") : "TRUE"} ORDER BY ${key} ${direction},p.id ${direction} LIMIT $${params.length}`, params);
       const items = rows.slice(0, filter.limit).map(projectDTO);
       return { items, nextCursor: rows.length > filter.limit ? items.at(-1)?.id ?? null : null, total: Number(total?.count ?? 0) };
     },
