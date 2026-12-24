@@ -1,6 +1,6 @@
 import { createPortal } from "react-dom";
 import { symbolFor, uvPar } from "./plotLayers.ts";
-import { DeviceMark, FloorMark, fohCode, floorOrder, ink, universe } from "./drawing.tsx";
+import { resolveModel, DeviceMark, FloorMark, fohCode, floorOrder, ink, universe } from "./drawing.tsx";
 import { FixtureSheet } from "./FixtureSheet.tsx";
 import { PowerPointSheet } from "./PowerPointSheet.tsx";
 import { plotLayer, type PlotLayer } from "./plotLayers.ts";
@@ -62,8 +62,17 @@ export function StageCanvas({ preview=false, plan, elements: raw, visible, edita
   // Project only the canvas in edit mode. The inspector and saves keep the
   // original element ids, endpoints and coordinates, including during a drag.
   const layout = useMemo(() => editable ? Plans.planLayout(plan) : null, [editable, plan]);
-  const elements = useMemo(() => layout ? Plans.outletView({ ...plan, elements: raw }, layout) : raw,
+  const projected = useMemo(() => layout ? Plans.outletView({ ...plan, elements: raw }, layout) : raw,
     [layout, plan, raw]);
+  // Derive presentation only. Never attach inferred attrs to the import or edit payload.
+  const elements=useMemo(()=>projected.map(e=>{
+    if(e.kind!=="fixture" || e.attrs?.symbol) return e;
+    const model=resolveModel(e,models);
+    if(!model) return e;
+    const symbol=symbolFor({...e,label:model.name}) || symbolFor(e);
+    const fallback=stageSymbol(model).shape==="bar"?"bar":undefined;
+    return {...e,modelId:model.id,attrs:{...e.attrs,modelName:model.name,symbol:symbol||fallback}};
+  }),[projected,models]);
   const editableOutlet = new Map(Array.from(layout?.aliases ?? [], ([source, target]) => [target, source]));
   const highlightedId = (selectedId && layout?.aliases.get(selectedId)) || selectedId;
   const svgRef = useRef<SVGSVGElement>(null);
@@ -81,7 +90,7 @@ export function StageCanvas({ preview=false, plan, elements: raw, visible, edita
   const modelById = new Map(models.map((model) => [model.id, model]));
   const cables = elements.filter((e) => e.kind === "cable" && visible.has(e.layer));
   const points = elements.filter(e => e.kind !== "cable").sort((a,b) => floorOrder(a)-floorOrder(b) || (b.w ?? 0)*(b.h ?? 0)-(a.w ?? 0)*(a.h ?? 0));
-  const devices = plan.elements.filter(e => e.kind === "fixture" || e.kind === "audio")
+  const devices = elements.filter(e => e.kind === "fixture" || e.kind === "audio")
     .sort((a,b) => a.y-b.y || a.x-b.x || a.id.localeCompare(b.id));
   const shown = (e: Plans.PlanElementDTO) => {
     const layer = plotLayer(e);
@@ -291,7 +300,7 @@ export function StageCanvas({ preview=false, plan, elements: raw, visible, edita
               }
             }}
           >
-            {detailed || symbolFor(el)==="par" || el.kind === "power" ? <g transform={`translate(${el.x} ${el.y}) rotate(${el.rotation})`}>
+            {(detailed && !(el.kind==="fixture" && !symbolFor(el) && el.modelId && modelById.get(el.modelId)?.attrs?.stageSymbol)) || symbolFor(el)==="par" || el.kind === "power" ? <g transform={`translate(${el.x} ${el.y}) rotate(${el.rotation})`}>
               <title>{el.label}</title>
               {highlightedId === el.id && <circle r={31} fill="none" stroke="var(--plot-text)" strokeWidth={3}/>}
               <DeviceMark e={el} code={String(el.attrs?.fixtureId ?? (devices.findIndex(d => d.id === el.id)+1))}/>

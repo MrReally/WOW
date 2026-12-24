@@ -61,7 +61,7 @@ export function ProjectStagePlanTab({ project }: { project: Projects.ProjectDTO 
   if (!canView) return <div className="bo2-project-tab"><p>{t("bo2.est.noAccess")}</p></div>;
   if (plan.isLoading || modelsQuery.isLoading) return <div className="bo2-project-tab"><p>{t("bo2.est.loading")}</p></div>;
   if (plan.isError || modelsQuery.isError) return <div className="bo2-project-tab"><p>{t("bo2.plan.loadFailed")}</p></div>;
-  const files = canManage && <PlanFiles canUpdate={can("venues.manage")} key={projectId+data?.id+data?.zoneId} snapshot={plan.data} projectId={projectId} plan={data ?? null} />;
+  const files = canManage && <PlanFiles models={models} canUpdate={can("venues.manage")} key={projectId+data?.id+data?.zoneId} snapshot={plan.data} projectId={projectId} plan={data ?? null} />;
   if (!data) return <div className="bo2-plan-empty"><h2>{t("bo2.plan.empty")}</h2>{files}{canManage ? <div><input aria-label={t("bo2.plan.name")} value={planName} maxLength={120} onChange={event => setPlanName(event.target.value)} /><Button variant="primary" disabled={!planName.trim() || createPlan.isPending} onClick={() => createPlan.mutate({ name: planName.trim() })}>{t("bo2.plan.create")}</Button></div> : null}</div>;
 
 

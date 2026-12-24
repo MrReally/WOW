@@ -98,7 +98,7 @@ export function StagePlanPage() {
     <div className="stage-plan">
       <div className="stage-plan__topbar">
         <Button variant="ghost" onClick={() => navigate(`/projects/${projectId}`)}>← К проекту</Button>
-        {canManage && <PlanFiles canUpdate={can("venues.manage")} key={projectId+data?.id+data?.zoneId} snapshot={plan.data} projectId={projectId} plan={data} />}
+        {canManage && <PlanFiles models={models} canUpdate={can("venues.manage")} key={projectId+data?.id+data?.zoneId} snapshot={plan.data} projectId={projectId} plan={data} />}
         {canManage && data && (
           <div className="stage-plan__mode" aria-label="Режим схемы">
             <button className={!editMode ? "is-active" : ""} onClick={() => setEditMode(false)}>Просмотр</button>

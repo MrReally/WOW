@@ -1,13 +1,13 @@
 import { StageCanvas } from "./StageCanvas.tsx";
 import { defaultPlotLayers } from "./plotLayers.ts";
 import { useEffect, useRef, useState } from "react";
-import { Plans } from "@sever/contracts";
+import { Plans, type Equipment } from "@sever/contracts";
 import { VenuePreview } from "./VenuePlans.tsx";
 import { useProjectVenue, useCreatePlan, usePlanFiles } from "./hooks.ts";
 import { downloadPlan, portablePlan, readPlan, template } from "./planFile.ts";
 import "./plan-files.css";
 
-export function PlanFiles({ projectId, plan, canUpdate,snapshot }: { snapshot?:Plans.PlanDTO|null; canUpdate?: boolean; projectId: string; plan: Plans.PlanDTO | null }) {
+export function PlanFiles({ projectId, plan, canUpdate,snapshot,models=[] }: { models?:Equipment.EquipmentModelDTO[]; snapshot?:Plans.PlanDTO|null; canUpdate?: boolean; projectId: string; plan: Plans.PlanDTO | null }) {
   const [showPreview,toggle] = useState(false);
   const [saved,setSaved] = useState(false);
   const venue = useProjectVenue(projectId);
@@ -19,10 +19,22 @@ export function PlanFiles({ projectId, plan, canUpdate,snapshot }: { snapshot?:P
   const [error, setError] = useState("");
   const {catalog,preview,delivery,telegram}=usePlanFiles();
   const availabilityWindow=telegram?delivery.data?.availabilityWindow:catalog.data?.availabilityWindow;
+  const generation=useRef(0);
+  const [checked,setChecked]=useState<Plans.ImportCheck>();
+  const [reading,setReading]=useState(false);
+  const resetSelection=()=>{
+    generation.current++;
+    setFile(undefined);
+    setChecked(undefined);
+    setReading(false);
+    setError("");
+    preview.reset();
+  };
+  useEffect(()=>()=>{generation.current++},[]);
   const summary=useRef<HTMLParagraphElement>(null);
   useEffect(()=>{
-    if(preview.data) summary.current?.scrollIntoView?.({block:"start"});
-  },[preview.data]);
+    if(checked) summary.current?.scrollIntoView?.({block:"start"});
+  },[checked]);
   const sending = telegram && delivery.isPending;
   function deliver(document: Plans.DocumentRequest) {
     if (telegram) {
@@ -43,10 +55,10 @@ export function PlanFiles({ projectId, plan, canUpdate,snapshot }: { snapshot?:P
   }
   const create = useCreatePlan(projectId);
   return <>
-    <button type="button" className="plan-file-button" onClick={() => { if (telegram && !sending) delivery.reset(); dialog.current?.showModal(); }}>Импорт / экспорт</button>
+    <button type="button" className="plan-file-button" onClick={() => { resetSelection(); if (telegram && !sending) delivery.reset(); dialog.current?.showModal(); }}>Импорт / экспорт</button>
     <dialog className="plan-files" ref={dialog} aria-label="Файлы схемы"
-      onCancel={event => { if (create.isPending) event.preventDefault(); }}
-      onClose={() => { toggle(false); setSaved(false); setFile(undefined); preview.reset(); setError(""); }}>
+      onCancel={event => { if (create.isPending) event.preventDefault(); else resetSelection(); }}
+      onClose={() => { if(!dialog.current?.open){toggle(false); setSaved(false); resetSelection();} }}>
       {showPreview && plan && venueId ? <VenuePreview snapshot={snapshot} plan={plan} venueId={venueId} close={success=>{toggle(false);setSaved(success)}}/> : <>
       {saved && <p role="status">Новая версия площадки сохранена. Основа мероприятия не изменилась.</p>}
       <strong>Схема · .sever.json</strong>
@@ -76,12 +88,22 @@ export function PlanFiles({ projectId, plan, canUpdate,snapshot }: { snapshot?:P
         const selected = event.target.files?.[0];
         event.target.value = "";
         if (!selected) return;
-        setFile(undefined);
-        setError("");
-        preview.reset();
-        try { const parsed=await readPlan(selected); setFile(parsed); preview.mutate(parsed); }
-        catch (e) { setError(e instanceof SyntaxError ? "Некорректный JSON" : (e as Error).message); }
+        resetSelection();
+        const token=generation.current;
+        setReading(true);
+        try {
+          const parsed=await readPlan(selected);
+          if(token!==generation.current) return;
+          setFile(parsed);
+          const result=await preview.mutateAsync(parsed);
+          if(token===generation.current) setChecked(result);
+        } catch(e) {
+          if(token===generation.current) setError(e instanceof SyntaxError ? "Некорректный JSON" : (e as Error).message);
+        } finally {
+          if(token===generation.current) setReading(false);
+        }
       }} />
+      {reading && <p role="status">Читаем и проверяем схему…</p>}
       <button type="button" className="plan-file-button" disabled={create.isPending} onClick={() => input.current?.click()}>Выбрать файл</button>
       {file && <>
         <p ref={summary}>{file.name} · элементов {file.elements.length}</p>
@@ -89,29 +111,27 @@ export function PlanFiles({ projectId, plan, canUpdate,snapshot }: { snapshot?:P
           Без адреса DMX · {file.elements.filter(e => e?.kind === "fixture" && !e.attrs?.dmxAddress).length}
           <br/>Без режима · {file.elements.filter(e => e?.kind === "fixture" && !e.attrs?.dmxMode && !e.attrs?.mode).length}
         </p>}
-        {preview.isPending && <p>Проверяем модели и режимы…</p>}
-        {preview.error && <p role="alert">{preview.error.message}</p>}
-        {preview.data && <>
-          {!preview.data.errors.length && <ImportPreview file={file}/>}
-          <p>Сопоставлено с каталогом · {preview.data.matched}</p>
-          {preview.data.errors.map((msg,i)=><p role="alert" key={i}>{msg}</p>)}
-          {!!preview.data.warnings.length && <details><summary>Предупреждения · {preview.data.warnings.length}</summary>
-            {preview.data.warnings.map((msg,i)=><p key={i}>{msg}</p>)}</details>}
+        {checked && <>
+          {!checked.errors.length && <ImportPreview file={file} models={models}/>}
+          <p>Сопоставлено с каталогом · {checked.matched}</p>
+          {checked.errors.map((msg,i)=><p role="alert" key={i}>{msg}</p>)}
+          {!!checked.warnings.length && <details><summary>Предупреждения · {checked.warnings.length}</summary>
+            {checked.warnings.map((msg,i)=><p key={i}>{msg}</p>)}</details>}
         </>}
-        <button type="button" className="plan-file-button primary" disabled={create.isPending || !preview.data || !!preview.data.errors.length}
+        <button type="button" className="plan-file-button primary" disabled={create.isPending || !checked || !!checked.errors.length}
           onClick={() => create.mutate({ file,planId:plan?.id,zoneId:plan?.zoneId }, {
             onSuccess: () => dialog.current?.close(),
             onError: e => setError(e.message),
           })}>{create.isPending ? "Импорт…" : "Импортировать как новую версию"}</button>
       </>}
       {error && <p role="alert">{error}</p>}
-      <button type="button" className="plan-file-button" disabled={create.isPending} onClick={() => dialog.current?.close()}>Закрыть</button>
+      <button type="button" className="plan-file-button" disabled={create.isPending} onClick={() => {resetSelection(); dialog.current?.close()}}>Закрыть</button>
       </>}
     </dialog>
   </>;
 }
 
-function ImportPreview({file}:{file:Plans.PlanFile}){
+function ImportPreview({file,models}:{file:Plans.PlanFile;models:Equipment.EquipmentModelDTO[]}){
   const elements=file.elements.map(e=>({
     planId:"preview",createdAt:"",rotation:0,w:null,h:null,modelId:null,unitId:null,
     fromId:null,toId:null,attrs:null,...e
@@ -121,7 +141,7 @@ function ImportPreview({file}:{file:Plans.PlanFile}){
   const quantity=links.reduce((n,e)=>n+(e.attrs?.cableQuantity??1),0);
   return <div className="import-preview">
     <p>Приборы · {elements.filter(e=>e.kind==="fixture").length} · Связи · {links.length} · Кабели · {quantity}</p>
-    <StageCanvas preview plan={plan} elements={elements} models={[]} visible={defaultPlotLayers()} editable={false}
+    <StageCanvas preview plan={plan} elements={elements} models={models} visible={defaultPlotLayers()} editable={false}
       selectedId={null} onDrag={()=>{}} onDrop={()=>{}} onSelect={()=>{}}/>
   </div>;
 }

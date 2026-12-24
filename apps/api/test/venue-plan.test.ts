@@ -35,3 +35,21 @@ it("distinguishes built-in legacy structures from event furniture and fixtures",
   ]};
   expect(Plans.venueCopy(file).elements.map(e=>e.id)).toEqual(["a","d","e","f"]);
 });
+
+it("round-trips permanent rigging without event trusses, desks or DMX sources",()=>{
+  const truss={kind:"truss",layer:"light",x:80,y:60,label:"Ферма"} as const;
+  const file:Plans.PlanFile={...Plans.template,elements:[
+    {...truss,id:"a",label:"Постоянная ферма"},
+    {...truss,id:"b",label:"Подвесная балка",attrs:{plotRole:"rig"}},
+    {...truss,id:"c",attrs:{plotRole:"architecture"}},
+    {...truss,id:"d",attrs:{plotRole:"rig",fixed:true}},
+    {...truss,id:"e",attrs:{plotRole:"rig"}},
+    {...truss,id:"f",label:"Постоянная ферма",attrs:{plotRole:"rig",temporary:true}},
+    {...truss,id:"g",kind:"label",attrs:{plotRole:"foh"}},
+    {...truss,id:"h",kind:"label",attrs:{plotRole:"source"}},
+    {...truss,id:"i",kind:"label",label:"LIGHT FOH"},
+  ]};
+  const snapshot=Plans.venueCopy(file);
+  expect(snapshot.elements.map(e=>e.id)).toEqual(["a","b","c","d"]);
+  expect(Plans.venueCopy(JSON.parse(Plans.serializeFile(snapshot)))).toEqual(snapshot);
+});

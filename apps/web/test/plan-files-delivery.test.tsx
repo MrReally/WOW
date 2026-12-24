@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { Plans } from "@sever/contracts";
 import { PlanFiles } from "../src/features/plans/PlanFiles.tsx";
@@ -43,7 +43,8 @@ it("sends only document selectors in Telegram and reports delivery errors",async
 it("downloads all three files locally in a browser",async()=>{
   const files:string[]=[];
   vi.spyOn(HTMLAnchorElement.prototype,"click").mockImplementation(function(this:HTMLAnchorElement){files.push(this.download)});
-  vi.stubGlobal("URL",class extends URL {static createObjectURL(){return "blob:test"} static revokeObjectURL(){}});
+  const revoke=vi.fn();
+  vi.stubGlobal("URL",class extends URL {static createObjectURL(){return "blob:test"} static revokeObjectURL=revoke});
 
   open(false);
   for(const [label,kind] of actions){
@@ -52,6 +53,7 @@ it("downloads all three files locally in a browser",async()=>{
   }
   expect(api.get).toHaveBeenCalledWith("/api/plans/catalog?projectId=project");
   expect(api.post).not.toHaveBeenCalled();
+  await waitFor(()=>expect(revoke).toHaveBeenCalledTimes(actions.length),{timeout:3000});
 });
 
 it("requests the pinned document in Telegram even with a newer venue version",async()=>{
@@ -61,4 +63,40 @@ it("requests the pinned document in Telegram even with a newer venue version",as
   await screen.findByText("venue.sever.json отправлен в личный чат с ботом");
   expect(api.post).toHaveBeenCalledWith("/api/plans/document",{initData:"synthetic",
     document:{kind:"venue",projectId:"project",planId:"plan"}});
+});
+
+it("accepts only the last file, even across delayed reads, checks and closing",async()=>{
+  open(false);
+  const input=document.querySelector('input[type=file]')!;
+  const select=(text:()=>Promise<string>)=>fireEvent.change(input,{target:{files:[{size:30,text}]}});
+  const body=(name:string)=>JSON.stringify({...Plans.template,name});
+  const result={errors:[],warnings:[],matched:1};
+  let slowRead!:(s:string)=>void;
+  let slowCheck!:(s:typeof result)=>void;
+  const post=vi.mocked(api.post);
+  post.mockImplementationOnce(()=>new Promise(resolve=>{slowCheck=resolve}));
+  select(()=>new Promise(resolve=>{slowRead=resolve}));
+  select(async()=>body("A"));
+  await waitFor(()=>expect(post).toHaveBeenCalledTimes(1));
+  await act(async()=>slowRead(body("stale")));
+  expect(post).toHaveBeenCalledTimes(1);
+  let last!:(s:typeof result)=>void;
+  post.mockImplementationOnce(()=>new Promise(resolve=>{last=resolve}));
+  select(async()=>body("B"));
+  await screen.findByText(/B · элементов/);
+  await act(async()=>slowCheck(result));
+  const submit=()=>screen.getByText("Импортировать как новую версию") as HTMLButtonElement;
+  expect(submit().disabled).toBe(true);
+  await act(async()=>last(result));
+  await waitFor(()=>expect(submit().disabled).toBe(false));
+  expect(document.querySelector(".import-preview svg")).toBeTruthy();
+  select(()=>new Promise(resolve=>{slowRead=resolve}));
+  const dialog=document.querySelector("dialog")!;
+  dialog.open=false;
+  fireEvent(dialog,new Event("close"));
+  fireEvent.click(screen.getByText("Импорт / экспорт"));
+  await act(async()=>slowRead(body("closed")));
+  expect(post).toHaveBeenCalledTimes(2);
+  expect(screen.queryByText(/closed · элементов/)).toBeNull();
+  expect(screen.queryByText("Импортировать как новую версию")).toBeNull();
 });
