@@ -267,6 +267,8 @@ export interface ReturnUnitsInput {
   warehouseId?: ID | null;
   actorId: ID;
   note?: string;
+  /** Internal guard: document reversals must not count as physical recovery. */
+  confirmRecovery?: boolean;
 }
 
 export interface ReturnResult {

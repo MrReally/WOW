@@ -337,6 +337,16 @@ export function createEquipmentService(
     );
   }
 
+  async function resolveRecoveredUnitLoss(client: Sql, unitId: string): Promise<void> {
+    await query(
+      client,
+      `UPDATE equipment.problems
+          SET resolved=true, resolved_at=now()
+        WHERE kind='unit_lost' AND resolved=false AND refs->>'unitId'=$1`,
+      [unitId]
+    );
+  }
+
   // Models always carry their type's tracking mode (same-schema join is fine).
   const MODEL_SELECT = `
     SELECT m.*, t.tracking_mode, t.reservation_assignment_mode AS type_reservation_assignment_mode
@@ -1071,6 +1081,7 @@ export function createEquipmentService(
         if (unit.status !== "in_stock") throw BadRequest("инсталлировать можно только оборудование со склада");
         const updated = await one<UnitRow>(client, `UPDATE equipment.units SET status='installed',warehouse_id=NULL,zone_id=NULL,current_project_id=NULL,installed_venue_id=$2 WHERE id=$1 RETURNING *`, [unitId,venueId]);
         await appendJournal(client,{unitId,action:"installed",fromStatus:unit.status,toStatus:"installed",fromWarehouseId:unit.warehouse_id,actorId,note:note??`инсталлировано на площадке ${venueId}`});
+        await resolveRecoveredUnitLoss(client, unitId);
         return updated!;
       });
       return unitDTO(row);
@@ -1083,6 +1094,7 @@ export function createEquipmentService(
         if (unit.status !== "installed") throw BadRequest("оборудование не отмечено как инсталлированное");
         const updated = await one<UnitRow>(client, `UPDATE equipment.units SET status='in_stock',warehouse_id=$2,installed_venue_id=NULL WHERE id=$1 RETURNING *`, [unitId,warehouseId]);
         await appendJournal(client,{unitId,action:"uninstalled",fromStatus:"installed",toStatus:"in_stock",warehouseId,toWarehouseId:warehouseId,actorId,note:note??"возвращено с инсталляции"});
+        await resolveRecoveredUnitLoss(client, unitId);
         return updated!;
       });
       return unitDTO(row);
@@ -1476,6 +1488,7 @@ export function createEquipmentService(
             toWarehouseId: targetWarehouseId,
             note: input.note ?? null,
           });
+          if (input.confirmRecovery !== false) await resolveRecoveredUnitLoss(client, unitId);
         }
         await syncProjectKitProblems(client,input.projectId);
         await syncIncompleteReturnProblems(client, input.projectId);
@@ -1527,6 +1540,7 @@ export function createEquipmentService(
 
       return { returned: input.returnedUnitIds, missing, problemId };
     },
+
 
     async reverseReturn(input) {
       return tx(async (client) => {
@@ -1778,6 +1792,9 @@ export function createEquipmentService(
            WHERE kind='unit_repair' AND refs->>'repairId'=$1 AND resolved=false`,
           [id]
         );
+        if (input.outcome === "repaired" && unit?.status === "in_repair") {
+          await resolveRecoveredUnitLoss(client, repair.unit_id);
+        }
         if (input.outcome === "written_off") {
           const model = unit
             ? await one<{ name: string }>(client, `SELECT name FROM equipment.models WHERE id=$1`, [unit.model_id])
@@ -1875,6 +1892,7 @@ export function createEquipmentService(
           actorId: input.actorId,
           note: input.note ?? "возврат от подрядчика",
         });
+        await resolveRecoveredUnitLoss(client, ho.unit_id);
         return handoverDTO(row!);
       });
     },

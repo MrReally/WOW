@@ -691,6 +691,56 @@ describe("Tech pickup/return → некомплект", () => {
     await expect(equipment.service.resolveProblem(ret.problemId!)).rejects.toThrow(/only loss/);
   });
 
+  it("auto-resolves only confirmed unit-loss recovery and preserves the loss history", async () => {
+    const { equipment } = wiring;
+    const actor = await makeTech("Loss recovery");
+    const client = await wiring.projects.service.createClient({ name: `Recovery ${Date.now()}` });
+    const project = await wiring.projects.service.createProject({ name: "Recovery project", clientId: client.id });
+    const type = await equipment.service.createType({ name: `Recovery type ${Date.now()}`, trackingMode: "serial" });
+    const model = await equipment.service.createModel({ typeId: type.id, name: "Recovery unit", unitCostEUR: 1, dailyPriceEUR: 1 });
+    const unit = await equipment.service.createUnit({ modelId: model.id, assetTag: `RECOVERY-${Date.now()}` });
+
+    await equipment.service.issueUnits({ projectId: project.id, unitIds: [unit.id], actorId: actor.id });
+    await equipment.service.changeStatus(unit.id, "lost", actor.id, "не найдено");
+    const firstLoss = (await equipment.service.listProblems()).find((problem) => problem.kind === "unit_lost" && problem.refs.unitId === unit.id);
+    expect(firstLoss).toBeTruthy();
+
+    await equipment.service.returnUnits({ projectId: project.id, returnedUnitIds: [unit.id], expectedUnitIds: [unit.id], actorId: actor.id });
+    expect((await equipment.service.listProblems()).some((problem) => problem.id === firstLoss!.id)).toBe(false);
+    expect((await equipment.service.listProblems({ includeResolved: true })).find((problem) => problem.id === firstLoss!.id)).toMatchObject({ resolved: true });
+    expect((await equipment.service.getUnitJournal(unit.id)).map((entry) => entry.action)).toEqual(expect.arrayContaining(["marked_lost", "returned"]));
+
+    await equipment.service.changeStatus(unit.id, "lost", actor.id, "снова не найдено");
+    const secondLoss = (await equipment.service.listProblems()).find((problem) => problem.kind === "unit_lost" && problem.refs.unitId === unit.id);
+    expect(secondLoss).toBeTruthy();
+    await equipment.service.changeStatus(unit.id, "in_stock", actor.id, "ручная смена статуса");
+    expect((await equipment.service.listProblems()).some((problem) => problem.id === secondLoss!.id)).toBe(true);
+
+    const venue = await wiring.venues.service.create({ name: `Recovery venue ${Date.now()}`, address: null, isVenue: true });
+    await equipment.service.installUnit(unit.id, venue.id, actor.id);
+    expect((await equipment.service.listProblems()).some((problem) => problem.id === secondLoss!.id)).toBe(false);
+
+    const reverseProject = await wiring.projects.service.createProject({ name: "Recovery reversal", clientId: client.id });
+    const reverseUnit = await equipment.service.createUnit({ modelId: model.id, assetTag: `REV-RECOVERY-${Date.now()}` });
+    await wiring.projects.service.setOperationStage(reverseProject.id, "pickup", actor.id);
+    const issue = await wiring.operations.service.create({ kind: "issue", projectId: reverseProject.id, unitIds: [reverseUnit.id] }, actor.id);
+    await wiring.operations.service.post(issue.id, actor.id);
+    const returnDoc = await wiring.operations.service.create({ kind: "return", projectId: reverseProject.id, expectedUnitIds: [reverseUnit.id], returnedUnitIds: [reverseUnit.id] }, actor.id);
+    await wiring.operations.service.post(returnDoc.id, actor.id);
+    await equipment.service.changeStatus(reverseUnit.id, "lost", actor.id, "потеря после возврата");
+    const reversalLoss = (await equipment.service.listProblems()).find((problem) => problem.kind === "unit_lost" && problem.refs.unitId === reverseUnit.id);
+    await expect(wiring.operations.service.reverse(returnDoc.id, actor.id)).rejects.toThrow(/статус «lost»/);
+    expect((await equipment.service.listProblems()).some((problem) => problem.id === reversalLoss!.id)).toBe(true);
+
+    const issueReverseUnit = await equipment.service.createUnit({ modelId: model.id, assetTag: `ISSUE-REV-${Date.now()}` });
+    const issueDoc = await wiring.operations.service.create({ kind: "issue", projectId: reverseProject.id, unitIds: [issueReverseUnit.id] }, actor.id);
+    await wiring.operations.service.post(issueDoc.id, actor.id);
+    await equipment.service.changeStatus(issueReverseUnit.id, "lost", actor.id, "потеря до сторно выдачи");
+    const issueLoss = (await equipment.service.listProblems()).find((problem) => problem.kind === "unit_lost" && problem.refs.unitId === issueReverseUnit.id);
+    await wiring.operations.service.reverse(issueDoc.id, actor.id);
+    expect((await equipment.service.listProblems()).some((problem) => problem.id === issueLoss!.id)).toBe(true);
+  });
+
   it("reopens a completed warehouse turnover when the operation moves back", async () => {
     const actor = await makeTech("Turnover rollback");
     const client = await wiring.projects.service.createClient({ name: `Turnover ${Date.now()}` });
@@ -994,9 +1044,15 @@ describe("Tech pickup/return → некомплект", () => {
     // Repair cycle
     const repair = await equipment.service.openRepair({ unitId: unit.id, problem: "Не зажигается", vendor: "RepairCo", estCostEUR: 50, actorId: tech.id });
     expect((await equipment.service.getUnit(unit.id))?.status).toBe("in_repair");
+    const staleRepairLoss = (await pool.query<{ id: string }>(
+      `INSERT INTO equipment.problems (kind, severity, title, detail, refs)
+       VALUES ('unit_lost','critical',$1,$2,$3) RETURNING id`,
+      [`Утеря: ${unit.assetTag}`, "устаревшая запись для проверки восстановления", JSON.stringify({ unitId: unit.id })]
+    )).rows[0]!;
     const closed = await equipment.service.closeRepair(repair.id, { costEUR: 60, resolution: "Заменён драйвер", outcome: "repaired", actorId: tech.id });
     expect(closed.status).toBe("closed");
     expect((await equipment.service.getUnit(unit.id))?.status).toBe("in_stock");
+    expect((await equipment.service.listProblems()).some((problem) => problem.id === staleRepairLoss.id)).toBe(false);
     expect(await equipment.service.unitRepairCostEUR(unit.id)).toBe(60);
     expect((await equipment.service.listRepairs(unit.id)).length).toBe(1);
     // can't close twice
@@ -1011,6 +1067,13 @@ describe("Tech pickup/return → некомплект", () => {
     const back = await equipment.service.returnFromContractor(ho.id, { actorId: tech.id });
     expect(back.status).toBe("returned");
     expect((await equipment.service.getUnit(unit.id))?.status).toBe("in_stock");
+
+    await equipment.service.sendToContractor({ unitId: unit.id, contractorId: contractor.id, reason: "повторная субаренда", actorId: tech.id });
+    await equipment.service.changeStatus(unit.id, "lost", tech.id, "потерян у подрядчика");
+    const contractorLoss = (await equipment.service.listProblems()).find((problem) => problem.kind === "unit_lost" && problem.refs.unitId === unit.id);
+    const openHandover = (await equipment.service.listOpenHandovers()).find((item) => item.unitId === unit.id);
+    await equipment.service.returnFromContractor(openHandover!.id, { actorId: tech.id });
+    expect((await equipment.service.listProblems()).some((problem) => problem.id === contractorLoss!.id)).toBe(false);
 
     // Journal recorded the whole cycle.
     const journal = (await equipment.service.getUnitJournal(unit.id)).map((j) => j.action);
@@ -1759,8 +1822,14 @@ describe("Tech pickup/return → некомплект", () => {
     await wiring.equipment.service.installUnit(unit.id, venue.id, actor.id);
     expect(await wiring.equipment.service.getUnit(unit.id)).toEqual(expect.objectContaining({ status: "installed", warehouseId: null, installedVenueId: venue.id }));
     expect((await wiring.equipment.service.listUnits({ warehouseId: target.id })).some(item => item.id === unit.id)).toBe(false);
+    const staleInstallLoss = (await pool.query<{ id: string }>(
+      `INSERT INTO equipment.problems (kind, severity, title, detail, refs)
+       VALUES ('unit_lost','critical',$1,$2,$3) RETURNING id`,
+      [`Утеря: ${unit.assetTag}`, "устаревшая запись для проверки снятия инсталляции", JSON.stringify({ unitId: unit.id })]
+    )).rows[0]!;
     await wiring.equipment.service.uninstallUnit(unit.id, source.id, actor.id);
     expect(await wiring.equipment.service.getUnit(unit.id)).toEqual(expect.objectContaining({ status: "in_stock", warehouseId: source.id, installedVenueId: null }));
+    expect((await wiring.equipment.service.listProblems()).some((problem) => problem.id === staleInstallLoss.id)).toBe(false);
   });
 });
 
