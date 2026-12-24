@@ -1,4 +1,6 @@
-import { useRef, useState } from "react";
+import { StageCanvas } from "./StageCanvas.tsx";
+import { defaultPlotLayers } from "./plotLayers.ts";
+import { useEffect, useRef, useState } from "react";
 import { Plans } from "@sever/contracts";
 import { VenuePreview } from "./VenuePlans.tsx";
 import { useProjectVenue, useCreatePlan, usePlanFiles } from "./hooks.ts";
@@ -17,6 +19,10 @@ export function PlanFiles({ projectId, plan, canUpdate,snapshot }: { snapshot?:P
   const [error, setError] = useState("");
   const {catalog,preview,delivery,telegram}=usePlanFiles();
   const availabilityWindow=telegram?delivery.data?.availabilityWindow:catalog.data?.availabilityWindow;
+  const summary=useRef<HTMLParagraphElement>(null);
+  useEffect(()=>{
+    if(preview.data) summary.current?.scrollIntoView?.({block:"start"});
+  },[preview.data]);
   const sending = telegram && delivery.isPending;
   function deliver(document: Plans.DocumentRequest) {
     if (telegram) {
@@ -78,7 +84,7 @@ export function PlanFiles({ projectId, plan, canUpdate,snapshot }: { snapshot?:P
       }} />
       <button type="button" className="plan-file-button" disabled={create.isPending} onClick={() => input.current?.click()}>Выбрать файл</button>
       {file && <>
-        <p>{file.name} · элементов {file.elements.length}</p>
+        <p ref={summary}>{file.name} · элементов {file.elements.length}</p>
         {file.elements.some(e => e?.kind === "fixture") && <p>
           Без адреса DMX · {file.elements.filter(e => e?.kind === "fixture" && !e.attrs?.dmxAddress).length}
           <br/>Без режима · {file.elements.filter(e => e?.kind === "fixture" && !e.attrs?.dmxMode && !e.attrs?.mode).length}
@@ -86,6 +92,7 @@ export function PlanFiles({ projectId, plan, canUpdate,snapshot }: { snapshot?:P
         {preview.isPending && <p>Проверяем модели и режимы…</p>}
         {preview.error && <p role="alert">{preview.error.message}</p>}
         {preview.data && <>
+          {!preview.data.errors.length && <ImportPreview file={file}/>}
           <p>Сопоставлено с каталогом · {preview.data.matched}</p>
           {preview.data.errors.map((msg,i)=><p role="alert" key={i}>{msg}</p>)}
           {!!preview.data.warnings.length && <details><summary>Предупреждения · {preview.data.warnings.length}</summary>
@@ -102,4 +109,19 @@ export function PlanFiles({ projectId, plan, canUpdate,snapshot }: { snapshot?:P
       </>}
     </dialog>
   </>;
+}
+
+function ImportPreview({file}:{file:Plans.PlanFile}){
+  const elements=file.elements.map(e=>({
+    planId:"preview",createdAt:"",rotation:0,w:null,h:null,modelId:null,unitId:null,
+    fromId:null,toId:null,attrs:null,...e
+  }));
+  const plan={...file,createdAt:"",id:"preview",venueId:null,projectId:"",version:0,isCurrent:false,elements};
+  const links=elements.filter(e=>e.kind==="cable");
+  const quantity=links.reduce((n,e)=>n+(e.attrs?.cableQuantity??1),0);
+  return <div className="import-preview">
+    <p>Приборы · {elements.filter(e=>e.kind==="fixture").length} · Связи · {links.length} · Кабели · {quantity}</p>
+    <StageCanvas preview plan={plan} elements={elements} models={[]} visible={defaultPlotLayers()} editable={false}
+      selectedId={null} onDrag={()=>{}} onDrop={()=>{}} onSelect={()=>{}}/>
+  </div>;
 }

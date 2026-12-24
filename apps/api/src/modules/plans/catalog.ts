@@ -1,3 +1,4 @@
+import { validatePlanGeometry } from "./validation.js";
 import { AppSettings } from "@sever/contracts";
 import type { Equipment, Plans } from "@sever/contracts";
 
@@ -94,6 +95,37 @@ export function checkFile(file:Plans.PlanFile, catalog:Plans.PlanCatalog):Plans.
     attrs.dmxChannels=pair.channels;
     if (attrs.dmxAddress!=null && attrs.dmxAddress+pair.channels-1>512)
       errors.push(tag+": режим выходит за адрес 512");
+  }
+  const fixtureIds=new Set<string>();
+  const slots=new Map<string,string>();
+  for(const e of file.elements){
+    try {
+      validatePlanGeometry({stage_w:file.stageW,stage_h:file.stageH},e);
+    } catch(error) {
+      errors.push(e.id+": "+(error as Error).message);
+    }
+    const attrs=e.attrs??{};
+    if(attrs.dmxMode && attrs.mode && attrs.dmxMode!==attrs.mode) warnings.push(e.id+": mode и dmxMode различаются, используется dmxMode");
+    if(attrs.plotRole && e.kind!=="label" && e.kind!=="truss") warnings.push(e.id+": роль разметки не применяется к оборудованию");
+    if(e.kind!=="fixture") continue;
+    const id=String(attrs.fixtureId??"").trim();
+    if(id && fixtureIds.has(id)) warnings.push(e.id+": повторяется fixtureId "+id);
+    if(id) fixtureIds.add(id);
+    const {dmxAddress:start,dmxUniverse:u,dmxChannels:n}=attrs;
+    if(!start || !u || !n) warnings.push(e.id+": неполный DMX (universe, адрес или канальность)");
+    if(!start || !u) continue;
+    const end=start+(n??1)-1;
+    if(end>512) warnings.push(e.id+": диапазон DMX выходит за 512");
+    const seen=new Set<string>();
+    for(let ch=start;ch<=Math.min(end,512);ch++){
+      const slot=u+"/"+ch;
+      const first=slots.get(slot);
+      if(first && !seen.has(first)){
+        warnings.push(e.id+" и "+first+": пересечение DMX U"+slot);
+        seen.add(first);
+      }
+      if(!first) slots.set(slot,e.id);
+    }
   }
   return {errors,warnings,matched};
 }

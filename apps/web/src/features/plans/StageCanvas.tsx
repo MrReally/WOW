@@ -1,15 +1,18 @@
+import { createPortal } from "react-dom";
+import { symbolFor, uvPar } from "./plotLayers.ts";
 import { DeviceMark, FloorMark, fohCode, floorOrder, ink, universe } from "./drawing.tsx";
 import { FixtureSheet } from "./FixtureSheet.tsx";
 import { PowerPointSheet } from "./PowerPointSheet.tsx";
 import { plotLayer, type PlotLayer } from "./plotLayers.ts";
 import "./drawing.css";
-import { useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Equipment, Plans } from "@sever/contracts";
 import { elementLabel, LAYER_COLOR, stageSymbol } from "./planUtils.ts";
 
 
 
 interface Props {
+  preview?:boolean;
   plan: Plans.PlanDTO;
   elements: Plans.PlanElementDTO[]; // may be a local (optimistic) copy
   visible: ReadonlySet<PlotLayer>;
@@ -55,7 +58,7 @@ function Marker({ el, model, color, selected, muted }: { el: Plans.PlanElementDT
   );
 }
 
-export function StageCanvas({ plan, elements: raw, visible, editable, selectedId, onSelect, onDrag, onDrop, models }: Props) {
+export function StageCanvas({ preview=false, plan, elements: raw, visible, editable, selectedId, onSelect, onDrag, onDrop, models }: Props) {
   // Project only the canvas in edit mode. The inspector and saves keep the
   // original element ids, endpoints and coordinates, including during a drag.
   const layout = useMemo(() => editable ? Plans.planLayout(plan) : null, [editable, plan]);
@@ -91,6 +94,7 @@ export function StageCanvas({ plan, elements: raw, visible, editable, selectedId
   const [sheet, setSheet] = useState<string | null>(null);
   const [active, setActive] = useState(0);
   const openDevice = (id: string) => {
+    if(preview) return;
     onSelect(id);
     setSheet(id);
   };
@@ -99,46 +103,83 @@ export function StageCanvas({ plan, elements: raw, visible, editable, selectedId
     const point = byId.get(id);
     const box = viewport.current;
     if (!point || !box) return;
-    const next = Math.max(zoom, detailed ? 2 : 1);
+    const next = Math.max(zoom, detailed ? Math.min(8,Math.max(2,1/(fit||1))) : 1);
     setZoom(next);
     requestAnimationFrame(() => box.scrollTo(
-      box.scrollWidth * point.x / plan.stageW - box.clientWidth/2,
-      box.scrollHeight * point.y / plan.stageH - box.clientHeight/3));
+      width*next*point.x/plan.stageW - box.clientWidth/2,
+      height*next*point.y/plan.stageH - box.clientHeight/3));
   };
   const groups = [...new Set([...devices.filter(shown), ...cables].map(universe).filter(Boolean))].sort((a,b) => a-b);
   const highlight = groups.includes(active) ? active : 0;
   const powerPoint = sheet === null ? undefined : points.find(e => e.id === sheet && e.kind === "power");
   const viewport = useRef<HTMLDivElement>(null);
-  const scale = (next: number) => {
-    const box = viewport.current!;
-    const left = (box.scrollLeft + box.clientWidth/2) * next/zoom - box.clientWidth/2;
-    const top = (box.scrollTop + Math.min(box.clientHeight,box.scrollHeight)/2) * next/zoom - box.clientHeight/2;
+  const [full,setFull]=useState(false);
+  const [size,resize]=useState({w:0,h:0});
+  const pan=useRef<{x:number;y:number;left:number;top:number}|null>(null);
+  useLayoutEffect(()=>{
+    const box=viewport.current!;
+    const measure=()=>resize({w:box.clientWidth,h:box.clientHeight});
+    measure();
+    if(typeof ResizeObserver==="undefined") return;
+    const observer=new ResizeObserver(measure);
+    observer.observe(box);
+    return ()=>observer.disconnect();
+  },[full]);
+  useLayoutEffect(()=>{
+    if(!full) return;
+    const old=document.body.style.overflow;
+    document.body.style.overflow="hidden";
+    const escape=(e:KeyboardEvent)=>{if(e.key==="Escape" && !document.querySelector("dialog[open]")) setFull(false)};
+    window.addEventListener("keydown",escape);
+    return ()=>{document.body.style.overflow=old;window.removeEventListener("keydown",escape)};
+  },[full]);
+  const fit=Math.min(size.w/plan.stageW,size.h/plan.stageH);
+  const width=plan.stageW*fit, height=plan.stageH*fit;
+  const offset=(space:number,length:number)=>Math.max(0,(space-length)/2);
+  const scale=(next:number)=>{
+    const box=viewport.current!;
+    const center=(space:number,length:number,scroll:number)=>
+      (scroll+space/2-offset(space,length*zoom))*next/zoom-space/2;
+    const x=center(size.w,width,box.scrollLeft), y=center(size.h,height,box.scrollTop);
     setZoom(next);
-    requestAnimationFrame(() => box.scrollTo(left,top));
+    requestAnimationFrame(()=>box.scrollTo(x,y));
   };
-
-
-  return (
-    <div className="plot">
+  const pars=devices.filter(e=>shown(e)&&symbolFor(e)==="par");
+  const content=(
+    <div className={full?"plot plot-expanded":"plot"}>
     <div className="plot-tools">
       {plan.baseVersion && <small>Основа v{plan.baseVersion} · закреплена</small>}
-      {!editable && devices.length > 0 && <button onClick={() => setSheet("")}>Монтаж · {devices.filter(e => e.mounted).length}/{devices.length}</button>}
+      {!preview && !editable && devices.length > 0 && <button onClick={() => setSheet("")}>Монтаж · {devices.filter(e => e.mounted).length}/{devices.length}</button>}
       <button aria-label="Уменьшить" disabled={zoom === 1} onClick={() => scale(Math.max(1,zoom/2))}>−</button>
       <button aria-label="Вся схема" onClick={() => scale(1)}>{Number(zoom.toFixed(1))}×</button>
       <button aria-label="Увеличить" disabled={zoom === 8} onClick={() => scale(Math.min(8,zoom*2))}>+</button>
+      {!preview && <button aria-label={full?"Свернуть":"На весь экран"} onClick={()=>{setFull(!full);setZoom(1)}}>{full?"✕":"⛶"}</button>}
     </div>
-    {!!groups.length && <div className="plot-universes">
+    {(groups.length>0 || pars.length>0) && <div className="plot-universes">
+      {pars.some(e=>!uvPar(e)) && <small style={{color:"var(--plot-audio)"}}>● PAR</small>}
+      {pars.some(uvPar) && <small style={{color:"var(--plot-u2)"}}>◎ PAR UV</small>}
       {groups.map(u => <button key={u} aria-pressed={active === u} style={{color:ink(u)}} onClick={() => setActive(active === u ? 0 : u)}>● U{u}</button>)}
     </div>}
     <div ref={viewport} className="plot-scroll"
+      onPointerDown={e=>{
+        if(editable || zoom===1 || e.pointerType!=="mouse" || e.button!==0) return;
+        pan.current={x:e.clientX,y:e.clientY,left:e.currentTarget.scrollLeft,top:e.currentTarget.scrollTop};
+      }}
+      onPointerMove={e=>{
+        const start=pan.current;
+        if(!start || !e.buttons || Math.hypot(e.clientX-start.x,e.clientY-start.y)<4) return;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        e.currentTarget.scrollTo(start.left+start.x-e.clientX,start.top+start.y-e.clientY);
+      }}
+      onPointerUp={()=>{pan.current=null}} onPointerCancel={()=>{pan.current=null}}
       onTouchStart={event => {
         const [a,b] = Array.from(event.touches);
         if (editable || !a || !b) return;
         const rect = event.currentTarget.getBoundingClientRect();
         pinch.current = {
           distance: Math.max(1, Math.hypot(a.clientX-b.clientX, a.clientY-b.clientY)), zoom,
-          x: event.currentTarget.scrollLeft+(a.clientX+b.clientX)/2-rect.left,
-          y: event.currentTarget.scrollTop+(a.clientY+b.clientY)/2-rect.top,
+          x: event.currentTarget.scrollLeft-offset(size.w,width*zoom)+(a.clientX+b.clientX)/2-rect.left,
+          y: event.currentTarget.scrollTop-offset(size.h,height*zoom)+(a.clientY+b.clientY)/2-rect.top,
         };
       }}
       onTouchMove={event => {
@@ -160,7 +201,7 @@ export function StageCanvas({ plan, elements: raw, visible, editable, selectedId
       ref={svgRef}
       textAnchor="middle"
       viewBox={`0 0 ${plan.stageW} ${plan.stageH}`}
-      style={{ width: zoom*100+"%", maxWidth: "none", display: "block", background: "transparent", border: 0, touchAction: editable ? "none" : "pan-x pan-y" }}
+      style={{ width:width*zoom,height:height*zoom,marginLeft:offset(size.w,width*zoom),marginTop:offset(size.h,height*zoom), maxWidth: "none", display: "block", background: "transparent", border: 0, touchAction: editable ? "none" : "pan-x pan-y" }}
       onPointerMove={(e) => {
         if (!dragging) return;
         const { x, y } = toStage(e.clientX, e.clientY);
@@ -250,7 +291,7 @@ export function StageCanvas({ plan, elements: raw, visible, editable, selectedId
               }
             }}
           >
-            {detailed || el.kind === "power" ? <g transform={`translate(${el.x} ${el.y}) rotate(${el.rotation})`}>
+            {detailed || symbolFor(el)==="par" || el.kind === "power" ? <g transform={`translate(${el.x} ${el.y}) rotate(${el.rotation})`}>
               <title>{el.label}</title>
               {highlightedId === el.id && <circle r={31} fill="none" stroke="var(--plot-text)" strokeWidth={3}/>}
               <DeviceMark e={el} code={String(el.attrs?.fixtureId ?? (devices.findIndex(d => d.id === el.id)+1))}/>
@@ -267,4 +308,5 @@ export function StageCanvas({ plan, elements: raw, visible, editable, selectedId
       : <FixtureSheet key={plan.id} plan={plan} devices={devices} models={models} initial={sheet} close={() => setSheet(null)} focus={locate}/> )}
     </div>
   );
+  return full ? createPortal(content,document.body) : content;
 }

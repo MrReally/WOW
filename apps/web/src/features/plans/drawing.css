@@ -28,7 +28,7 @@
   display: flex; align-items: center; gap: 8px;
 }
 .plot-tools, .plot-universes { padding: 0 0 8px; overflow-x: auto; scrollbar-width: none; }
-.plot-tools { justify-content: flex-end; }
+.plot-tools { justify-content: safe flex-end; }
 .plot-universes { padding: 0 0 10px; }
 .plot button, .fixture-sheet input {
   font: inherit; font-size: 14px; font-weight: 650; color: inherit; background: var(--plot-panel);
@@ -42,7 +42,7 @@
 .plot button:disabled { opacity: .5; }
 .plot-universes button { background: color-mix(in srgb, currentColor 9%, var(--s-grid-bg)); font-size: 13px; min-height: 32px; padding: 5px 12px; }
 .plot-scroll {
-  overflow: auto; max-height: 76dvh; border-radius: var(--radius-cta);
+  overflow: auto; height: 76dvh; overflow-anchor:none; user-select:none; border-radius: var(--radius-cta);
   background: repeating-linear-gradient(0deg,var(--s-grid-line) 0 1px,transparent 1px 24px),
     repeating-linear-gradient(90deg,var(--s-grid-line) 0 1px,transparent 1px 24px),var(--plot-bg);
   box-shadow: inset 0 0 0 1px var(--separator-strong);
@@ -116,3 +116,10 @@
   .plot-filters { gap: 4px; }
   .plot-power-data dd { overflow-wrap: anywhere; }
 }
+.plot-universes small { white-space:nowrap; font-weight:650 }
+.plot-expanded { position:fixed; inset:0; z-index:1000; display:flex; flex-direction:column; border-radius:0; background:var(--plot-bg); padding-top:max(10px,env(safe-area-inset-top)); padding-bottom:max(10px,env(safe-area-inset-bottom)) }
+.plot-expanded .plot-scroll { flex:1; min-height:0 }
+.plot-expanded .plot-tools,.plot-expanded .plot-universes { flex:none }
+@media(max-width:440px){.plot-tools {gap:4px}.plot-tools button {padding-inline:7px}}
+
+.import-preview .plot-scroll {height: min(40dvh,340px)}

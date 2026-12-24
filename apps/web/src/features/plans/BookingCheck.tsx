@@ -1,3 +1,4 @@
+import { AppSettings } from "@sever/contracts";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { Equipment, Plans, Projects } from "@sever/contracts";
@@ -7,7 +8,7 @@ import { bookingPeriods, reconcile } from "./reconcile.ts";
 import "./booking-check.css";
 
 type Period = ReturnType<typeof bookingPeriods>[number];
-const date = (value:string) => new Date(value).toLocaleString("ru-RU",{dateStyle:"short",timeStyle:"short"});
+const date = (value:string) => new Date(value).toLocaleString("ru-RU",{dateStyle:"short",timeStyle:"short",timeZone:AppSettings.SEVER_TIME_ZONE});
 
 function Shortage({projectId,model,qty,period:p}:{projectId:string;model:Equipment.EquipmentModelDTO;qty:number;period:Period}) {
   const [choice, choose]=useState("");
@@ -26,7 +27,7 @@ function Shortage({projectId,model,qty,period:p}:{projectId:string;model:Equipme
   return <div className="booking-row">
     <strong>{model.name}</strong> · на схеме {qty}, забронировано {p.total}
     {start && end ? <>
-      <small>{date(start)} — {date(end)}</small>
+      <small>{date(start)} — {date(end)} · Белград</small>
       {p.choices.length>1 && <select aria-label="Строка брони" value={choice} onChange={e=>choose(e.target.value)}>
         <option value="">Выберите строку</option>
         {p.choices.map(r=><option key={r.id} value={r.id}>× {r.qty} · {r.id.slice(0,6)}</option>)}

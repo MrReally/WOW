@@ -23,17 +23,36 @@ export function symbolFor(e: Element) {
 }
 
 
-export type PlotLayer = Plans.PlanLayer | "other";
+// Explicit roles win. Only recognize known legacy labels on the matching symbol.
+export function plotRole(e: Element) {
+  if(e.kind!=="label" && e.kind!=="truss") return;
+  if(e.attrs?.plotRole) return e.attrs.plotRole;
+  const name=e.label.trim();
+  const symbol=symbolFor(e);
+  if(e.kind==="truss" || (symbol==="zone" && /^кулиса.*подвес/iu.test(name))) return "rig";
+  if(symbol==="waypoint" && /^dmx[- ]?(usb|out)(?:$|[ /])/i.test(name)) return "source";
+  if(/^(?:light )?foh$/i.test(name) || (symbol==="zone" && /^(?:консоль|ноутбук(?: *\/ *контроллер)?|устройство) FOH$/iu.test(name))) return "foh";
+  if(symbol==="zone" && /^(кулиса|AC|open space)$/iu.test(name)) return "architecture";
+}
+
+export function uvPar(e:Element){
+  return symbolFor(e)==="par" && (typeof e.attrs?.uv==="boolean" ? e.attrs.uv :
+    /uv\b|ультрафиолет/iu.test(String(e.attrs?.modelName??"")+" "+e.label));
+}
+
+export type PlotLayer = Plans.PlanLayer | "other" | "rig" | "foh";
 
 export const plotFilters: { id: PlotLayer; label: string; layers: PlotLayer[] }[] = [
   { id: "light", label: "Свет", layers: ["light"] },
   { id: "dmx", label: "DMX", layers: ["dmx"] },
   { id: "sound", label: "Звук", layers: ["sound", "audio"] },
   { id: "power", label: "Питание", layers: ["power"] },
+  { id: "rig", label: "Подвес", layers: ["rig"] },
+  { id: "foh", label: "FOH", layers: ["foh"] },
   { id: "other", label: "Другое", layers: ["other"] },
 ];
 
-export const defaultPlotLayers = () => new Set<PlotLayer>(["light", "dmx", "sound", "audio", "power"]);
+export const defaultPlotLayers = () => new Set<PlotLayer>(["light", "dmx", "sound", "audio", "power", "rig", "foh"]);
 
 export function togglePlotFilter(current: Set<PlotLayer>, layers: PlotLayer[]) {
   const next = new Set(current);
@@ -57,6 +76,10 @@ export function sellerPlace(e: Element) {
 }
 
 export function plotLayer(e: Element): PlotLayer | "base" | "waypoint" {
+  const role=plotRole(e);
+  if(role==="architecture") return "base";
+  if(role==="rig" || role==="foh") return role;
+  if(role==="source") return "dmx";
   if (sellerPlace(e)) return "other";
   if (e.kind !== "label") return e.kind === "power" ? "power" : e.layer;
   const symbol = symbolFor(e);

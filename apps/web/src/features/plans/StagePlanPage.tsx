@@ -133,7 +133,7 @@ export function StagePlanPage() {
             )}
           </Card>
 
-          <PlotFilters visible={visible} toggle={layers => setVisible(current => togglePlotFilter(current, layers))} />
+          <PlotFilters elements={elements} visible={visible} toggle={layers => setVisible(current => togglePlotFilter(current, layers))} />
 
           <StageCanvas key={data.id+data.zoneId}
             plan={data}
@@ -272,7 +272,7 @@ export function ElementInspector({ venueMode, element, elements, models, units, 
   const unit = units.find((item) => item.id === element.unitId);
   const devices = elements.filter((item) => item.kind !== "cable");
   const place = sellerPlace(element);
-  const layerLabel = plotLayer(element) === "other" ? "Другое" : LAYER_LABEL[element.layer];
+  const layerLabel = plotLayer(element)==="rig"?"Подвес":plotLayer(element)==="foh"?"FOH":plotLayer(element)==="base"?"Архитектура":plotLayer(element) === "other" ? "Другое" : LAYER_LABEL[element.layer];
   const isCable = element.kind === "cable";
   const cable = isCable ? cableAttrs(model) : null;
   const setAttr = (key: string, value: string) => setAttrs((current) => ({ ...current, [key]: value }));

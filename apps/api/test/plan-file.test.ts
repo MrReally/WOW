@@ -1,3 +1,5 @@
+import { Plans } from "@sever/contracts";
+import { checkFile } from "../src/modules/plans/catalog.js";
 import { describe, expect, it } from "vitest";
 import { planFileSchema } from "../src/modules/plans/routes.js";
 
@@ -22,4 +24,18 @@ describe("SEVER plan v1", () => {
   ])("rejects invalid plan %j", patch => {
     expect(planFileSchema.safeParse({ ...file, ...patch }).success).toBe(false);
   });
+});
+
+it("checks the example chain and reports duplicate IDs and DMX collisions without rotating fixtures",()=>{
+  const plan=planFileSchema.parse(Plans.template) as Plans.PlanFile;
+  const fixtures=plan.elements.filter(e=>e.kind==="fixture");
+  expect(fixtures.map(e=>e.rotation)).toEqual([0,180]);
+  expect(plan.elements.filter(e=>e.kind==="cable" && e.layer==="dmx").map(e=>[e.fromId,e.toId]))
+    .toEqual([["USB","J"],["J","F1"],["F1","F2"]]);
+  fixtures[0]!.rotation=90;
+  Object.assign(fixtures[1]!.attrs!,{fixtureId:101,dmxAddress:16});
+  const result=checkFile(plan,{format:"sever.catalog.v1",models:[]});
+  expect(result.warnings.join(" ")).toContain("пересечение DMX");
+  expect(result.warnings.join(" ")).toContain("fixtureId");
+  expect(fixtures[0]!.rotation).toBe(90);
 });

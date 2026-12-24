@@ -81,7 +81,7 @@ export function ProjectStagePlanTab({ project }: { project: Projects.ProjectDTO 
     </div>
     <div className="bo2-plan-bar bo2-plan-bar--layers">
       <span className="bo2-plan-label">{t("bo2.plan.layers")}</span>
-      <PlotFilters visible={visible} toggle={layers => setVisible(current => togglePlotFilter(current, layers))} />
+      <PlotFilters elements={elements} visible={visible} toggle={layers => setVisible(current => togglePlotFilter(current, layers))} />
     </div>
     <div className="bo2-plan-body">
       <div className="bo2-plan-canvas">
@@ -96,7 +96,7 @@ export function ProjectStagePlanTab({ project }: { project: Projects.ProjectDTO 
           <h3>{t("bo2.plan.element")}</h3>
           {selected && symbol ? <>
             <strong className="bo2-plan-name">{elementLabel(selected, modelOf(selected.modelId))}</strong>
-            <span className="bo2-plan-layer">{t("bo2.plan.layer")} «{plotLayer(selected) === "other" ? "Другое" : LAYER_LABEL[selected.layer]}»</span>
+            <span className="bo2-plan-layer">{t("bo2.plan.layer")} «{plotLayer(selected)==="rig"?"Подвес":plotLayer(selected)==="foh"?"FOH":plotLayer(selected)==="base"?"Архитектура":plotLayer(selected) === "other" ? "Другое" : LAYER_LABEL[selected.layer]}»</span>
             <dl>
               <dt>{t("bo2.plan.position")}</dt><dd>{Math.round(selected.x)} × {Math.round(selected.y)}</dd>
               {selected.kind !== "cable" && <><dt>{t("bo2.plan.size")}</dt><dd>{selected.w ?? symbol.width} × {selected.h ?? symbol.height}</dd></>}

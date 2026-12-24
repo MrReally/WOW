@@ -12,6 +12,8 @@ import { requirePermission, verifyTelegramInitData } from "../../core/auth.js";
 const layerEnum = z.enum(PLAN_LAYERS as [string, ...string[]]);
 const kindEnum = z.enum(["fixture", "truss", "power", "audio", "label", "cable"]);
 const attrsSchema = z.object({
+  plotRole:z.enum(["architecture","rig","foh","source"]).optional(),
+  uv:z.boolean().optional(),
   dmxMode: z.string().max(100).optional(),
   modelName: z.string().max(160).optional(),
   symbol: z.enum(["bar", "par", "spot", "wash", "wall", "table", "chair", "column", "zone", "waypoint", "window", "stairs"]).optional(),

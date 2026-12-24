@@ -23,7 +23,8 @@ it.skipIf(process.env.ZONE_QA!=="1")("legacy projection, four zones, revisions, 
   const legacy=await service.getPlan(old.rows[0].id);
   expect(legacy?.zones).toHaveLength(1);
   expect(legacy?.elements[0]?.zoneId).toBe("main");
-  let p=await service.createPlan({...Plans.template,projectId});
+  const legacyFile={...Plans.template,elements:Plans.template.elements.slice(0,4)};
+  let p=await service.createPlan({...legacyFile,projectId});
   for(const name of ["B","C","D"]) p=await service.changeZone(p.id,{action:"add",name,stageW:1100,stageH:900});
   expect(p.zones).toHaveLength(4);
   const zoneId=p.zones![1]!.id;
@@ -32,7 +33,7 @@ it.skipIf(process.env.ZONE_QA!=="1")("legacy projection, four zones, revisions, 
   await service.moveElements(p.id,[{id:e.id,x:950,y:25}]);
   await service.updateElement(e.id,{label:"K10 B"});
   await expect(service.addElement({planId:p.id,zoneId,layer:"dmx",kind:"cable",label:"",x:0,y:0,fromId:e.id,toId:p.elements[0]!.id})).rejects.toThrow();
-  const next=await service.createPlan({...Plans.template,projectId,planId:p.id,zoneId:p.zones![2]!.id});
+  const next=await service.createPlan({...legacyFile,projectId,planId:p.id,zoneId:p.zones![2]!.id});
   expect(next.version).toBe(2);
   expect(Plans.zoneView(next,zoneId).elements[0]).toMatchObject({mounted:true,label:"K10 B",x:950});
   expect(Plans.zoneView(next).elements).toHaveLength(4);

@@ -15,6 +15,8 @@ export type PlanElementKind = "fixture" | "truss" | "power" | "audio" | "label" 
 
 /** All values are entered manually; totals in the UI are derived from them. */
 export interface PlanElementAttrs extends Record<string, unknown> {
+  plotRole?: "architecture"|"rig"|"foh"|"source";
+  uv?: boolean;
   note?: string;
   dmxUniverse?: number;
   dmxAddress?: number;
@@ -216,17 +218,25 @@ export interface PlansService {
 // Shared by browser downloads and private bot documents.
 export const template: PlanFile = {
   format: "sever.plan.v1",
-  instructions: "Верни только JSON по образцу. 1 единица = 1 см. Начало сверху слева, X вправо, Y вниз. stageW и stageH целые. x,y — центр, w,h — размеры, rotation — градусы по часовой стрелке. До 2 знаков после запятой. Уникальный id из латиницы, цифр, _ и -. Виды kind: fixture, truss, audio, power, label, cable. Слои layer: light, sound, power, audio, dmx. Только cable имеет fromId и toId со ссылками на узлы, слой power, audio или dmx. DMX: universe 1–64, адреса 1–512. На элементе указывай modelId из каталога (UUID модели). id — отдельный уникальный ID объекта схемы. Не передавай unitId. Для выбранного режима скопируй название и число каналов из dmxModes. Пустой массив означает, что режимы не указаны. В attrs прибора укажи modelName (точное имя в каталоге для фото), fixtureId, dmxMode, dmxChannels, dmxUniverse, dmxAddress. Для геометрии используй label с w,h и attrs.symbol (wall, window, column, table, chair, stairs, zone), для поворотов кабеля — waypoint, для света — bar, par, spot, wash. Укажи dmxUniverse также в attrs кабелей. Не выдумывай неизвестные параметры. До 1000 элементов.",
+  instructions: "Верни только JSON по образцу. 1 единица = 1 см. Начало сверху слева, X вправо, Y вниз. stageW и stageH целые. x,y — центр, w,h — размеры, rotation — градусы по часовой стрелке. Луч при 0° направлен вправо (+X), 90° вниз (+Y), 180° влево, 270° вверх. Для света внутрь зала слева ставь 0°, справа 180°. attrs.uv — наличие UV у PAR. Для label используй attrs.plotRole: architecture (архитектура), rig (подвес), foh (пульт), source (источник DMX). Промежуточная точка — symbol waypoint без роли. Пример DMX: USB → J → F1 → F2. До 2 знаков после запятой. Уникальный id из латиницы, цифр, _ и -. Виды kind: fixture, truss, audio, power, label, cable. Слои layer: light, sound, power, audio, dmx. Только cable имеет fromId и toId со ссылками на узлы, слой power, audio или dmx. DMX: universe 1–64, адреса 1–512. На элементе указывай modelId из каталога (UUID модели). id — отдельный уникальный ID объекта схемы. Не передавай unitId. Для выбранного режима скопируй название и число каналов из dmxModes. Пустой массив означает, что режимы не указаны. В attrs прибора укажи modelName (точное имя в каталоге для фото), fixtureId, dmxMode, dmxChannels, dmxUniverse, dmxAddress. Для геометрии используй label с w,h и attrs.symbol (wall, window, column, table, chair, stairs, zone), для поворотов кабеля — waypoint, для света — bar, par, spot, wash. Укажи dmxUniverse также в attrs кабелей. Не выдумывай неизвестные параметры. До 1000 элементов.",
   name: "Сцена 8 × 6 м",
   stageW: 800,
   stageH: 600,
   elements: [
-    { id: "T1", kind: "truss", layer: "light", label: "Ферма", x: 400, y: 80, w: 600, h: 20 },
-    { id: "F1", modelId: null, kind: "fixture", layer: "light", label: "Spot 101", x: 200, y: 120, rotation: 30,
-      attrs: { modelName: "Spot", symbol: "spot", fixtureId: 101, dmxMode: "Standard", z: 500, dmxUniverse: 1, dmxAddress: 1, dmxChannels: 16, powerW: 200, requiredOutlets: 1 } },
+    { id: "T1", kind: "truss", layer: "light", label: "Ферма", x: 400, y: 60, w: 600, h: 24, attrs:{plotRole:"rig"} },
+    { id: "F1", modelId: null, kind: "fixture", layer: "light", label: "PAR 101", x: 200, y: 120, rotation: 0,
+      attrs: { modelName: "PAR", symbol: "par", uv:false, fixtureId: 101, dmxMode: "Standard", z: 500, dmxUniverse: 1, dmxAddress: 1, dmxChannels: 16, powerW: 200, requiredOutlets: 1 } },
     { id: "P1", kind: "power", layer: "power", label: "Питание", x: 100, y: 300,
       attrs: { availableOutlets: 4, maxPowerW: 3500, voltage: 230 } },
     { id: "C1", kind: "cable", layer: "power", label: "Линия", x: 0, y: 0, fromId: "P1", toId: "F1", attrs: { cableLengthM: 5 } },
+    {id:"F2",kind:"fixture",layer:"light",label:"PAR UV",x:600,y:120,rotation:180,
+      attrs:{symbol:"par",uv:true,fixtureId:102,dmxMode:"Standard",dmxUniverse:1,dmxAddress:17,dmxChannels:16}},
+    {id:"FOH",kind:"label",layer:"light",label:"FOH",x:400,y:500,w:220,h:120,attrs:{symbol:"table",plotRole:"foh"}},
+    {id:"USB",kind:"label",layer:"dmx",label:"DMX-USB",x:320,y:460,attrs:{symbol:"waypoint",plotRole:"source",dmxUniverse:1}},
+    {id:"J",kind:"label",layer:"dmx",label:"",x:200,y:460,attrs:{symbol:"waypoint"}},
+    {id:"D1",kind:"cable",layer:"dmx",label:"DMX",x:0,y:0,fromId:"USB",toId:"J",attrs:{dmxUniverse:1,cableLengthM:2}},
+    {id:"D2",kind:"cable",layer:"dmx",label:"DMX",x:0,y:0,fromId:"J",toId:"F1",attrs:{dmxUniverse:1,cableLengthM:5}},
+    {id:"D3",kind:"cable",layer:"dmx",label:"DMX",x:0,y:0,fromId:"F1",toId:"F2",attrs:{dmxUniverse:1,cableLengthM:5}},
   ],
 };
 
@@ -257,6 +267,7 @@ export type DocumentRequest = { kind: "venue"; venueId: ID; version: number } | 
 // Older files encode architecture as labels and route bends as named labels.
 export function venueCopy(file: PlanFile): PlanFile {
   const elements = file.elements.filter(e => {
+    if (e.attrs?.plotRole && e.attrs.plotRole!=="architecture") return false;
     if (e.modelId || e.attrs?.modelName || e.attrs?.temporary || e.attrs?.symbol === "waypoint") return false;
     // Legacy drawings use furniture symbols for built-in counters.
     if (e.kind === "label" && e.attrs?.symbol === "table" && /^(бар|bar)$/i.test(e.label.trim())) return true;
