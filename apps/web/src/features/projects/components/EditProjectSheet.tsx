@@ -34,6 +34,7 @@ export function EditProjectSheet({ open, project, clients, onClose }: Props) {
   const [newVenueAddress, setNewVenueAddress] = useState("");
   const [starts, setStarts] = useState(toLocalInput(project.startsAt));
   const [ends, setEnds] = useState(toLocalInput(project.endsAt));
+  const [rentalDays, setRentalDays] = useState(String(project.rentalDays ?? 1));
   const [dressCodeOptionId, setDressCodeOptionId] = useState(project.dressCodeOptionId ?? "");
   const [dressCodeUniform, setDressCodeUniform] = useState(project.dressCodeUniform);
   const [note, setNote] = useState(project.note ?? "");
@@ -50,6 +51,7 @@ export function EditProjectSheet({ open, project, clients, onClose }: Props) {
       setVenueId(project.venueId ?? "");
       setStarts(toLocalInput(project.startsAt));
       setEnds(toLocalInput(project.endsAt));
+      setRentalDays(String(project.rentalDays ?? 1));
       setDressCodeOptionId(project.dressCodeOptionId ?? "");
       setDressCodeUniform(project.dressCodeUniform);
       setNote(project.note ?? "");
@@ -70,6 +72,7 @@ export function EditProjectSheet({ open, project, clients, onClose }: Props) {
           venueId: venueId || null,
           startsAt: starts ? isoFromLocal(starts) : null,
           endsAt: ends ? isoFromLocal(ends) : null,
+          rentalDays: Math.max(1, Number(rentalDays) || project.rentalDays || 1),
           dressCodeOptionId: dressCodeOptionId || null,
           dressCodeLabel: dressCodes.data?.find(x => x.id === dressCodeOptionId)?.label ?? null,
           dressCodeUniform,
@@ -129,6 +132,10 @@ export function EditProjectSheet({ open, project, clients, onClose }: Props) {
           onChange={(e) => setVenueId(e.target.value)}
           options={[{ value: "", label: "— не выбрана —" }, ...(venues.data ?? []).filter((v) => v.isVenue).map((v) => ({ value: v.id, label: v.name }))]}
         />
+      </Field>
+      <Field label="Расчётный период аренды, дней">
+        <Input type="number" min={1} step={1} value={rentalDays} onChange={(e) => setRentalDays(e.target.value)} />
+        <small className="card__subtitle">Меняется только вручную. Время монтажа, демонтажа и возврата само по себе сумму не пересчитывает.</small>
       </Field>
       <Field label="Формат аренды"><Select value={serviceMode} onChange={e => setServiceMode(e.target.value as Projects.ProjectServiceMode)} options={[
         { value: "full_service", label: "Полный сервис" },

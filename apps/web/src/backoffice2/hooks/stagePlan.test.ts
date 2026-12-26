@@ -11,9 +11,10 @@ describe("stage plan units", () => {
       "p",
       [{ unitId: "b" }],
     );
-    expect(result.map(item => [item.unit.id, item.source, item.placed])).toEqual([["a", "distributed", false], ["b", "on_project", true], ["c", "on_project", false]]);
+    expect(result.map(item => [item.unit.id, item.source, item.placed])).toEqual([["a", "distributed", false], ["b", "on_project", true], ["c", "on_project", false], ["spare", "reserve", false]]);
     expect(unitCandidateLabel(result[1]!)).toBe("T-b · на проекте · уже на схеме");
-    expect(unitCandidateLabel(result[0]!)).toBe("T-a · распределена");
+    expect(unitCandidateLabel(result[0]!)).toBe("T-a · забронирована");
+    expect(unitCandidateLabel(result[3]!)).toBe("T-spare · резерв проекта");
   });
   it("rotates in steps and keeps the angle in range", () => {
     expect(rotatedBy(0, 15)).toBe(15);

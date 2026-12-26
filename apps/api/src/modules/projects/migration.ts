@@ -48,6 +48,15 @@ ALTER TABLE projects.projects ADD COLUMN IF NOT EXISTS series_id uuid;
 ALTER TABLE projects.projects ADD COLUMN IF NOT EXISTS series_occurrence_key text;
 ALTER TABLE projects.projects ADD COLUMN IF NOT EXISTS series_template_version integer;
 ALTER TABLE projects.projects ADD COLUMN IF NOT EXISTS series_baseline jsonb;
+ALTER TABLE projects.projects ADD COLUMN IF NOT EXISTS rental_days integer;
+UPDATE projects.projects
+SET rental_days = GREATEST(1, CEIL(EXTRACT(EPOCH FROM (ends_at - starts_at)) / 86400))::integer
+WHERE rental_days IS NULL AND starts_at IS NOT NULL AND ends_at IS NOT NULL;
+UPDATE projects.projects SET rental_days = 1 WHERE rental_days IS NULL;
+ALTER TABLE projects.projects ALTER COLUMN rental_days SET DEFAULT 1;
+ALTER TABLE projects.projects ALTER COLUMN rental_days SET NOT NULL;
+ALTER TABLE projects.projects DROP CONSTRAINT IF EXISTS projects_rental_days_check;
+ALTER TABLE projects.projects ADD CONSTRAINT projects_rental_days_check CHECK (rental_days > 0);
 ALTER TABLE projects.projects DROP CONSTRAINT IF EXISTS projects_status_check;
 ALTER TABLE projects.projects ADD CONSTRAINT projects_status_check CHECK (status IN ('draft','confirmed','in_progress','awaiting_payment','completed','cancelled'));
 ALTER TABLE projects.projects DROP CONSTRAINT IF EXISTS projects_operation_stage_check;
@@ -126,6 +135,17 @@ ALTER TABLE projects.operation_unit_marks ADD CONSTRAINT operation_unit_marks_st
 ALTER TABLE projects.operation_unit_marks DROP CONSTRAINT IF EXISTS operation_unit_marks_status_check;
 ALTER TABLE projects.operation_unit_marks ADD CONSTRAINT operation_unit_marks_status_check CHECK (status IN ('kit_checked','ready','packed','picked','missing','left','delivered','mounted','held_in_reserve','collected','broken','lost','returned'));
 CREATE INDEX IF NOT EXISTS operation_unit_marks_project_idx ON projects.operation_unit_marks(project_id, stage, updated_at);
+
+CREATE TABLE IF NOT EXISTS projects.operation_bulk_mark_events (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id uuid NOT NULL REFERENCES projects.projects(id) ON DELETE CASCADE,
+  stage text NOT NULL CHECK (stage IN ('delivery','mount','dismantle')),
+  status text NOT NULL,
+  unit_ids uuid[] NOT NULL,
+  actor_id uuid,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS operation_bulk_mark_events_project_idx ON projects.operation_bulk_mark_events(project_id, created_at DESC);
 
 -- Hourly reservations. model_id is an opaque equipment id (no cross-schema FK).
 CREATE TABLE IF NOT EXISTS projects.reservations (

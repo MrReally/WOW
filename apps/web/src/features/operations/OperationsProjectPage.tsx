@@ -16,6 +16,7 @@ import { projectStageOrder, ProjectStageProgress } from "../projects/components/
 import { useChangeStatus, useReturnUnits, useWarehouses } from "../warehouse/hooks.ts";
 import {
   useClearOperationUnitMark,
+  useBulkOperationUnitMark,
   useCompleteWarehouseTurnover,
   useCreateProjectTask,
   useDeleteProjectTask,
@@ -533,6 +534,7 @@ function StageEquipmentPanel({ projectId, venueId, stage, supplierProgress, supp
   const marks = useOperationUnitMarks(projectId);
   const setMark = useSetOperationUnitMark(projectId);
   const clearMark = useClearOperationUnitMark(projectId);
+  const bulkMark = useBulkOperationUnitMark(projectId);
   const changeStatus = useChangeStatus();
   const markBroken = useMarkBrokenUnit(projectId);
   const issueUnits = useIssueResolvedUnits();
@@ -678,11 +680,26 @@ function StageEquipmentPanel({ projectId, venueId, stage, supplierProgress, supp
       changeStatus.mutate({ id: unitId, status: "lost", note: `Демонтаж · ${projectId}` });
     }
   };
+  const bulkableStage = stage === "delivery" || stage === "mount" || stage === "dismantle" ? stage : null;
+  const bulkStatus = stage === "delivery" ? "delivered" : stage === "mount" ? "mounted" : stage === "dismantle" ? "collected" : null;
+  const bulkMarkAll = async () => {
+    if (!bulkableStage || !bulkStatus) return;
+    const ids = resolved.map(row => row.unit?.id).filter((id): id is string => Boolean(id));
+    if (!ids.length) return;
+    const preview = await bulkMark.mutateAsync({ stage: bulkableStage, status: bulkStatus, unitIds: ids, confirm: false });
+    const skipped = preview.skipped.length ? `\nИсключения: ${preview.skipped.length}` : "";
+    if (!window.confirm(`Будет отмечено: ${preview.marked} из ${preview.requested}.${skipped}\nЭтап: ${stageLabel[stage]}. Продолжить?`)) return;
+    const result = await bulkMark.mutateAsync({ stage: bulkableStage, status: bulkStatus, unitIds: ids, confirm: true });
+    if (result.skipped.length) window.alert(`Отмечено ${result.marked}. Пропущено: ${result.skipped.length}.`);
+  };
 
   return (
     <>
       <StageProgressCard stage={stage} owned={ownedProgress} supplier={supplierProgress} supplierUnavailable={supplierProgressUnavailable} onOpenContractors={onOpenContractors} />
-      <SectionHead label="По приборам" meta={title} />
+      <div className="row row--between" style={{ gap: 8 }}>
+        <SectionHead label="По приборам" meta={title} />
+        {can("operations.bulk_mark") && bulkableStage && <Button variant="secondary" disabled={bulkMark.isPending || !resolved.some(row => row.unit)} onClick={() => void bulkMarkAll()}>Отметить все</Button>}
+      </div>
       <div className="stack">
         {reservations.isLoading || models.isLoading || units.isLoading || warehouses.isLoading || venues.isLoading || marks.isLoading || journal.isLoading ? (
           <Loading />

@@ -2,6 +2,22 @@ import { describe, expect, it } from "vitest";
 import { createBillingService, type BillingDeps } from "../src/modules/billing/service.js";
 
 describe("billing reserve equipment", () => {
+  it("uses the explicit commercial period even when operational dates cross midnight or change", async () => {
+    const billing = createBillingService({
+      projects: {
+        getProject: async () => ({ id: "project", startsAt: "2026-12-23T22:00:00.000Z", endsAt: "2026-12-26T02:00:00.000Z", rentalDays: 1 }),
+        listReservations: async () => [{ id: "fixture", modelId: "model", qty: 1, isReserve: false }],
+        listAssignments: async () => [], listProjectRoles: async () => [], listProjects: async () => [], listContractorItems: async () => [],
+      },
+      equipment: { listModels: async () => [{ id: "model", typeId: "type", name: "Follow Spot", dailyPriceEUR: 150 }], listTypes: async () => [{ id: "type", name: "Light" }] },
+      finance: { listTransactions: async () => [], listProjectEstimateLines: async () => [], getProjectEstimateSettings: async () => ({ projectId: "project", totalDiscountType: "percent", totalDiscountValue: 0 }), listFxRates: async () => [], projectWriteoffEUR: async () => 0 },
+      people: {},
+    } as unknown as BillingDeps);
+    const invoice = await billing.projectInvoice("project");
+    expect(invoice.days).toBe(1);
+    expect(invoice.rentalEUR).toBe(150);
+  });
+
   it("excludes projects explicitly disabled from legacy debt tracking", async () => {
     const start = "2026-07-17T10:00:00.000Z", end = "2026-07-18T10:00:00.000Z";
     const project = { id: "legacy", status: "completed", financeTracked: false, startsAt: start, endsAt: end };

@@ -82,6 +82,8 @@ export interface ProjectDTO {
   note: string | null;
   startsAt: ISODateTime | null;
   endsAt: ISODateTime | null;
+  /** Explicit commercial rental period. Schedule edits never change it implicitly. */
+  rentalDays?: number;
   /** Recurrence metadata. Every occurrence remains an independent project. */
   seriesId: ID | null;
   seriesOccurrenceKey: string | null;
@@ -94,6 +96,7 @@ export interface CreateProjectInput {
   clientId: ID;
   startsAt?: ISODateTime | null;
   endsAt?: ISODateTime | null;
+  rentalDays?: number;
   venueId?: ID | null;
   dressCodeOptionId?: ID | null;
   dressCodeLabel?: string | null;
@@ -119,6 +122,7 @@ export interface UpdateProjectInput {
   serviceMode?: ProjectServiceMode;
   /** @deprecated Use serviceMode. */
   dryRental?: boolean;
+  rentalDays?: number;
 }
 
 export interface DuplicateProjectInput {
@@ -386,6 +390,16 @@ export interface ProjectOperationEventDTO {
   createdAt: ISODateTime;
 }
 
+export interface ProjectOperationBulkMarkEventDTO {
+  id: ID;
+  projectId: ID;
+  stage: Extract<ProjectChecklistGroup, "delivery" | "mount" | "dismantle">;
+  status: OperationUnitMarkStatus;
+  unitIds: ID[];
+  actorId: ID | null;
+  createdAt: ISODateTime;
+}
+
 export type OperationUnitMarkStatus =
   | "kit_checked" // internal per-stage checklist progress; checked component ids are stored in note
   | "ready"
@@ -443,6 +457,24 @@ export interface ClearOperationUnitMarkInput {
   stage: ProjectChecklistGroup;
   unitId: ID;
   status: OperationUnitMarkStatus;
+}
+
+export interface BulkOperationUnitMarkInput {
+  projectId: ID;
+  stage: Extract<ProjectChecklistGroup, "delivery" | "mount" | "dismantle">;
+  status: OperationUnitMarkStatus;
+  unitIds: ID[];
+  confirm: boolean;
+  actorId?: ID | null;
+}
+export interface BulkOperationUnitMarkResult {
+  projectId: ID;
+  stage: ProjectChecklistGroup;
+  status: OperationUnitMarkStatus;
+  requested: number;
+  marked: number;
+  skipped: { unitId: ID; reason: string }[];
+  preview: boolean;
 }
 
 // ── Project roles + assignments (people on a project) ────────────────────────
@@ -737,10 +769,12 @@ export interface ProjectsService {
   setOperationStage(id: ID, stage: ProjectChecklistGroup, actorId?: ID | null): Promise<ProjectDTO>;
   completeWarehouseTurnover(id: ID, actorId?: ID | null): Promise<ProjectDTO>;
   listOperationEvents(projectId: ID): Promise<ProjectOperationEventDTO[]>;
+  listOperationBulkMarkEvents(projectId: ID): Promise<ProjectOperationBulkMarkEventDTO[]>;
   listOperationUnitMarks(projectId: ID): Promise<OperationUnitMarkDTO[]>;
   setReservationPackedQuantity(projectId: ID, reservationId: ID, qty: number): Promise<ReservationDTO>;
   setOperationUnitMark(input: SetOperationUnitMarkInput): Promise<OperationUnitMarkDTO>;
   clearOperationUnitMark(input: ClearOperationUnitMarkInput): Promise<void>;
+  bulkOperationUnitMark(input: BulkOperationUnitMarkInput): Promise<BulkOperationUnitMarkResult>;
 
   // Reservations
   listReservations(projectId: ID): Promise<ReservationDTO[]>;
@@ -1050,7 +1084,8 @@ export interface AvailabilityBookingDTO {
 export interface AvailabilityModelSelectionDTO {
   modelId: ID;
   promisable: number | null;
-  breakdown: { catalog: number; repair: number | null; onProjects?: number; reservedUnits?: number; reserves: AvailabilityBookingDTO[]; bookings: AvailabilityBookingDTO[]; tentative: AvailabilityBookingDTO[] };
+  /** Counts are explanatory only; no stock is changed by an availability query. */
+  breakdown: { catalog: number; repair: number | null; onProjects?: number; reservedUnits?: number; guaranteed: boolean; reason: string | null; availableBeforeRequest: number | null; availableAfterRequest: number | null; reserves: AvailabilityBookingDTO[]; bookings: AvailabilityBookingDTO[]; tentative: AvailabilityBookingDTO[] };
   byDay: { from: ISODateTime; to: ISODateTime; promisable: number | null }[];
 }
 export interface AvailabilitySelectionResultDTO {

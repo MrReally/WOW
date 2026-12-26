@@ -64,7 +64,14 @@ export async function queryAvailability(input: Projects.AvailabilitySelectionInp
     // be issued without a matching booking. Until unit state is reconciled
     // against the requested interval, do not promise a quantity for the model.
     const uncertain = stock.repair === null || (stock.onProjects ?? 0) > 0 || (stock.reservedUnits ?? 0) > 0;
-    details.set(id, { modelId: id, promisable: uncertain ? null : availability.free, breakdown: { catalog: stock.catalog, repair: stock.repair, onProjects: stock.onProjects, reservedUnits: stock.reservedUnits, reserves: bookingRows.filter(value => value.isReserve).map(value => value.row), bookings: bookingRows.filter(value => !value.isReserve && !value.tentative).map(value => value.row), tentative: bookingRows.filter(value => !value.isReserve && value.tentative).map(value => value.row) }, byDay: perDay(input.from, input.to, availability.total, reservations).map(day => ({ ...day, promisable: uncertain ? null : day.promisable })) });
+    const reasons = [
+      stock.repair === null ? "количественный остаток не подтверждён по серийникам" : null,
+      (stock.onProjects ?? 0) > 0 ? `на проектах: ${stock.onProjects}` : null,
+      (stock.reservedUnits ?? 0) > 0 ? `зарезервировано: ${stock.reservedUnits}` : null,
+      availability.shortage > 0 ? `не хватает: ${availability.shortage}` : null,
+    ].filter((value): value is string => Boolean(value));
+    const breakdown = { catalog: stock.catalog, repair: stock.repair, onProjects: stock.onProjects, reservedUnits: stock.reservedUnits, guaranteed: !uncertain, reason: reasons.length ? reasons.join("; ") : null, availableBeforeRequest: uncertain ? null : availability.free, availableAfterRequest: uncertain ? null : Math.max(0, availability.free - Math.max(...input.lines.flatMap(line => line.models.filter(model => model.modelId === id).map(model => model.qty ?? line.qty ?? 1)), 0)), reserves: bookingRows.filter(value => value.isReserve).map(value => value.row), bookings: bookingRows.filter(value => !value.isReserve && !value.tentative).map(value => value.row), tentative: bookingRows.filter(value => !value.isReserve && value.tentative).map(value => value.row) };
+    details.set(id, { modelId: id, promisable: uncertain ? null : availability.free, breakdown, byDay: perDay(input.from, input.to, availability.total, reservations).map(day => ({ ...day, promisable: uncertain ? null : day.promisable })) });
   }
   return { lines: input.lines.map(line => {
     const models = line.models.map(model => details.get(model.modelId)!);

@@ -179,6 +179,15 @@ export function useClearOperationUnitMark(projectId: string | null) {
   });
 }
 
+export function useBulkOperationUnitMark(projectId: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: Omit<Projects.BulkOperationUnitMarkInput, "projectId" | "actorId">) =>
+      api.post<Projects.BulkOperationUnitMarkResult>(`/api/projects/${projectId}/operation-unit-marks/bulk`, input),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["projects", "operation-unit-marks", projectId] }),
+  });
+}
+
 export function useCreateProjectTask(projectId: string | null) {
   const qc = useQueryClient();
   return useMutation({

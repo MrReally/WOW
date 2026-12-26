@@ -171,7 +171,7 @@ export function createModules(bus: EventBus = new EventBus()) {
     if (event.contractorId) {
       const project = await projects.service.getProject(event.projectId);
       const items = (await projects.service.listContractorItems(event.projectId)).filter(item => item.contractorId === event.contractorId);
-      const days = projectRentalDays(project?.startsAt ?? null, project?.endsAt ?? null);
+      const days = project?.rentalDays ?? projectRentalDays(project?.startsAt ?? null, project?.endsAt ?? null);
       const dueEUR = items.reduce((sum, item) => sum + item.costEUR * item.qty * (item.pricingMode === "per_day" ? days : 1), 0);
       const paidEUR = transactions
         .filter(transaction => transaction.contractorId === event.contractorId && transaction.kind === "expense")
@@ -985,7 +985,7 @@ export function registerAllRoutes(
       const byContractor = new Map<string, typeof contractorItems>();
       for (const item of contractorItems) byContractor.set(item.contractorId, [...(byContractor.get(item.contractorId) ?? []), item]);
       for (const [contractorId, items] of byContractor) {
-        const days = projectRentalDays(project.startsAt, project.endsAt);
+        const days = project.rentalDays ?? projectRentalDays(project.startsAt, project.endsAt);
         const itemCost = (item: typeof items[number]) => item.costEUR * item.qty * (item.pricingMode === "per_day" ? days : 1);
         const unpaid = items.filter(item => !item.paidAt && itemCost(item) > 0);
         if (unpaid.length) issues.push({ code: "contractor_payment", title: "Не оплачен подрядчик", detail: `${unpaid.length} поз. · ${unpaid.reduce((sum, item) => sum + itemCost(item), 0).toFixed(2)} EUR`, autoResolvable: true });
@@ -1036,7 +1036,7 @@ export function registerAllRoutes(
       const byContractor = new Map<string, typeof contractorItems>();
       for (const item of contractorItems) byContractor.set(item.contractorId, [...(byContractor.get(item.contractorId) ?? []), item]);
       for (const [contractorId, items] of byContractor) {
-        const days = projectRentalDays(check.project.startsAt, check.project.endsAt);
+        const days = check.project.rentalDays ?? projectRentalDays(check.project.startsAt, check.project.endsAt);
         const due = items.filter(item => !item.paidAt).reduce((sum, item) => sum + item.costEUR * item.qty * (item.pricingMode === "per_day" ? days : 1), 0);
         if (due > 0.005) await wiring.finance.service.createTransaction({ accountId: account.id, projectId: req.params.id, contractorId, kind: "expense", category: "other", amount: due, currency: "EUR", note: "Ручное завершение проекта: подтверждена оплата подрядчику", createdByUserId: auth.userId });
         if (items.some(item => item.kind === "equipment" && !item.orderId && !item.returnedAt)) await wiring.projects.service.returnContractorItems(req.params.id, contractorId);

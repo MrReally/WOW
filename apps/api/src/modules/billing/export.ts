@@ -218,7 +218,7 @@ export async function createFullExportCsv(deps: ExportDeps, canViewProjectNotes:
     );
     const estimatesBySource = new Map(estimateLines.filter((line) => line.sourceRefId).map((line) => [line.sourceRefId!, line]));
     const liveTransactions = transactions.filter((transaction) => !transaction.voidedAt);
-    const projectDays = daysBetween(project.startsAt, project.endsAt);
+    const projectDays = project.rentalDays ?? daysBetween(project.startsAt, project.endsAt);
     const positions: PositionDraft[] = [];
     const contractorEconomics = new Map(contractorItems.map((item) => {
       const saved = estimatesBySource.get(item.id);

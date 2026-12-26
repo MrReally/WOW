@@ -1364,7 +1364,7 @@ export function startTelegramBot(deps: BotDeps): () => void {
     if (!projects || !finance) return;
     const [items, transactions] = await Promise.all([projects.listContractorItems(project.id), finance.listTransactions({ projectId: project.id })]);
     const grouped = new Map<string, number>();
-    const days = projectRentalDays(project.startsAt, project.endsAt);
+    const days = project.rentalDays ?? projectRentalDays(project.startsAt, project.endsAt);
     for (const item of items) {
       const amount = item.costEUR * item.qty * (item.kind === "equipment" && item.pricingMode === "per_day" ? days : 1);
       grouped.set(item.contractorId, (grouped.get(item.contractorId) ?? 0) + amount);

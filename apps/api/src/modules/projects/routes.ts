@@ -16,6 +16,7 @@ const projectSchema = z.object({
   clientId: z.string().uuid(),
   startsAt: z.string().datetime().nullable().optional(),
   endsAt: z.string().datetime().nullable().optional(),
+  rentalDays: z.number().int().positive().optional(),
   venueId: z.string().uuid().nullable().optional(),
   dressCodeOptionId: z.string().uuid().nullable().optional(),
   dressCodeLabel: z.string().nullable().optional(),
@@ -33,11 +34,18 @@ const operationUnitMarkSchema = z.object({
   status: z.enum(OPERATION_UNIT_MARK_STATUSES as [string, ...string[]]),
   note: z.string().nullable().optional(),
 });
+const bulkOperationUnitMarkSchema = z.object({
+  stage: z.enum(["delivery", "mount", "dismantle"]),
+  status: z.enum(OPERATION_UNIT_MARK_STATUSES as [string, ...string[]]),
+  unitIds: z.array(z.string().uuid()).min(1).max(500),
+  confirm: z.boolean().default(false),
+}).strict();
 const updateProjectSchema = z.object({
   name: z.string().min(1).optional(),
   clientId: z.string().uuid().optional(),
   startsAt: z.string().datetime().nullable().optional(),
   endsAt: z.string().datetime().nullable().optional(),
+  rentalDays: z.number().int().positive().optional(),
   venueId: z.string().uuid().nullable().optional(),
   dressCodeOptionId: z.string().uuid().nullable().optional(),
   dressCodeLabel: z.string().nullable().optional(),
@@ -517,6 +525,11 @@ export function registerProjectsRoutes(
     requirePermission(auth, "operations.view", "projects.timing.viewAll", "projects.manage");
     return service.listOperationEvents(req.params.id);
   });
+  app.get<{ Params: { id: string } }>("/api/projects/:id/operation-bulk-mark-events", async (req) => {
+    const auth = await ctx.auth(req);
+    requirePermission(auth, "operations.view", "projects.timing.viewAll", "projects.manage");
+    return service.listOperationBulkMarkEvents(req.params.id);
+  });
   app.get<{ Params: { id: string } }>("/api/projects/:id/operation-unit-marks", async (req) => {
     const auth = await ctx.auth(req);
     requirePermission(auth, "operations.view", "projects.timing.viewAll", "projects.manage");
@@ -553,6 +566,12 @@ export function registerProjectsRoutes(
       status: body.status as Projects.OperationUnitMarkStatus,
     });
     return { ok: true };
+  });
+  app.post<{ Params: { id: string } }>("/api/projects/:id/operation-unit-marks/bulk", async (req) => {
+    const auth = await ctx.auth(req);
+    requirePermission(auth, "operations.bulk_mark");
+    const body = bulkOperationUnitMarkSchema.parse(req.body);
+    return service.bulkOperationUnitMark({ projectId: req.params.id, ...body, stage: body.stage as "delivery" | "mount" | "dismantle", status: body.status as Projects.OperationUnitMarkStatus, actorId: auth.userId });
   });
   app.post<{ Params: { id: string } }>("/api/projects/:id/checklist", async (req) => {
     const auth = await ctx.auth(req);

@@ -48,7 +48,7 @@ export function createBillingService(deps: BillingDeps): BillingService {
     const rsdRateToEUR = fxRates.find((rate) => rate.currency === "RSD")?.rateToEUR ?? 0;
     const modelMap = new Map(models.map((m) => [m.id, m]));
     const typeName = new Map(types.map((t) => [t.id, t.name]));
-    const projectDays = projectRentalDays(project.startsAt, project.endsAt);
+    const projectDays = project.rentalDays ?? projectRentalDays(project.startsAt, project.endsAt);
 
     const kitChildIds=new Set(kitReservations.flatMap(kit=>kit.components.map(component=>component.reservationId)));
     const ownLines: Finance.InvoiceLineDTO[] = reservations.filter((r) => !r.isReserve && !kitChildIds.has(r.id)).map((r) => {
@@ -224,7 +224,7 @@ export function createBillingService(deps: BillingDeps): BillingService {
           const payments = transactions.filter(t => t.contractorId === contractorId && t.kind === "expense" && !t.voidedAt);
           const hasLedger = transactions.some(t => t.contractorId === contractorId && t.kind === "expense");
           // Legacy paid markers are respected only where no ledger payment exists.
-          const periods = projectRentalDays(project.startsAt, project.endsAt);
+          const periods = project.rentalDays ?? projectRentalDays(project.startsAt, project.endsAt);
           const due = positions.reduce((sum, item) => sum + (hasLedger || !item.paidAt ? item.costEUR * item.qty * (item.pricingMode === "per_day" ? periods : 1) : 0), 0);
           const paid = payments.reduce((sum, t) => sum + t.amountEUR, 0);
           totals.set(contractorId, (totals.get(contractorId) ?? 0) + Math.max(0, round2(due - paid)));

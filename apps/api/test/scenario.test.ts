@@ -43,6 +43,26 @@ afterAll(async () => {
 });
 
 describe("Tech pickup/return → некомплект", () => {
+  it("previews and atomically bulk-marks only the current delivery stage", async () => {
+    const suffix = randomUUID().slice(0, 8);
+    const client = await wiring.projects.service.createClient({ name: `Bulk client ${suffix}` });
+    const project = await wiring.projects.service.createProject({ name: `Bulk project ${suffix}`, clientId: client.id, startsAt: "2031-01-10T10:00:00Z", endsAt: "2031-01-11T10:00:00Z" });
+    const type = await wiring.equipment.service.createType({ name: `Bulk type ${suffix}`, trackingMode: "serial" });
+    const model = await wiring.equipment.service.createModel({ typeId: type.id, name: `Bulk model ${suffix}`, unitCostEUR: 10, dailyPriceEUR: 1, initialUnits: { count: 2, assetTagPrefix: `BULK-${suffix}` } });
+    const units = await wiring.equipment.service.listUnits({ modelId: model.id });
+    const reservation = await wiring.projects.service.createReservation({ projectId: project.id, modelId: model.id, qty: 2 });
+    await wiring.projects.service.resolveReservation(reservation.id, units.map(unit => unit.id));
+    await pool.query(`UPDATE projects.projects SET operation_stage='delivery' WHERE id=$1`, [project.id]);
+
+    const input = { projectId: project.id, stage: "delivery" as const, status: "delivered" as const, unitIds: units.map(unit => unit.id), confirm: false };
+    const preview = await wiring.projects.service.bulkOperationUnitMark(input);
+    expect(preview).toMatchObject({ preview: true, requested: 2, marked: 2, skipped: [] });
+    expect(await wiring.projects.service.listOperationUnitMarks(project.id)).toEqual([]);
+    await expect(wiring.projects.service.bulkOperationUnitMark({ ...input, confirm: true })).resolves.toMatchObject({ preview: false, marked: 2 });
+    expect((await wiring.projects.service.listOperationUnitMarks(project.id)).filter(mark => mark.status === "delivered")).toHaveLength(2);
+    await expect(wiring.projects.service.bulkOperationUnitMark({ ...input, stage: "mount", status: "mounted" })).rejects.toThrow(/текущем этапе/);
+  });
+
   it("creates numbered serial units together with a model atomically", async () => {
     const suffix = randomUUID().slice(0, 8).toUpperCase();
     const prefix = `BATCH-${suffix}`;
@@ -1091,7 +1111,7 @@ describe("Tech pickup/return → некомплект", () => {
     expect((await wiring.contractors.service.listEquipment(contractor.id)).find(item => item.id===equipment.id)?.availableQty).toBe(2);
   });
 
-  it("updates Wing in the active estimate without replacing discounts or overrides", async () => {
+  it("updates Wing in the active estimate without replacing discounts or recalculating on schedule edits", async () => {
     const { projects, finance, equipment, billing } = wiring;
     const contractor = await equipment.service.createContractor({ name: "Wing " + Date.now() });
     const project = await projects.service.createProject({ clientId: (await projects.service.createClient({ name: "Drugstore QA" })).id, name: "Drugstore 20.12", startsAt: "2030-12-20T10:00:00Z", endsAt: "2030-12-22T10:00:00Z" });
@@ -1117,7 +1137,7 @@ describe("Tech pickup/return → некомплект", () => {
     expect(await billing.projectInvoice(project.id)).toMatchObject({ rentalEUR: 54, costEUR: 30 });
     const prior = await finance.service.listProjectEstimateLines(project.id);
     await projects.service.updateProject(project.id, { endsAt: "2030-12-23T10:00:00Z" });
-    expect(await billing.projectInvoice(project.id)).toMatchObject({ rentalEUR: 54, costEUR: 45 });
+    expect(await billing.projectInvoice(project.id)).toMatchObject({ rentalEUR: 54, costEUR: 30 });
     await expect(finance.service.replaceProjectEstimateLines(project.id, prior, undefined, prior)).rejects.toThrow(/смета изменена/);
     expect(await finance.service.listInvoiceVersions(project.id)).toEqual([version]);
     await finance.service.replaceProjectEstimateLines(project.id, [
