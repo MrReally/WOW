@@ -8,17 +8,20 @@ import { PlotFilters } from "./PlotFilters.tsx";
 import { plotLayer, sellerPlace, defaultPlotLayers, togglePlotFilter } from "./plotLayers.ts";
 import { Button, Card, Chip, EmptyState, ErrorState, Field, Input, Loading, SectionHead, Select, Textarea } from "../../ui-kit/index.ts";
 import { useSession } from "../../app/session.ts";
+import { useAllUnits, useReservations } from "../projects/hooks.ts";
 import { StageCanvas } from "./StageCanvas.tsx";
 import {
   useAddElement,
+  useCleanupPlanOrphans,
   useCreatePlan,
   useCurrentPlan,
   useDeleteElement,
   useMoveElements,
   useNewVersion,
+  usePlanById,
+  usePlanOrphans,
   usePlanVersions,
   useProjectModels,
-  useProjectUnits,
   useSetCurrentPlan,
   useUpdateElement,
 } from "./hooks.ts";
@@ -39,10 +42,12 @@ export function StagePlanPage() {
   const plan = useCurrentPlan(projectId);
   const versions = usePlanVersions(projectId);
   const modelsQuery = useProjectModels();
-  const unitsQuery = useProjectUnits(projectId);
+  const allUnits = useAllUnits();
+  const reservations = useReservations(projectId);
   const createPlan = useCreatePlan(projectId);
   const newVersion = useNewVersion(projectId);
   const setCurrent = useSetCurrentPlan(projectId);
+  const cleanupOrphans = useCleanupPlanOrphans(projectId);
   const addElement = useAddElement(projectId);
   const updateElement = useUpdateElement(projectId);
   const deleteElement = useDeleteElement(projectId);
@@ -54,9 +59,19 @@ export function StagePlanPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [drag, setDrag] = useState<Record<string, { x: number; y: number }>>({});
   const [planName, setPlanName] = useState("Сцена");
-  const {data,select}=useCanvasZone(plan.data);
+  const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
+  const [orphanSelection, setOrphanSelection] = useState<string[]>([]);
+  const selectedPlan = usePlanById(selectedPlanId && selectedPlanId !== plan.data?.id ? selectedPlanId : null);
+  const displayedPlan = selectedPlan.data ?? plan.data;
+  const viewingCurrent = displayedPlan?.isCurrent === true;
+  const orphans = usePlanOrphans(displayedPlan?.id ?? null);
+  const {data,select}=useCanvasZone(displayedPlan);
   const models = modelsQuery.data ?? [];
-  const units = unitsQuery.data ?? [];
+  const units = useMemo(() => {
+    const distributed = new Set((reservations.data ?? []).filter(item => !item.isReserve).flatMap(item => item.resolvedUnitIds));
+    const reserve = new Set((reservations.data ?? []).filter(item => item.isReserve).flatMap(item => item.resolvedUnitIds));
+    return (allUnits.data ?? []).filter(unit => !unit.archivedAt && (unit.currentProjectId === projectId || distributed.has(unit.id) || reserve.has(unit.id)));
+  }, [allUnits.data, projectId, reservations.data]);
   const elements = useMemo(
     () => (data ? (editMode ? data.elements : Plans.outletView(data)) : []).map((element) => drag[element.id] ? { ...element, ...drag[element.id] } : element),
     [data, drag, editMode],
@@ -67,11 +82,15 @@ export function StagePlanPage() {
   const power = useMemo(() => calculatePower(healthElements, models), [healthElements, models]);
 
   useEffect(() => {
-    if (!canManage) setEditMode(false);
-  }, [canManage]);
+    if (!canManage || !viewingCurrent) setEditMode(false);
+  }, [canManage, viewingCurrent]);
   useEffect(() => {
     if (selectedId && !elements.some((element) => element.id === selectedId)) setSelectedId(null);
   }, [elements, selectedId]);
+  useEffect(() => {
+    const available = new Set((orphans.data ?? []).map(item => item.elementId));
+    setOrphanSelection(current => current.filter(id => available.has(id)));
+  }, [orphans.data]);
   useEffect(() => {
     if (!editMode || !selected) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -88,9 +107,10 @@ export function StagePlanPage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [deleteElement, editMode, models, selected]);
 
-  if (plan.isLoading || modelsQuery.isLoading) return <Loading />;
+  if (plan.isLoading || modelsQuery.isLoading || allUnits.isLoading || reservations.isLoading || selectedPlan.isLoading) return <Loading />;
   if (plan.error) return <ErrorState error={plan.error} onRetry={plan.refetch} />;
   if (modelsQuery.error) return <ErrorState error={modelsQuery.error} onRetry={modelsQuery.refetch} />;
+  if (selectedPlan.error) return <ErrorState error={selectedPlan.error} onRetry={selectedPlan.refetch} />;
 
 
 
@@ -98,8 +118,8 @@ export function StagePlanPage() {
     <div className="stage-plan">
       <div className="stage-plan__topbar">
         <Button variant="ghost" onClick={() => navigate(`/projects/${projectId}`)}>← К проекту</Button>
-        {canManage && <PlanFiles models={models} canUpdate={can("venues.manage")} key={projectId+data?.id+data?.zoneId} snapshot={plan.data} projectId={projectId} plan={data} />}
-        {canManage && data && (
+        {canManage && viewingCurrent && <PlanFiles models={models} canUpdate={can("venues.manage")} key={projectId+data?.id+data?.zoneId} snapshot={displayedPlan} projectId={projectId} plan={data} />}
+        {canManage && data && viewingCurrent && (
           <div className="stage-plan__mode" aria-label="Режим схемы">
             <button className={!editMode ? "is-active" : ""} onClick={() => setEditMode(false)}>Просмотр</button>
             <button className={editMode ? "is-active" : ""} onClick={() => setEditMode(true)}>Редактирование</button>
@@ -125,13 +145,16 @@ export function StagePlanPage() {
               <p className="card__title">{data.name}</p>
               <p className="card__subtitle">Версия {data.version}{data.isCurrent ? " · текущая" : ""} · {elements.length} элементов</p>
             </div>
-            {editMode && (
+            {!viewingCurrent && displayedPlan && <Button variant="secondary" disabled={setCurrent.isPending} onClick={() => setCurrent.mutate(displayedPlan.id, { onSuccess: () => setSelectedPlanId(null) })}>Сделать текущей</Button>}
+            {canManage && (
               <div className="stage-plan__versions">
-                <Select value={data.id} aria-label="Версия схемы" onChange={(event) => setCurrent.mutate(event.target.value)} options={(versions.data ?? []).map((version) => ({ value: version.id, label: `v${version.version}${version.isCurrent ? " ✓" : ""}` }))} />
-                <Button variant="secondary" disabled={newVersion.isPending} onClick={() => newVersion.mutate(data.id)}>Новая версия</Button>
+                <Select value={displayedPlan?.id ?? ""} aria-label="Версия схемы" onChange={(event) => setSelectedPlanId((versions.data ?? []).find(version => version.id === event.target.value)?.isCurrent ? null : event.target.value)} options={(versions.data ?? []).map((version) => ({ value: version.id, label: `v${version.version}${version.isCurrent ? " ✓" : ""}` }))} />
+                {viewingCurrent && <Button variant="secondary" disabled={newVersion.isPending} onClick={() => newVersion.mutate(data.id)}>Новая версия</Button>}
               </div>
             )}
           </Card>
+
+          {canManage && viewingCurrent && (orphans.data?.length ?? 0) > 0 && <Card><strong>Осиротевшие линии: {orphans.data!.length}</strong><p className="card__subtitle">В список попали только линии с существующей, но потерянной конечной точкой. Самостоятельные маршруты без endpoints не удаляются.</p><ul>{orphans.data!.map(orphan => <li key={orphan.elementId}><label><input type="checkbox" checked={orphanSelection.includes(orphan.elementId)} onChange={event => setOrphanSelection(current => event.target.checked ? [...current, orphan.elementId] : current.filter(id => id !== orphan.elementId))} /> {orphan.label || orphan.elementId.slice(0, 8)} · {orphan.reason}</label></li>)}</ul><Button variant="danger" disabled={cleanupOrphans.isPending || orphanSelection.length === 0} onClick={() => { if (confirm(`Удалить выбранные осиротевшие линии: ${orphanSelection.length}?`)) cleanupOrphans.mutate({ planId: displayedPlan!.id, elementIds: orphanSelection }); }}>Удалить выбранные осиротевшие линии ({orphanSelection.length})</Button></Card>}
 
           <PlotFilters elements={elements} visible={visible} toggle={layers => setVisible(current => togglePlotFilter(current, layers))} />
 

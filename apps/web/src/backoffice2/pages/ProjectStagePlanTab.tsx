@@ -41,6 +41,7 @@ export function ProjectStagePlanTab({ project }: { project: Projects.ProjectDTO 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [drag, setDrag] = useState<Record<string, { x: number; y: number }>>({});
   const [planName, setPlanName] = useState(t("bo2.plan.defaultName"));
+  const [orphanSelection, setOrphanSelection] = useState<string[]>([]);
   const displayedPlan = selectedPlan.data ?? plan.data;
   const orphans = usePlanOrphans(displayedPlan?.id ?? null);
   const viewingCurrent = displayedPlan?.isCurrent === true;
@@ -63,6 +64,7 @@ export function ProjectStagePlanTab({ project }: { project: Projects.ProjectDTO 
 
   useEffect(() => { if (!canManage || !viewingCurrent) setEditMode(false); }, [canManage, viewingCurrent]);
   useEffect(() => { if (selectedId && !elements.some(element => element.id === selectedId)) setSelectedId(null); }, [elements, selectedId]);
+  useEffect(() => { const available = new Set((orphans.data ?? []).map(item => item.elementId)); setOrphanSelection(current => current.filter(id => available.has(id))); }, [orphans.data]);
 
   if (!canView) return <div className="bo2-project-tab"><p>{t("bo2.est.noAccess")}</p></div>;
   if (plan.isLoading || modelsQuery.isLoading || selectedPlan.isLoading) return <div className="bo2-project-tab"><p>{t("bo2.est.loading")}</p></div>;
@@ -90,7 +92,7 @@ export function ProjectStagePlanTab({ project }: { project: Projects.ProjectDTO 
       <span className="bo2-plan-label">{t("bo2.plan.layers")}</span>
       <PlotFilters elements={elements} visible={visible} toggle={layers => setVisible(current => togglePlotFilter(current, layers))} />
     </div>
-    {canManage && viewingCurrent && (orphans.data?.length ?? 0) > 0 && <Card><strong>Осиротевшие линии: {orphans.data!.length}</strong><p className="bo2-plan-hint">Удаляются только DMX/силовые/аудио-линии с отсутствующей конечной точкой. Общие транзитные линии не трогаются.</p><ul>{orphans.data!.map(orphan => <li key={orphan.elementId}>{orphan.label || orphan.elementId.slice(0, 8)} · {orphan.reason}</li>)}</ul><Button variant="danger" disabled={cleanupOrphans.isPending} onClick={() => { if (confirm(`Удалить ${orphans.data!.length} осиротевших линий?`)) cleanupOrphans.mutate({ planId: displayedPlan!.id, elementIds: orphans.data!.map(item => item.elementId) }); }}>Показать и удалить осиротевшие линии</Button></Card>}
+    {canManage && viewingCurrent && (orphans.data?.length ?? 0) > 0 && <Card><strong>Осиротевшие линии: {orphans.data!.length}</strong><p className="bo2-plan-hint">Удаляются только линии с отсутствующей конечной точкой; общие транзитные линии не трогаются. Выберите элементы явно.</p><ul>{orphans.data!.map(orphan => <li key={orphan.elementId}><label><input type="checkbox" checked={orphanSelection.includes(orphan.elementId)} onChange={event => setOrphanSelection(current => event.target.checked ? [...current, orphan.elementId] : current.filter(id => id !== orphan.elementId))} /> {orphan.label || orphan.elementId.slice(0, 8)} · {orphan.reason}</label></li>)}</ul><Button variant="danger" disabled={cleanupOrphans.isPending || orphanSelection.length === 0} onClick={() => { if (confirm(`Удалить выбранные осиротевшие линии: ${orphanSelection.length}?`)) cleanupOrphans.mutate({ planId: displayedPlan!.id, elementIds: orphanSelection }); }}>Удалить выбранные линии ({orphanSelection.length})</Button></Card>}
     <div className="bo2-plan-body">
       <div className="bo2-plan-canvas">
         {!viewingCurrent && <p className="bo2-plan-hint">Старая версия открыта для просмотра. Нажмите «Сделать текущей», чтобы продолжить редактирование.</p>}

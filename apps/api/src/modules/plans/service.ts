@@ -134,6 +134,31 @@ export function createPlansService(db: Sql): Plans.PlansService {
 
 
   const table = (zone?:string) => zone && zone !== "main" ? "plans.zone_elements" : "plans.elements";
+  async function previewOrphans(sql: Sql, planId: string): Promise<Plans.PlanOrphanDTO[]> {
+    const plan = await getPlanRow(planId, sql);
+    const elements = await query<ElementRow>(sql, `SELECT * FROM plans.all_elements WHERE plan_id=$1`, [plan.id]);
+    const byZone = new Map<string, Set<string>>();
+    for (const element of elements) {
+      if (!byZone.has(element.zone_id ?? "main")) byZone.set(element.zone_id ?? "main", new Set());
+      byZone.get(element.zone_id ?? "main")!.add(element.id);
+    }
+    return elements
+      .filter(element => {
+        // A line with no endpoints can be an intentional standalone route.
+        // Only offer lines with at least one endpoint that now points nowhere.
+        const hasEndpoint = Boolean(element.from_id || element.to_id);
+        return hasEndpoint && element.kind === "cable" &&
+          (!element.from_id || !element.to_id || !byZone.get(element.zone_id ?? "main")?.has(element.from_id) || !byZone.get(element.zone_id ?? "main")?.has(element.to_id));
+      })
+      .map(element => ({
+        elementId: element.id,
+        zoneId: element.zone_id ?? "main",
+        label: element.label,
+        fromId: element.from_id,
+        toId: element.to_id,
+        reason: "конечная точка линии отсутствует в этой зоне",
+      }));
+  }
   async function zones(sql:Sql, p:PlanRow):Promise<Plans.Zone[]> {
     const extra = await query<Plans.Zone>(sql, 'SELECT id,name,stage_w AS "stageW",stage_h AS "stageH",base_version AS "baseVersion" FROM plans.zones WHERE plan_id=$1 ORDER BY position,id',[p.id]);
     return [{id:"main",name:p.name,stageW:p.stage_w,stageH:p.stage_h,baseVersion:p.base_version},...extra];
@@ -471,30 +496,16 @@ export function createPlansService(db: Sql): Plans.PlansService {
     },
 
     async previewOrphanedConnections(planId) {
-      const plan = await getPlanRow(planId);
-      const elements = await query<ElementRow>(db, `SELECT * FROM plans.all_elements WHERE plan_id=$1`, [plan.id]);
-      const byZone = new Map<string, Set<string>>();
-      for (const element of elements) {
-        if (!byZone.has(element.zone_id ?? "main")) byZone.set(element.zone_id ?? "main", new Set());
-        byZone.get(element.zone_id ?? "main")!.add(element.id);
-      }
-      return elements.filter(element => element.kind === "cable" && (!element.from_id || !element.to_id || !byZone.get(element.zone_id ?? "main")?.has(element.from_id) || !byZone.get(element.zone_id ?? "main")?.has(element.to_id))).map(element => ({
-        elementId: element.id,
-        zoneId: element.zone_id ?? "main",
-        label: element.label,
-        fromId: element.from_id,
-        toId: element.to_id,
-        reason: "конечная точка линии отсутствует в этой зоне",
-      }));
+      return previewOrphans(db, planId);
     },
     async cleanupOrphanedConnections(planId, elementIds) {
-      const preview = await this.previewOrphanedConnections(planId);
-      const allowed = new Set(preview.map(item => item.elementId));
-      if (elementIds.some(id => !allowed.has(id))) throw BadRequest("можно удалить только линии из актуального предпросмотра");
       let removed = 0;
       await tx(async client => {
         const plan = await getPlanRow(planId, client);
         await query(client, `SELECT pg_advisory_xact_lock(hashtext($1))`, [plan.project_id]);
+        const preview = await previewOrphans(client, planId);
+        const allowed = new Set(preview.map(item => item.elementId));
+        if (elementIds.some(id => !allowed.has(id))) throw BadRequest("можно удалить только линии из актуального предпросмотра");
         for (const orphan of preview.filter(item => elementIds.includes(item.elementId))) {
           const result = await query<{ id: string }>(client, `DELETE FROM ${table(orphan.zoneId)} WHERE plan_id=$1 AND id=$2 AND kind='cable' AND locked=false RETURNING id`, [planId, orphan.elementId]);
           removed += result.length;

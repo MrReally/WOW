@@ -41,7 +41,10 @@ const bulkOperationUnitMarkSchema = z.object({
   expectedCandidateUnitIds: z.array(z.string().uuid()).max(500).optional(),
   previewCandidateUnitIds: z.array(z.string().uuid()).max(500).optional(),
   confirm: z.boolean().default(false),
-}).strict();
+}).strict().superRefine((value, ctx) => {
+  if (value.confirm && !value.expectedCandidateUnitIds) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["expectedCandidateUnitIds"], message: "для подтверждения нужен список выбранных приборов из предпросмотра" });
+  if (value.confirm && !value.previewCandidateUnitIds) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["previewCandidateUnitIds"], message: "для подтверждения нужен полный снимок кандидатов из предпросмотра" });
+});
 const updateProjectSchema = z.object({
   name: z.string().min(1).optional(),
   clientId: z.string().uuid().optional(),

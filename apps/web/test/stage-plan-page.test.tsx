@@ -5,18 +5,22 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import type { Equipment, Plans } from "@sever/contracts";
 
-const data=vi.hoisted(()=>{const now="2026-07-17T00:00:00.000Z";const fixture={id:"fixture",planId:"plan",layer:"light",kind:"fixture",label:"BAR1",x:50,y:50,rotation:0,w:null,h:null,fromId:null,toId:null,modelId:"model",unitId:"unit",attrs:{dmxUniverse:1,dmxAddress:101,dmxChannels:16,powerW:200,requiredOutlets:1,note:"Front truss"},createdAt:now};return {now,fixture,mount:vi.fn(),plan:{canMount:true,id:"plan",projectId:"project",venueId:null,name:"Main stage",version:1,isCurrent:true,stageW:400,stageH:300,createdAt:now,elements:[fixture]},model:{id:"model",typeId:"type",trackingMode:"serial",name:"Robe Bar",manufacturer:"Robe",imageUrl:null,unitCostEUR:0,dailyPriceEUR:0,attrs:{stageSymbol:{shape:"bar",code:"BAR",width:80,height:10,color:"#123456"}},requiredComponentModelIds:[],createdAt:now},unit:{id:"unit",modelId:"model",assetTag:"LIGHT-001",serial:null,status:"on_project",warehouseId:null,zoneId:null,currentProjectId:"project",notes:null,createdAt:now}};});
+const data=vi.hoisted(()=>{const now="2026-07-17T00:00:00.000Z";const fixture={id:"fixture",planId:"plan",layer:"light",kind:"fixture",label:"BAR1",x:50,y:50,rotation:0,w:null,h:null,fromId:null,toId:null,modelId:"model",unitId:"unit",attrs:{dmxUniverse:1,dmxAddress:101,dmxChannels:16,powerW:200,requiredOutlets:1,note:"Front truss"},createdAt:now};return {now,fixture,mount:vi.fn(),setCurrent:vi.fn(),plan:{canMount:true,id:"plan",projectId:"project",venueId:null,name:"Main stage",version:1,isCurrent:true,stageW:400,stageH:300,createdAt:now,elements:[fixture]},model:{id:"model",typeId:"type",trackingMode:"serial",name:"Robe Bar",manufacturer:"Robe",imageUrl:null,unitCostEUR:0,dailyPriceEUR:0,attrs:{stageSymbol:{shape:"bar",code:"BAR",width:80,height:10,color:"#123456"}},requiredComponentModelIds:[],createdAt:now},unit:{id:"unit",modelId:"model",assetTag:"LIGHT-001",serial:null,status:"on_project",warehouseId:null,zoneId:null,currentProjectId:"project",notes:null,createdAt:now}};});
 
 vi.mock("../src/app/session.ts",()=>({useSession:()=>({can:(key:string)=>key!=="projects.reservation.manage"})}));
+vi.mock("../src/features/projects/hooks.ts",()=>({useAllUnits:()=>({data:[data.unit as Equipment.EquipmentUnitDTO],isLoading:false}),useReservations:()=>({data:[],isLoading:false})}));
 vi.mock("../src/features/plans/hooks.ts",()=>({
   useProjectVenue:()=>({data:{venueId:null,current:null}}),
   usePlanFiles:()=>({catalog:{},preview:{}}),
   useMountFixture:()=>({mutate:data.mount,reset:vi.fn()}),
   useCurrentPlan:()=>({data:data.plan as Plans.PlanDTO,isLoading:false,error:null,refetch:vi.fn()}),
-  usePlanVersions:()=>({data:[{id:"plan",projectId:"project",name:"Main stage",version:1,isCurrent:true,elementCount:1,createdAt:data.now}]}),
+  usePlanById:(id:string|null)=>({data:id?{...data.plan,id:"old-plan",version:0,isCurrent:false}:undefined,isLoading:false,error:null,refetch:vi.fn()}),
+  usePlanOrphans:()=>({data:[],isLoading:false,error:null,refetch:vi.fn()}),
+  useCleanupPlanOrphans:()=>({mutate:vi.fn(),isPending:false}),
+  usePlanVersions:()=>({data:[{id:"plan",projectId:"project",name:"Main stage",version:1,isCurrent:true,elementCount:1,createdAt:data.now},{id:"old-plan",projectId:"project",name:"Old stage",version:0,isCurrent:false,elementCount:1,createdAt:data.now}]}),
   useProjectModels:()=>({data:[data.model as Equipment.EquipmentModelDTO],isLoading:false,error:null,refetch:vi.fn()}),
   useProjectUnits:()=>({data:[data.unit as Equipment.EquipmentUnitDTO]}),
-  useCreatePlan:()=>({mutate:vi.fn(),isPending:false}),useNewVersion:()=>({mutate:vi.fn(),isPending:false}),useSetCurrentPlan:()=>({mutate:vi.fn(),isPending:false}),useAddElement:()=>({mutate:vi.fn(),isPending:false}),useUpdateElement:()=>({mutate:vi.fn(),isPending:false}),useDeleteElement:()=>({mutate:vi.fn(),isPending:false}),useMoveElements:()=>({mutate:vi.fn(),isPending:false}),
+  useCreatePlan:()=>({mutate:vi.fn(),isPending:false}),useNewVersion:()=>({mutate:vi.fn(),isPending:false}),useSetCurrentPlan:()=>({mutate:data.setCurrent,isPending:false}),useAddElement:()=>({mutate:vi.fn(),isPending:false}),useUpdateElement:()=>({mutate:vi.fn(),isPending:false}),useDeleteElement:()=>({mutate:vi.fn(),isPending:false}),useMoveElements:()=>({mutate:vi.fn(),isPending:false}),
 }));
 
 import { portablePlan } from "../src/features/plans/planFile.ts";
@@ -53,5 +57,14 @@ describe("stage plan view/edit workflow",()=>{
     expect(screen.getByRole("button",{name:"Редактирование"}).className).toContain("is-active");
     expect(screen.getByText("Добавить на схему")).toBeTruthy();
     expect(screen.getByRole("button",{name:"Сохранить изменения"})).toBeTruthy();
+  });
+  it("opens a historical version without activating it or enabling writes", async () => {
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={["/projects/project/plan"]}><Routes><Route path="/projects/:id/plan" element={<StagePlanPage/>}/></Routes></MemoryRouter></QueryClientProvider>);
+    fireEvent.change(screen.getAllByLabelText("Версия схемы")[0]!, { target: { value: "old-plan" } });
+    expect(await screen.findByText("Сделать текущей")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Редактирование" })).toBeNull();
+    expect(data.setCurrent).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Сделать текущей"));
+    expect(data.setCurrent).toHaveBeenCalledWith("old-plan", expect.anything());
   });
 });

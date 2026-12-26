@@ -1501,6 +1501,9 @@ export function createProjectsService(
         dismantle: "collected",
       };
       if (allowed[input.stage] !== input.status) throw BadRequest("массово разрешены только штатные статусы: доставлено, смонтировано, собрано обратно");
+      if (input.confirm && (!input.expectedCandidateUnitIds || !input.previewCandidateUnitIds)) {
+        throw BadRequest("для подтверждения нужен полный снимок предпросмотра и выбранные приборы");
+      }
       const unitIds = [...new Set(input.unitIds)];
       if (unitIds.length !== input.unitIds.length) throw BadRequest("один прибор указан более одного раза");
       const result = await tx(async client => {
@@ -1519,6 +1522,11 @@ export function createProjectsService(
         const unitById = new Map(units.map(unit => [unit.id, unit]));
         const existing = await query<{ unit_id: string; status: Projects.OperationUnitMarkStatus }>(client,
           `SELECT unit_id,status FROM projects.operation_unit_marks WHERE project_id=$1 AND stage=$2 AND unit_id=ANY($3::uuid[])`, [input.projectId, input.stage, unitIds]);
+        const priorStage: Record<"delivery" | "mount" | "dismantle", Projects.ProjectChecklistGroup> = { delivery: "pickup", mount: "delivery", dismantle: "mount" };
+        const priorMarks = await query<{ unit_id: string; stage: Projects.ProjectChecklistGroup; status: Projects.OperationUnitMarkStatus }>(client,
+          `SELECT unit_id,stage,status FROM projects.operation_unit_marks WHERE project_id=$1 AND unit_id=ANY($2::uuid[])`, [input.projectId, unitIds]);
+        const priorByUnit = new Map<string, { stage: Projects.ProjectChecklistGroup; status: Projects.OperationUnitMarkStatus }[]>();
+        for (const row of priorMarks) priorByUnit.set(row.unit_id, [...(priorByUnit.get(row.unit_id) ?? []), row]);
         const existingByUnit = new Map<string, Projects.OperationUnitMarkStatus[]>();
         for (const row of existing) existingByUnit.set(row.unit_id, [...(existingByUnit.get(row.unit_id) ?? []), row.status]);
         const skipped: { unitId: string; reason: string }[] = [];
@@ -1527,9 +1535,23 @@ export function createProjectsService(
           if (!unit) { skipped.push({ unitId, reason: "серийник не найден" }); return []; }
           if (!assigned.has(unitId)) { skipped.push({ unitId, reason: "прибор не закреплён за проектом" }); return []; }
           if (reserve.has(unitId)) { skipped.push({ unitId, reason: "эксплуатационный резерв отмечается отдельно" }); return []; }
-          if (unit.status !== "on_project" || unit.current_project_id !== input.projectId) {
-            const reason = unit.status === "in_repair" ? "прибор в ремонте" : unit.status === "installed" ? "прибор установлен вне текущего оборота" : unit.current_project_id ? "прибор числится на другом проекте" : "прибор ещё не выдан на этот проект";
+          const physicallyEligible = unit.current_project_id === input.projectId && (unit.status === "on_project" || (input.stage === "dismantle" && unit.status === "installed"));
+          if (!physicallyEligible) {
+            const reason = unit.status === "in_repair" ? "прибор в ремонте" : unit.status === "installed" ? "прибор установлен вне текущего проекта" : unit.current_project_id ? "прибор числится на другом проекте" : "прибор ещё не выдан на этот проект";
             skipped.push({ unitId, reason });
+            return [];
+          }
+          const relevant = (priorByUnit.get(unitId) ?? []).filter(mark => mark.stage === priorStage[input.stage]);
+          if (relevant.some(mark => ["missing", "left", "broken", "lost"].includes(mark.status))) {
+            skipped.push({ unitId, reason: "на предыдущем этапе есть отметка проблемы" });
+            return [];
+          }
+          if (input.stage === "mount" && !relevant.some(mark => mark.status === "delivered")) {
+            skipped.push({ unitId, reason: "нет отметки «на площадке» на этапе «Доставка»" });
+            return [];
+          }
+          if (input.stage === "dismantle" && !relevant.some(mark => mark.status === "mounted")) {
+            skipped.push({ unitId, reason: "нет отметки «смонтировано» на этапе «Монтаж»" });
             return [];
           }
           if (existingByUnit.has(unitId)) { skipped.push({ unitId, reason: `уже отмечен: ${existingByUnit.get(unitId)!.join(", ")}` }); return []; }
@@ -1552,14 +1574,16 @@ export function createProjectsService(
         const selectedIds = input.confirm && expected ? expected : candidateIds;
         const selected = selectedIds.map(id => unitById.get(id)).filter((unit): unit is NonNullable<typeof unit> => Boolean(unit));
         const candidateDTO = candidates.map(unit => ({ unitId: unit.id, assetTag: unit.asset_tag, modelId: unit.model_id, modelName: unit.model_name }));
+        let insertedIds: string[] = [];
         if (input.confirm && selected.length) {
-          await query(client, `INSERT INTO projects.operation_unit_marks(project_id,stage,unit_id,status,actor_id,note)
+          const inserted = await query<{ unit_id: string }>(client, `INSERT INTO projects.operation_unit_marks(project_id,stage,unit_id,status,actor_id,note)
             SELECT $1,$2,unit_id,$3,$4,'Массовая отметка' FROM unnest($5::uuid[]) AS unit_id
-            ON CONFLICT (project_id,stage,unit_id,status) DO NOTHING`,
+            ON CONFLICT (project_id,stage,unit_id,status) DO NOTHING RETURNING unit_id`,
           [input.projectId, input.stage, input.status, input.actorId ?? null, selectedIds]);
-          await query(client, `INSERT INTO projects.operation_bulk_mark_events(project_id,stage,status,unit_ids,actor_id) VALUES($1,$2,$3,$4,$5)`, [input.projectId, input.stage, input.status, selectedIds, input.actorId ?? null]);
+          insertedIds = inserted.map(row => row.unit_id);
+          if (insertedIds.length) await query(client, `INSERT INTO projects.operation_bulk_mark_events(project_id,stage,status,unit_ids,actor_id) VALUES($1,$2,$3,$4,$5)`, [input.projectId, input.stage, input.status, insertedIds, input.actorId ?? null]);
         }
-        return { projectId: input.projectId, stage: input.stage, status: input.status, requested: unitIds.length, marked: selected.length, skipped, candidates: candidateDTO, candidateUnitIds: candidateIds, preview: !input.confirm };
+        return { projectId: input.projectId, stage: input.stage, status: input.status, requested: unitIds.length, marked: insertedIds.length || (!input.confirm ? selected.length : 0), skipped, candidates: candidateDTO, candidateUnitIds: candidateIds, preview: !input.confirm };
       });
       return result;
     },

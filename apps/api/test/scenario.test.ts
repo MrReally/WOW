@@ -60,7 +60,7 @@ describe("Tech pickup/return → некомплект", () => {
     const preview = await wiring.projects.service.bulkOperationUnitMark(input);
     expect(preview).toMatchObject({ preview: true, requested: 2, marked: 2, skipped: [] });
     expect(await wiring.projects.service.listOperationUnitMarks(project.id)).toEqual([]);
-    await expect(wiring.projects.service.bulkOperationUnitMark({ ...input, confirm: true })).resolves.toMatchObject({ preview: false, marked: 2 });
+    await expect(wiring.projects.service.bulkOperationUnitMark({ ...input, confirm: true, previewCandidateUnitIds: preview.candidateUnitIds, expectedCandidateUnitIds: preview.candidateUnitIds })).resolves.toMatchObject({ preview: false, marked: 2 });
     expect((await wiring.projects.service.listOperationUnitMarks(project.id)).filter(mark => mark.status === "delivered")).toHaveLength(2);
     await expect(wiring.projects.service.bulkOperationUnitMark({ ...input, confirm: false })).resolves.toMatchObject({ marked: 0, skipped: expect.arrayContaining([expect.objectContaining({ reason: expect.stringContaining("уже отмечен") })]) });
     await expect(wiring.projects.service.bulkOperationUnitMark({ ...input, status: "lost" as Projects.OperationUnitMarkStatus })).rejects.toThrow(/массово разрешены/);
