@@ -58,6 +58,14 @@ export function useOperationEvents(projectId: string | null) {
   });
 }
 
+export function useOperationBulkMarkEvents(projectId: string | null) {
+  return useQuery({
+    enabled: !!projectId,
+    queryKey: ["projects", "operation-bulk-mark-events", projectId],
+    queryFn: () => api.get<Projects.ProjectOperationBulkMarkEventDTO[]>(`/api/projects/${projectId}/operation-bulk-mark-events`),
+  });
+}
+
 export function useOperationUnitMarks(projectId: string | null) {
   return useQuery({
     enabled: !!projectId,
@@ -184,7 +192,10 @@ export function useBulkOperationUnitMark(projectId: string | null) {
   return useMutation({
     mutationFn: (input: Omit<Projects.BulkOperationUnitMarkInput, "projectId" | "actorId">) =>
       api.post<Projects.BulkOperationUnitMarkResult>(`/api/projects/${projectId}/operation-unit-marks/bulk`, input),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["projects", "operation-unit-marks", projectId] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["projects", "operation-unit-marks", projectId] });
+      qc.invalidateQueries({ queryKey: ["projects", "operation-bulk-mark-events", projectId] });
+    },
   });
 }
 

@@ -202,6 +202,15 @@ export function registerPlansRoutes(app: FastifyInstance, ctx: RouteContext, ser
     requirePermission(auth, "plans.view", "plans.manage", "operations.view");
     return service.getPlan(req.params.id);
   });
+  app.get<{ Params: { id: string } }>("/api/plans/:id/orphans", async (req) => {
+    requirePermission(await ctx.auth(req), "plans.view", "plans.manage", "operations.view");
+    return service.previewOrphanedConnections(req.params.id);
+  });
+  app.post<{ Params: { id: string } }>("/api/plans/:id/orphans/cleanup", async (req) => {
+    requirePermission(await ctx.auth(req), "plans.manage");
+    const body = z.object({ elementIds: z.array(z.string().uuid()).max(500) }).strict().parse(req.body);
+    return service.cleanupOrphanedConnections(req.params.id, body.elementIds);
+  });
   app.post("/api/plans/document", async req => {
     const auth = await ctx.auth(req);
     requirePermission(auth, "plans.manage");

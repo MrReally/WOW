@@ -38,6 +38,8 @@ const bulkOperationUnitMarkSchema = z.object({
   stage: z.enum(["delivery", "mount", "dismantle"]),
   status: z.enum(OPERATION_UNIT_MARK_STATUSES as [string, ...string[]]),
   unitIds: z.array(z.string().uuid()).min(1).max(500),
+  expectedCandidateUnitIds: z.array(z.string().uuid()).max(500).optional(),
+  previewCandidateUnitIds: z.array(z.string().uuid()).max(500).optional(),
   confirm: z.boolean().default(false),
 }).strict();
 const updateProjectSchema = z.object({
@@ -569,6 +571,7 @@ export function registerProjectsRoutes(
   });
   app.post<{ Params: { id: string } }>("/api/projects/:id/operation-unit-marks/bulk", async (req) => {
     const auth = await ctx.auth(req);
+    requirePermission(auth, "operations.view");
     requirePermission(auth, "operations.bulk_mark");
     const body = bulkOperationUnitMarkSchema.parse(req.body);
     return service.bulkOperationUnitMark({ projectId: req.params.id, ...body, stage: body.stage as "delivery" | "mount" | "dismantle", status: body.status as Projects.OperationUnitMarkStatus, actorId: auth.userId });

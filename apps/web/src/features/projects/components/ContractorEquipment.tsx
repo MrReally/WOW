@@ -16,6 +16,7 @@ import {
   useContractorOrders,
   useCreateContractorOrder,
   useUpdateContractorOrder,
+  useProject,
 } from "../hooks.ts";
 import { ConfiguredDateTimeInput } from "../../../app/ConfiguredDateTimeInput.tsx";
 import { isoFromLocal, toLocalInput } from "../../../lib/datetime.ts";
@@ -27,10 +28,11 @@ interface Props {
   projectId: string;
   projectStartsAt: string | null;
   projectEndsAt: string | null;
+  projectRentalDays?: number;
   canManage: boolean;
 }
 
-export function ContractorEquipment({ projectId, projectStartsAt, projectEndsAt, canManage }: Props) {
+export function ContractorEquipment({ projectId, projectStartsAt, projectEndsAt, projectRentalDays: explicitRentalDays, canManage }: Props) {
   const { t, eur, dateTime } = useI18n();
   const items = useContractorItems(projectId);
   const contractors = useContractors();
@@ -44,6 +46,7 @@ export function ContractorEquipment({ projectId, projectStartsAt, projectEndsAt,
   const orders=useContractorOrders(projectId);
   const createOrder=useCreateContractorOrder();
   const updateOrder=useUpdateContractorOrder();
+  const project = useProject(projectId);
 
   const [contractorId, setContractorId] = useState("");
   const [kind, setKind] = useState<Projects.ContractorItemKind>("equipment");
@@ -72,7 +75,7 @@ export function ContractorEquipment({ projectId, projectStartsAt, projectEndsAt,
   const rows = (items.data ?? []).filter(item=>!item.orderId);
   const contractorName = (id: string) => list.find((contractor) => contractor.id === id)?.name ?? "—";
   const selectedContractorId = contractorId || list[0]?.id || "";
-  const projectDays = projectRentalDays(projectStartsAt, projectEndsAt);
+  const projectDays = project.data?.rentalDays ?? explicitRentalDays ?? projectRentalDays(projectStartsAt, projectEndsAt);
   const periods = (item: Projects.ContractorItemDTO) => item.pricingMode === "per_day" ? projectDays : 1;
   const history = useContractorItemHistory(selectedContractorId);
   const kindName = (value: Projects.ContractorItemKind) =>

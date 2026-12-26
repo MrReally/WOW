@@ -470,6 +470,39 @@ export function createPlansService(db: Sql): Plans.PlansService {
       });
     },
 
+    async previewOrphanedConnections(planId) {
+      const plan = await getPlanRow(planId);
+      const elements = await query<ElementRow>(db, `SELECT * FROM plans.all_elements WHERE plan_id=$1`, [plan.id]);
+      const byZone = new Map<string, Set<string>>();
+      for (const element of elements) {
+        if (!byZone.has(element.zone_id ?? "main")) byZone.set(element.zone_id ?? "main", new Set());
+        byZone.get(element.zone_id ?? "main")!.add(element.id);
+      }
+      return elements.filter(element => element.kind === "cable" && (!element.from_id || !element.to_id || !byZone.get(element.zone_id ?? "main")?.has(element.from_id) || !byZone.get(element.zone_id ?? "main")?.has(element.to_id))).map(element => ({
+        elementId: element.id,
+        zoneId: element.zone_id ?? "main",
+        label: element.label,
+        fromId: element.from_id,
+        toId: element.to_id,
+        reason: "конечная точка линии отсутствует в этой зоне",
+      }));
+    },
+    async cleanupOrphanedConnections(planId, elementIds) {
+      const preview = await this.previewOrphanedConnections(planId);
+      const allowed = new Set(preview.map(item => item.elementId));
+      if (elementIds.some(id => !allowed.has(id))) throw BadRequest("можно удалить только линии из актуального предпросмотра");
+      let removed = 0;
+      await tx(async client => {
+        const plan = await getPlanRow(planId, client);
+        await query(client, `SELECT pg_advisory_xact_lock(hashtext($1))`, [plan.project_id]);
+        for (const orphan of preview.filter(item => elementIds.includes(item.elementId))) {
+          const result = await query<{ id: string }>(client, `DELETE FROM ${table(orphan.zoneId)} WHERE plan_id=$1 AND id=$2 AND kind='cable' AND locked=false RETURNING id`, [planId, orphan.elementId]);
+          removed += result.length;
+        }
+      });
+      return { removed };
+    },
+
     async addElement(input) {
       return tx(async sql=>insertElement(sql,await canvas(sql,await lock(sql,input.planId),input.zoneId),input));
     },

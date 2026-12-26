@@ -209,12 +209,23 @@ export interface PlansService {
   setCurrent(id: ID): Promise<PlanDTO>;
   updatePlan(id: ID, input: { name?: string; venueId?: ID | null; stageW?: number; stageH?: number }): Promise<PlanDTO>;
   deletePlan(id: ID): Promise<void>;
+  previewOrphanedConnections(planId: ID): Promise<PlanOrphanDTO[]>;
+  cleanupOrphanedConnections(planId: ID, elementIds: ID[]): Promise<{ removed: number }>;
 
   addElement(input: AddElementInput): Promise<PlanElementDTO>;
   updateElement(id: ID, input: UpdateElementInput): Promise<PlanElementDTO>;
   /** Bulk position save after dragging. */
   moveElements(planId: ID, items: { id: ID; x: number; y: number; rotation?: number }[]): Promise<void>;
   deleteElement(id: ID): Promise<void>;
+}
+
+export interface PlanOrphanDTO {
+  elementId: ID;
+  zoneId: string;
+  label: string;
+  fromId: ID | null;
+  toId: ID | null;
+  reason: string;
 }
 
 // Shared by browser downloads and private bot documents.

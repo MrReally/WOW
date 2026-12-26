@@ -460,7 +460,7 @@ const stageRequiredMarks: Partial<Record<Projects.ProjectChecklistGroup, Project
 const seriesProjectFields: (keyof Projects.UpdateProjectInput)[] = [
   "name", "clientId", "startsAt", "endsAt", "venueId", "dressCodeOptionId",
   "dressCodeLabel", "dressCodeUniform", "note", "financeTracked",
-  "serviceMode", "dryRental",
+  "serviceMode", "dryRental", "rentalDays",
 ];
 
 function projectBaseline(project: Projects.ProjectDTO): Record<string, unknown> {
@@ -891,7 +891,7 @@ export function createProjectsService(
         created = await one<ProjectRow>(client,
           `INSERT INTO projects.projects (name, base_name, client_id, venue_id, starts_at, ends_at, rental_days, dress_code_option_id, dress_code_label, dress_code_uniform, finance_tracked, service_mode, dry_rental, note)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,true,$10,$11,$12,$13) RETURNING *`,
-          [name, baseName, source.client_id, source.venue_id, input.startsAt, input.endsAt, projectRentalDays(input.startsAt, input.endsAt), source.dress_code_option_id, source.dress_code_label, source.dress_code_uniform, source.service_mode ?? (source.dry_rental ? "dry_rental_pickup" : "full_service"), source.dry_rental, source.note]
+          [name, baseName, source.client_id, source.venue_id, input.startsAt, input.endsAt, source.rental_days ?? projectRentalDays(input.startsAt, input.endsAt), source.dress_code_option_id, source.dress_code_label, source.dress_code_uniform, source.service_mode ?? (source.dry_rental ? "dry_rental_pickup" : "full_service"), source.dry_rental, source.note]
         );
         const newId = created!.id;
         const sourceRoles = await query<ProjectRoleRow>(client, `SELECT * FROM projects.project_roles WHERE project_id=$1 ORDER BY created_at`, [id]);
@@ -1219,16 +1219,19 @@ export function createProjectsService(
             [id]
           );
         }
-        // Only an explicit commercial-period edit invalidates generated
-        // estimate snapshots. Operational schedule edits must preserve the
-        // agreed price, discounts, debt and approved estimate.
-        const sources = rentalDays !== existing.rentalDays ? await query<{ id: string }>(db, `
+        await bus.publish({ type: "project.schedule.updated", projectId: id, at: new Date().toISOString() });
+      }
+      // Only an explicit commercial-period edit invalidates generated
+      // estimate snapshots. Operational schedule edits preserve the agreed
+      // price, discounts, debt and approved estimate. This also handles a
+      // rentalDays-only edit with no logistical date change.
+      if (rentalDays !== existing.rentalDays) {
+        const sources = await query<{ id: string }>(db, `
           SELECT id FROM projects.reservations WHERE project_id=$1
           UNION
           SELECT id FROM projects.kit_reservations WHERE project_id=$1
-        `, [id]) : [];
+        `, [id]);
         for (const source of sources) await bus.publish({ type: "reservation.updated", reservationId: source.id, projectId: id, at: new Date().toISOString() });
-        await bus.publish({ type: "project.schedule.updated", projectId: id, at: new Date().toISOString() });
       }
       if (existing.dressCodeLabel !== updated.dressCodeLabel || existing.dressCodeUniform !== updated.dressCodeUniform) {
         await bus.publish({ type: "project.dress_code.changed", projectId: id, roleId: null, at: new Date().toISOString() });
@@ -1492,12 +1495,12 @@ export function createProjectsService(
       );
     },
     async bulkOperationUnitMark(input) {
-      const allowed: Record<"delivery" | "mount" | "dismantle", Projects.OperationUnitMarkStatus[]> = {
-        delivery: ["delivered"],
-        mount: ["mounted", "held_in_reserve"],
-        dismantle: ["collected", "broken", "lost", "missing"],
+      const allowed: Record<"delivery" | "mount" | "dismantle", Projects.OperationUnitMarkStatus> = {
+        delivery: "delivered",
+        mount: "mounted",
+        dismantle: "collected",
       };
-      if (!allowed[input.stage].includes(input.status)) throw BadRequest("этот статус нельзя массово отмечать на выбранном этапе");
+      if (allowed[input.stage] !== input.status) throw BadRequest("массово разрешены только штатные статусы: доставлено, смонтировано, собрано обратно");
       const unitIds = [...new Set(input.unitIds)];
       if (unitIds.length !== input.unitIds.length) throw BadRequest("один прибор указан более одного раза");
       const result = await tx(async client => {
@@ -1509,27 +1512,54 @@ export function createProjectsService(
         const reservations = await query<Pick<ReservationRow, "resolved_unit_ids" | "is_reserve">>(client, `SELECT resolved_unit_ids,is_reserve FROM projects.reservations WHERE project_id=$1`, [input.projectId]);
         const assigned = new Set(reservations.flatMap(row => row.resolved_unit_ids));
         const reserve = new Set(reservations.filter(row => row.is_reserve).flatMap(row => row.resolved_unit_ids));
+        const units = await query<{ id: string; model_id: string; asset_tag: string; model_name: string; status: Equipment.UnitStatus; current_project_id: string | null }>(client,
+          `SELECT u.id,u.model_id,u.asset_tag,m.name AS model_name,u.status,u.current_project_id
+             FROM equipment.units u JOIN equipment.models m ON m.id=u.model_id
+            WHERE u.id=ANY($1::uuid[]) FOR UPDATE`, [unitIds]);
+        const unitById = new Map(units.map(unit => [unit.id, unit]));
         const existing = await query<{ unit_id: string; status: Projects.OperationUnitMarkStatus }>(client,
           `SELECT unit_id,status FROM projects.operation_unit_marks WHERE project_id=$1 AND stage=$2 AND unit_id=ANY($3::uuid[])`, [input.projectId, input.stage, unitIds]);
-        const existingKeys = new Set(existing.map(row => `${row.unit_id}:${row.status}`));
+        const existingByUnit = new Map<string, Projects.OperationUnitMarkStatus[]>();
+        for (const row of existing) existingByUnit.set(row.unit_id, [...(existingByUnit.get(row.unit_id) ?? []), row.status]);
         const skipped: { unitId: string; reason: string }[] = [];
-        const candidates = unitIds.filter(unitId => {
-          if (!assigned.has(unitId)) { skipped.push({ unitId, reason: "прибор не закреплён за проектом" }); return false; }
-          if (input.status === "held_in_reserve" && !reserve.has(unitId)) { skipped.push({ unitId, reason: "прибор не относится к эксплуатационному запасу" }); return false; }
-          if (existingKeys.has(`${unitId}:${input.status}`)) { skipped.push({ unitId, reason: "уже отмечен этим статусом" }); return false; }
-          return true;
-        });
-        if (input.confirm && candidates.length) {
-          if (input.stage === "mount") {
-            await query(client, `DELETE FROM projects.operation_unit_marks WHERE project_id=$1 AND stage='mount' AND unit_id=ANY($2::uuid[]) AND status=$3`, [input.projectId, candidates, input.status === "mounted" ? "held_in_reserve" : "mounted"]);
+        const candidates = unitIds.flatMap(unitId => {
+          const unit = unitById.get(unitId);
+          if (!unit) { skipped.push({ unitId, reason: "серийник не найден" }); return []; }
+          if (!assigned.has(unitId)) { skipped.push({ unitId, reason: "прибор не закреплён за проектом" }); return []; }
+          if (reserve.has(unitId)) { skipped.push({ unitId, reason: "эксплуатационный резерв отмечается отдельно" }); return []; }
+          if (unit.status !== "on_project" || unit.current_project_id !== input.projectId) {
+            const reason = unit.status === "in_repair" ? "прибор в ремонте" : unit.status === "installed" ? "прибор установлен вне текущего оборота" : unit.current_project_id ? "прибор числится на другом проекте" : "прибор ещё не выдан на этот проект";
+            skipped.push({ unitId, reason });
+            return [];
           }
+          if (existingByUnit.has(unitId)) { skipped.push({ unitId, reason: `уже отмечен: ${existingByUnit.get(unitId)!.join(", ")}` }); return []; }
+          return [unit];
+        });
+        const candidateIds = candidates.map(unit => unit.id);
+        const expected = input.expectedCandidateUnitIds ? [...new Set(input.expectedCandidateUnitIds)] : null;
+        const previewCandidateIds = input.previewCandidateUnitIds ? [...new Set(input.previewCandidateUnitIds)] : null;
+        if (input.confirm && expected) {
+          const actual = new Set(candidateIds);
+          if (expected.some(id => !actual.has(id))) throw Conflict("состав приборов изменился после предпросмотра; обновите предпросмотр");
+        }
+        if (input.confirm && previewCandidateIds) {
+          const actual = [...candidateIds].sort();
+          const snapshot = [...previewCandidateIds].sort();
+          if (actual.length !== snapshot.length || actual.some((id, index) => id !== snapshot[index])) {
+            throw Conflict("состав приборов изменился после предпросмотра; обновите предпросмотр");
+          }
+        }
+        const selectedIds = input.confirm && expected ? expected : candidateIds;
+        const selected = selectedIds.map(id => unitById.get(id)).filter((unit): unit is NonNullable<typeof unit> => Boolean(unit));
+        const candidateDTO = candidates.map(unit => ({ unitId: unit.id, assetTag: unit.asset_tag, modelId: unit.model_id, modelName: unit.model_name }));
+        if (input.confirm && selected.length) {
           await query(client, `INSERT INTO projects.operation_unit_marks(project_id,stage,unit_id,status,actor_id,note)
             SELECT $1,$2,unit_id,$3,$4,'Массовая отметка' FROM unnest($5::uuid[]) AS unit_id
-            ON CONFLICT (project_id,stage,unit_id,status) DO UPDATE SET actor_id=EXCLUDED.actor_id,updated_at=now()`,
-          [input.projectId, input.stage, input.status, input.actorId ?? null, candidates]);
-          await query(client, `INSERT INTO projects.operation_bulk_mark_events(project_id,stage,status,unit_ids,actor_id) VALUES($1,$2,$3,$4,$5)`, [input.projectId, input.stage, input.status, candidates, input.actorId ?? null]);
+            ON CONFLICT (project_id,stage,unit_id,status) DO NOTHING`,
+          [input.projectId, input.stage, input.status, input.actorId ?? null, selectedIds]);
+          await query(client, `INSERT INTO projects.operation_bulk_mark_events(project_id,stage,status,unit_ids,actor_id) VALUES($1,$2,$3,$4,$5)`, [input.projectId, input.stage, input.status, selectedIds, input.actorId ?? null]);
         }
-        return { projectId: input.projectId, stage: input.stage, status: input.status, requested: unitIds.length, marked: candidates.length, skipped, preview: !input.confirm };
+        return { projectId: input.projectId, stage: input.stage, status: input.status, requested: unitIds.length, marked: selected.length, skipped, candidates: candidateDTO, candidateUnitIds: candidateIds, preview: !input.confirm };
       });
       return result;
     },

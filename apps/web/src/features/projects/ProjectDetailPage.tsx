@@ -1134,7 +1134,7 @@ export function ProjectDetailPage({ projectId, embedded = false }: { projectId?:
       {currentTab === "contractors" && (canReserve || (invoice.data && (invoice.data.contractorCostEUR > 0))) && (
         <>
           <SectionTitle>{t("contractors.title")}</SectionTitle>
-          <ContractorEquipment projectId={id} projectStartsAt={p.startsAt} projectEndsAt={p.endsAt} canManage={canReserve} />
+          <ContractorEquipment projectId={id} projectStartsAt={p.startsAt} projectEndsAt={p.endsAt} projectRentalDays={p.rentalDays} canManage={canReserve} />
         </>
       )}
 

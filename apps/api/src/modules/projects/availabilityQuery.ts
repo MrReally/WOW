@@ -6,7 +6,7 @@ import { selectionAvailability } from "./selectionAvailability.js";
 type Dependencies = {
   availability: (modelId: string, from: string, to: string) => Promise<Projects.ReservationAvailabilityDTO>;
   overlaps: (modelId: string, from: string, to: string) => Promise<Projects.ReservationDTO[]>;
-  stock: (modelId: string) => Promise<{ catalog: number; repair: number | null; onProjects?: number; reservedUnits?: number }>;
+  stock: (modelId: string) => Promise<{ catalog: number; repair: number | null; onProjects?: number; reservedUnits?: number; availableNow?: number }>;
   project: (projectId: string) => Promise<{ status: Projects.ProjectStatus; assigned: boolean; name: string } | null>;
 };
 const formatter = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Belgrade", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
@@ -63,15 +63,20 @@ export async function queryAvailability(input: Projects.AvailabilitySelectionInp
     // A physical unit can remain out or reserved after its booking ended, or
     // be issued without a matching booking. Until unit state is reconciled
     // against the requested interval, do not promise a quantity for the model.
-    const uncertain = stock.repair === null || (stock.onProjects ?? 0) > 0 || (stock.reservedUnits ?? 0) > 0;
+    const plannedAvailable = availability.free;
+    const availableNow = stock.availableNow ?? (stock.repair === null || (stock.onProjects ?? 0) > 0 || (stock.reservedUnits ?? 0) > 0 ? null : Math.max(0, stock.catalog - (stock.repair ?? 0)));
+    const guaranteedAvailable = availableNow === null ? null : Math.min(plannedAvailable, availableNow);
+    const requestedQty = input.lines.flatMap(line => line.models.filter(model => model.modelId === id).map(model => model.qty ?? line.qty ?? 1)).reduce((sum, qty) => sum + qty, 0);
+    const uncertain = guaranteedAvailable === null;
     const reasons = [
-      stock.repair === null ? "количественный остаток не подтверждён по серийникам" : null,
-      (stock.onProjects ?? 0) > 0 ? `на проектах: ${stock.onProjects}` : null,
-      (stock.reservedUnits ?? 0) > 0 ? `зарезервировано: ${stock.reservedUnits}` : null,
-      availability.shortage > 0 ? `не хватает: ${availability.shortage}` : null,
+      stock.repair === null ? "количественный остаток не подтверждён" : null,
+      (stock.onProjects ?? 0) > 0 ? `на проектах: ${stock.onProjects} (возврат не подтверждён)` : null,
+      (stock.reservedUnits ?? 0) > 0 ? `зарезервировано: ${stock.reservedUnits} (плановое наличие)` : null,
+      availableNow !== null && plannedAvailable > availableNow ? `сейчас свободно: ${availableNow}, планово: ${plannedAvailable}` : null,
+      availability.shortage > 0 ? `не хватает по пересекающимся броням: ${availability.shortage}` : null,
     ].filter((value): value is string => Boolean(value));
-    const breakdown = { catalog: stock.catalog, repair: stock.repair, onProjects: stock.onProjects, reservedUnits: stock.reservedUnits, guaranteed: !uncertain, reason: reasons.length ? reasons.join("; ") : null, availableBeforeRequest: uncertain ? null : availability.free, availableAfterRequest: uncertain ? null : Math.max(0, availability.free - Math.max(...input.lines.flatMap(line => line.models.filter(model => model.modelId === id).map(model => model.qty ?? line.qty ?? 1)), 0)), reserves: bookingRows.filter(value => value.isReserve).map(value => value.row), bookings: bookingRows.filter(value => !value.isReserve && !value.tentative).map(value => value.row), tentative: bookingRows.filter(value => !value.isReserve && value.tentative).map(value => value.row) };
-    details.set(id, { modelId: id, promisable: uncertain ? null : availability.free, breakdown, byDay: perDay(input.from, input.to, availability.total, reservations).map(day => ({ ...day, promisable: uncertain ? null : day.promisable })) });
+    const breakdown = { catalog: stock.catalog, repair: stock.repair, onProjects: stock.onProjects, reservedUnits: stock.reservedUnits, availableNow: availableNow ?? undefined, plannedAvailable, guaranteed: !uncertain && guaranteedAvailable === plannedAvailable, reason: reasons.length ? reasons.join("; ") : null, availableBeforeRequest: guaranteedAvailable, availableAfterRequest: guaranteedAvailable === null ? null : Math.max(0, guaranteedAvailable - requestedQty), reserves: bookingRows.filter(value => value.isReserve).map(value => value.row), bookings: bookingRows.filter(value => !value.isReserve && !value.tentative).map(value => value.row), tentative: bookingRows.filter(value => !value.isReserve && value.tentative).map(value => value.row) };
+    details.set(id, { modelId: id, promisable: guaranteedAvailable, breakdown, byDay: perDay(input.from, input.to, availability.total, reservations).map(day => ({ ...day, promisable: guaranteedAvailable === null || day.promisable === null ? null : Math.min(day.promisable, availableNow ?? day.promisable) })) });
   }
   return { lines: input.lines.map(line => {
     const models = line.models.map(model => details.get(model.modelId)!);
@@ -79,17 +84,17 @@ export async function queryAvailability(input: Projects.AvailabilitySelectionInp
     return { ...match, models };
   }) };
 }
-export type StockBreakdownLoader = (modelId: string) => Promise<{ catalog: number; repair: number | null; onProjects?: number; reservedUnits?: number }>;
+export type StockBreakdownLoader = (modelId: string) => Promise<{ catalog: number; repair: number | null; onProjects?: number; reservedUnits?: number; availableNow?: number }>;
 export function stockBreakdownLoader(equipment: Equipment.EquipmentService): StockBreakdownLoader {
   return async modelId => {
     const model = await equipment.getModel(modelId);
     if (!model || model.archivedAt) throw NotFound("model", modelId);
     if (model.trackingMode === "serial") {
       const units = await equipment.listUnits({ modelId });
-      return { catalog: units.length, repair: units.filter(unit => unit.status === "in_repair").length, onProjects: units.filter(unit => unit.status === "on_project").length, reservedUnits: units.filter(unit => unit.status === "reserved").length };
+      return { catalog: units.length, repair: units.filter(unit => unit.status === "in_repair").length, onProjects: units.filter(unit => ["on_project", "installed", "at_contractor"].includes(unit.status)).length, reservedUnits: units.filter(unit => unit.status === "reserved").length, availableNow: units.filter(unit => unit.status === "in_stock").length };
     }
     const stock = await equipment.modelStock(modelId);
-    return { catalog: stock.total, repair: null };
+    return { catalog: stock.total, repair: stock.inRepair, availableNow: stock.inStock };
   };
 }
 

@@ -60,3 +60,18 @@ it("does not promise serial stock when physical reserved units are not reconcile
   }, true);
   expect(result.lines[0]!.models[0]).toMatchObject({ promisable: null, breakdown: { reservedUnits: 1 } });
 });
+
+it("caps a planned serial availability by the physically free units and calculates after-request without double subtraction", async () => {
+  const result = await queryAvailability(input, {
+    availability: async () => ({ modelId: model, startsAt: input.from, endsAt: input.to, total: 5, booked: 0, free: 5, shortage: 0 }),
+    overlaps: async () => [],
+    stock: async () => ({ catalog: 5, repair: 0, onProjects: 3, reservedUnits: 0, availableNow: 2 }),
+    project: async () => null,
+  }, true);
+  const selected = result.lines[0]!.models[0]!;
+  expect(result.lines[0]!.ok).toBe(false);
+  expect(selected.promisable).toBe(2);
+  expect(selected.breakdown.availableBeforeRequest).toBe(2);
+  expect(selected.breakdown.availableAfterRequest).toBe(0);
+  expect(selected.breakdown.reason).toContain("сейчас свободно: 2");
+});

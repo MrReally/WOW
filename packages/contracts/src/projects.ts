@@ -465,7 +465,17 @@ export interface BulkOperationUnitMarkInput {
   status: OperationUnitMarkStatus;
   unitIds: ID[];
   confirm: boolean;
+  /** Candidate ids returned by preview; confirm rejects a changed server-side set. */
+  expectedCandidateUnitIds?: ID[];
+  /** Full candidate snapshot returned by preview; selections may be a subset. */
+  previewCandidateUnitIds?: ID[];
   actorId?: ID | null;
+}
+export interface BulkOperationUnitCandidateDTO {
+  unitId: ID;
+  assetTag: string;
+  modelId: ID;
+  modelName: string;
 }
 export interface BulkOperationUnitMarkResult {
   projectId: ID;
@@ -474,6 +484,8 @@ export interface BulkOperationUnitMarkResult {
   requested: number;
   marked: number;
   skipped: { unitId: ID; reason: string }[];
+  candidates: BulkOperationUnitCandidateDTO[];
+  candidateUnitIds: ID[];
   preview: boolean;
 }
 
@@ -1085,7 +1097,7 @@ export interface AvailabilityModelSelectionDTO {
   modelId: ID;
   promisable: number | null;
   /** Counts are explanatory only; no stock is changed by an availability query. */
-  breakdown: { catalog: number; repair: number | null; onProjects?: number; reservedUnits?: number; guaranteed: boolean; reason: string | null; availableBeforeRequest: number | null; availableAfterRequest: number | null; reserves: AvailabilityBookingDTO[]; bookings: AvailabilityBookingDTO[]; tentative: AvailabilityBookingDTO[] };
+  breakdown: { catalog: number; repair: number | null; onProjects?: number; reservedUnits?: number; availableNow?: number; plannedAvailable?: number; guaranteed: boolean; reason: string | null; availableBeforeRequest: number | null; availableAfterRequest: number | null; reserves: AvailabilityBookingDTO[]; bookings: AvailabilityBookingDTO[]; tentative: AvailabilityBookingDTO[] };
   byDay: { from: ISODateTime; to: ISODateTime; promisable: number | null }[];
 }
 export interface AvailabilitySelectionResultDTO {

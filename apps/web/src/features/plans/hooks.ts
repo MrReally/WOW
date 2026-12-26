@@ -10,6 +10,23 @@ export function useCurrentPlan(projectId: string) {
     queryFn: () => api.get<Plans.PlanDTO | null>(`/api/projects/${projectId}/plan`),
   });
 }
+export function usePlanById(planId: string | null) {
+  return useQuery({
+    enabled: !!planId,
+    queryKey: ["plans", "one", planId],
+    queryFn: () => api.get<Plans.PlanDTO>(`/api/plans/${planId}`),
+  });
+}
+export function usePlanOrphans(planId: string | null) {
+  return useQuery({ enabled: !!planId, queryKey: ["plans", "orphans", planId], queryFn: () => api.get<Plans.PlanOrphanDTO[]>(`/api/plans/${planId}/orphans`) });
+}
+export function useCleanupPlanOrphans(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ planId, elementIds }: { planId: string; elementIds: string[] }) => api.post<{ removed: number }>(`/api/plans/${planId}/orphans/cleanup`, { elementIds }),
+    onSuccess: (_, input) => { qc.invalidateQueries({ queryKey: ["plans", "current", projectId] }); qc.invalidateQueries({ queryKey: ["plans", "orphans", input.planId] }); },
+  });
+}
 export function usePlanVersions(projectId: string) {
   return useQuery({
     queryKey: ["plans", "versions", projectId],

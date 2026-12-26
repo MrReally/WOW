@@ -6,6 +6,7 @@ import { runMigrations } from "../src/core/migrate.js";
 import { pool, closePool } from "../src/core/db.js";
 import { EventBus, type DomainEvent } from "../src/core/eventBus.js";
 import { createModules } from "../src/registry.js";
+import type { Projects } from "@sever/contracts";
 
 // Scenario #7 from the architecture addendum:
 //   warehouse prepares -> tech confirms pickup -> journal -> partial return
@@ -52,6 +53,7 @@ describe("Tech pickup/return → некомплект", () => {
     const units = await wiring.equipment.service.listUnits({ modelId: model.id });
     const reservation = await wiring.projects.service.createReservation({ projectId: project.id, modelId: model.id, qty: 2 });
     await wiring.projects.service.resolveReservation(reservation.id, units.map(unit => unit.id));
+    await wiring.equipment.service.issueUnits({ projectId: project.id, unitIds: units.map(unit => unit.id), actorId: randomUUID() });
     await pool.query(`UPDATE projects.projects SET operation_stage='delivery' WHERE id=$1`, [project.id]);
 
     const input = { projectId: project.id, stage: "delivery" as const, status: "delivered" as const, unitIds: units.map(unit => unit.id), confirm: false };
@@ -60,6 +62,8 @@ describe("Tech pickup/return → некомплект", () => {
     expect(await wiring.projects.service.listOperationUnitMarks(project.id)).toEqual([]);
     await expect(wiring.projects.service.bulkOperationUnitMark({ ...input, confirm: true })).resolves.toMatchObject({ preview: false, marked: 2 });
     expect((await wiring.projects.service.listOperationUnitMarks(project.id)).filter(mark => mark.status === "delivered")).toHaveLength(2);
+    await expect(wiring.projects.service.bulkOperationUnitMark({ ...input, confirm: false })).resolves.toMatchObject({ marked: 0, skipped: expect.arrayContaining([expect.objectContaining({ reason: expect.stringContaining("уже отмечен") })]) });
+    await expect(wiring.projects.service.bulkOperationUnitMark({ ...input, status: "lost" as Projects.OperationUnitMarkStatus })).rejects.toThrow(/массово разрешены/);
     await expect(wiring.projects.service.bulkOperationUnitMark({ ...input, stage: "mount", status: "mounted" })).rejects.toThrow(/текущем этапе/);
   });
 

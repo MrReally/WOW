@@ -21,6 +21,7 @@ import {
   useCreateProjectTask,
   useDeleteProjectTask,
   useMarkBrokenUnit,
+  useOperationBulkMarkEvents,
   useOperationEvents,
   useOperationUnitMarks,
   useProjectTasks,
@@ -409,7 +410,7 @@ function PaymentComposer({ accounts, label, max, pending, onPay }: { accounts: F
 
 function ContractorPayments({ project, items, contractors, transactions, accounts, canManage, createTransaction, money }: { project: Projects.ProjectDTO; items: Projects.ContractorItemDTO[]; contractors: Equipment.ContractorDTO[]; transactions: Finance.TransactionDTO[]; accounts: Finance.AccountDTO[]; canManage: boolean; createTransaction: ReturnType<typeof useCreateTransaction>; money: (value: number | null | undefined) => string }) {
   const projectId = project.id;
-  const days = projectRentalDays(project.startsAt, project.endsAt);
+  const days = project.rentalDays ?? projectRentalDays(project.startsAt, project.endsAt);
   const contractorIds = [...new Set(items.map(item => item.contractorId))];
   if (!contractorIds.length) return null;
   return <Card><p className="card__title">Оплата подрядчиков</p><div className="stack" style={{ marginTop: 10 }}>{contractorIds.map(contractorId => {
@@ -535,6 +536,7 @@ function StageEquipmentPanel({ projectId, venueId, stage, supplierProgress, supp
   const setMark = useSetOperationUnitMark(projectId);
   const clearMark = useClearOperationUnitMark(projectId);
   const bulkMark = useBulkOperationUnitMark(projectId);
+  const bulkEvents = useOperationBulkMarkEvents(projectId);
   const changeStatus = useChangeStatus();
   const markBroken = useMarkBrokenUnit(projectId);
   const issueUnits = useIssueResolvedUnits();
@@ -552,6 +554,9 @@ function StageEquipmentPanel({ projectId, venueId, stage, supplierProgress, supp
   const [actualUnitIdsByReservation, setActualUnitIdsByReservation] = useState<Record<string, string[]>>({});
   const [actualQuantityByModel, setActualQuantityByModel] = useState<Record<string, string>>({});
   const [packingDraft, setPackingDraft] = useState<Record<string, string | undefined>>({});
+  const [bulkPreview, setBulkPreview] = useState<Projects.BulkOperationUnitMarkResult | null>(null);
+  const [bulkSelected, setBulkSelected] = useState<string[]>([]);
+  const [bulkError, setBulkError] = useState<string | null>(null);
   if (stage === "show") return null;
 
   const modelName = (modelId: string) => {
@@ -686,11 +691,25 @@ function StageEquipmentPanel({ projectId, venueId, stage, supplierProgress, supp
     if (!bulkableStage || !bulkStatus) return;
     const ids = resolved.map(row => row.unit?.id).filter((id): id is string => Boolean(id));
     if (!ids.length) return;
-    const preview = await bulkMark.mutateAsync({ stage: bulkableStage, status: bulkStatus, unitIds: ids, confirm: false });
-    const skipped = preview.skipped.length ? `\nИсключения: ${preview.skipped.length}` : "";
-    if (!window.confirm(`Будет отмечено: ${preview.marked} из ${preview.requested}.${skipped}\nЭтап: ${stageLabel[stage]}. Продолжить?`)) return;
-    const result = await bulkMark.mutateAsync({ stage: bulkableStage, status: bulkStatus, unitIds: ids, confirm: true });
-    if (result.skipped.length) window.alert(`Отмечено ${result.marked}. Пропущено: ${result.skipped.length}.`);
+    setBulkError(null);
+    try {
+      const preview = await bulkMark.mutateAsync({ stage: bulkableStage, status: bulkStatus, unitIds: ids, confirm: false });
+      setBulkPreview(preview);
+      setBulkSelected(preview.candidateUnitIds);
+    } catch (error) {
+      setBulkError(String(error));
+    }
+  };
+  const confirmBulkMark = async () => {
+    if (!bulkPreview || !bulkableStage || !bulkStatus) return;
+    setBulkError(null);
+    try {
+      await bulkMark.mutateAsync({ stage: bulkableStage, status: bulkStatus, unitIds: resolved.map(row => row.unit?.id).filter((id): id is string => Boolean(id)), previewCandidateUnitIds: bulkPreview.candidateUnitIds, expectedCandidateUnitIds: bulkSelected, confirm: true });
+      setBulkPreview(null);
+      setBulkSelected([]);
+    } catch (error) {
+      setBulkError(String(error));
+    }
   };
 
   return (
@@ -700,6 +719,16 @@ function StageEquipmentPanel({ projectId, venueId, stage, supplierProgress, supp
         <SectionHead label="По приборам" meta={title} />
         {can("operations.bulk_mark") && bulkableStage && <Button variant="secondary" disabled={bulkMark.isPending || !resolved.some(row => row.unit)} onClick={() => void bulkMarkAll()}>Отметить все</Button>}
       </div>
+      {bulkPreview && <Card>
+        <p className="card__title">Предпросмотр: {bulkPreview.marked} из {bulkPreview.requested}</p>
+        <p className="card__subtitle">Снимите приборы, которые не нужно отмечать. Резерв, уже отмеченные и недоступные приборы исключены автоматически.</p>
+        <div className="stack" style={{ marginTop: 8 }}>{bulkPreview.candidates.map(candidate => <label key={candidate.unitId} className="row"><input type="checkbox" checked={bulkSelected.includes(candidate.unitId)} onChange={event => setBulkSelected(current => event.target.checked ? [...current, candidate.unitId] : current.filter(id => id !== candidate.unitId))} /><span>{candidate.modelName} · {candidate.assetTag}</span></label>)}</div>
+        {bulkPreview.skipped.length > 0 && <ul className="card__subtitle">{bulkPreview.skipped.map(item => <li key={item.unitId}>{item.unitId.slice(0, 8)} — {item.reason}</li>)}</ul>}
+        {bulkError && <p role="alert" style={{ color: "var(--danger)" }}>{bulkError}</p>}
+        <div className="row" style={{ marginTop: 10 }}><Button disabled={bulkMark.isPending || bulkSelected.length === 0} onClick={() => void confirmBulkMark()}>Подтвердить {bulkSelected.length}</Button><Button variant="ghost" onClick={() => { setBulkPreview(null); setBulkSelected([]); }}>Отмена</Button></div>
+      </Card>}
+      {bulkError && !bulkPreview && <p role="alert" style={{ color: "var(--danger)" }}>{bulkError}</p>}
+      {(bulkEvents.data?.length ?? 0) > 0 && <details><summary className="btn btn--ghost">Журнал массовых отметок · {bulkEvents.data!.length}</summary><div className="stack" style={{ marginTop: 8 }}>{bulkEvents.data!.slice(0, 10).map(event => <p className="card__subtitle" key={event.id}>{dateTime(event.createdAt)} · {stageLabel[event.stage]} · {event.status} · {event.unitIds.length} приборов · {event.actorId?.slice(0, 8) ?? "система"}</p>)}</div></details>}
       <div className="stack">
         {reservations.isLoading || models.isLoading || units.isLoading || warehouses.isLoading || venues.isLoading || marks.isLoading || journal.isLoading ? (
           <Loading />
