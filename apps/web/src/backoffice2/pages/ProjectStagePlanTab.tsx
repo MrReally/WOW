@@ -64,7 +64,7 @@ export function ProjectStagePlanTab({ project }: { project: Projects.ProjectDTO 
 
   useEffect(() => { if (!canManage || !viewingCurrent) setEditMode(false); }, [canManage, viewingCurrent]);
   useEffect(() => { if (selectedId && !elements.some(element => element.id === selectedId)) setSelectedId(null); }, [elements, selectedId]);
-  useEffect(() => { const available = new Set((orphans.data ?? []).map(item => item.elementId)); setOrphanSelection(current => current.filter(id => available.has(id))); }, [orphans.data]);
+  useEffect(() => { const available = new Set((orphans.data ?? []).map(item => item.elementId)); setOrphanSelection(current => { const next = current.filter(id => available.has(id)); return next.length === current.length && next.every((id, index) => id === current[index]) ? current : next; }); }, [orphans.data]);
 
   if (!canView) return <div className="bo2-project-tab"><p>{t("bo2.est.noAccess")}</p></div>;
   if (plan.isLoading || modelsQuery.isLoading || selectedPlan.isLoading) return <div className="bo2-project-tab"><p>{t("bo2.est.loading")}</p></div>;
@@ -92,6 +92,7 @@ export function ProjectStagePlanTab({ project }: { project: Projects.ProjectDTO 
       <span className="bo2-plan-label">{t("bo2.plan.layers")}</span>
       <PlotFilters elements={elements} visible={visible} toggle={layers => setVisible(current => togglePlotFilter(current, layers))} />
     </div>
+    {canManage && viewingCurrent && orphans.isError && <p role="alert" className="bo2-plan-hint">Не удалось проверить осиротевшие линии. <button type="button" onClick={() => void orphans.refetch()}>Повторить</button></p>}
     {canManage && viewingCurrent && (orphans.data?.length ?? 0) > 0 && <Card><strong>Осиротевшие линии: {orphans.data!.length}</strong><p className="bo2-plan-hint">Удаляются только линии с отсутствующей конечной точкой; общие транзитные линии не трогаются. Выберите элементы явно.</p><ul>{orphans.data!.map(orphan => <li key={orphan.elementId}><label><input type="checkbox" checked={orphanSelection.includes(orphan.elementId)} onChange={event => setOrphanSelection(current => event.target.checked ? [...current, orphan.elementId] : current.filter(id => id !== orphan.elementId))} /> {orphan.label || orphan.elementId.slice(0, 8)} · {orphan.reason}</label></li>)}</ul><Button variant="danger" disabled={cleanupOrphans.isPending || orphanSelection.length === 0} onClick={() => { if (confirm(`Удалить выбранные осиротевшие линии: ${orphanSelection.length}?`)) cleanupOrphans.mutate({ planId: displayedPlan!.id, elementIds: orphanSelection }); }}>Удалить выбранные линии ({orphanSelection.length})</Button></Card>}
     <div className="bo2-plan-body">
       <div className="bo2-plan-canvas">

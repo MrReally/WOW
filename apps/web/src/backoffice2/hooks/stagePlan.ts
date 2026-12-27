@@ -27,7 +27,7 @@ export function planUnitCandidates(
 }
 
 export const unitCandidateLabel = (candidate: PlanUnitCandidate, withPlaced = true) =>
-  `${candidate.unit.assetTag} · ${candidate.source === "on_project" ? "на проекте" : candidate.source === "reserve" ? "резерв проекта" : "забронирована"}${withPlaced && candidate.placed ? " · уже на схеме" : ""}`;
+  `${candidate.unit.assetTag} · ${candidate.source === "on_project" ? "на проекте" : candidate.source === "reserve" ? "резерв проекта" : "распределена"}${withPlaced && candidate.placed ? " · уже на схеме" : ""}`;
 
 export function useProjectPlanUnits(projectId: string, elements: Pick<Plans.PlanElementDTO, "unitId">[]) {
   const reservations = useReservations(projectId);

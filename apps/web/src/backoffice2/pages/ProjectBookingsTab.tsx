@@ -106,7 +106,7 @@ export function ProjectBookingsTab({ project }: { project: Projects.ProjectDTO }
             </div>
             {canReserve && !valid && <span role="alert" className="bo2-bookings-warn">Введите целое число от {minQty}</span>}
             {canReserve && valid && unavailable && <span role="alert" className="bo2-bookings-warn">
-              {availabilities.isError ? "Не удалось проверить наличие" : availability ? `Сейчас свободно ${availability.availableNow ?? "—"}; на период ${availability.plannedAvailable ?? availability.free}; после запроса ${Math.max(0, (available ?? 0) - Math.max(0, draftQty - row.qty))}${availability.reason ? ` · ${availability.reason}` : ""}` : "Проверяем наличие…"}
+              {availabilities.isError ? "Не удалось проверить наличие" : availability ? `Можно добавить ещё: ${available ?? "—"}. Сейчас свободно ${availability.availableNow ?? "—"}; на период ${availability.plannedAvailable ?? availability.free}; после запроса ${Math.max(0, (available ?? 0) - Math.max(0, draftQty - row.qty))}${availability.reason ? ` · ${availability.reason}` : ""}` : "Проверяем наличие…"}
             </span>}
             <ReservationEquipmentState project={project} reservation={row} model={item} availability={availability} units={units.data}
               assigned={shown.length} issued={issuedUnits.length} canAssign={canReserve} onAssign={() => setResolving(row)} editing={canReserve} desktop />

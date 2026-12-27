@@ -160,6 +160,7 @@ export function StagePlanPage() {
             )}
           </Card>
 
+          {canManage && viewingCurrent && orphans.isError && <p role="alert" className="card__subtitle">Не удалось проверить осиротевшие линии. <button type="button" onClick={() => void orphans.refetch()}>Повторить</button></p>}
           {canManage && viewingCurrent && (orphans.data?.length ?? 0) > 0 && <Card><strong>Осиротевшие линии: {orphans.data!.length}</strong><p className="card__subtitle">В список попали только линии с существующей, но потерянной конечной точкой. Самостоятельные маршруты без endpoints не удаляются.</p><ul>{orphans.data!.map(orphan => <li key={orphan.elementId}><label><input type="checkbox" checked={orphanSelection.includes(orphan.elementId)} onChange={event => setOrphanSelection(current => event.target.checked ? [...current, orphan.elementId] : current.filter(id => id !== orphan.elementId))} /> {orphan.label || orphan.elementId.slice(0, 8)} · {orphan.reason}</label></li>)}</ul><Button variant="danger" disabled={cleanupOrphans.isPending || orphanSelection.length === 0} onClick={() => { if (confirm(`Удалить выбранные осиротевшие линии: ${orphanSelection.length}?`)) cleanupOrphans.mutate({ planId: displayedPlan!.id, elementIds: orphanSelection }); }}>Удалить выбранные осиротевшие линии ({orphanSelection.length})</Button></Card>}
 
           <PlotFilters elements={elements} visible={visible} toggle={layers => setVisible(current => togglePlotFilter(current, layers))} />

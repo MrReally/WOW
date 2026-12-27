@@ -154,6 +154,8 @@ async function openPlan(page: Page, permissions?: string[], moves: unknown[] = [
     await p.route("**/api/projects/" + projectId + "/reservations", r => r.fulfill({ json: [{ id: "r1", projectId, modelId: "m1", qty: 2, isReserve: false, resolvedUnitIds: ["u-distributed", "u-issued"], startsAt: null, endsAt: null }] }));
     await p.route("**/api/equipment/models", r => r.fulfill({ json: [{ id: "m1", name: "Robe Pointe", typeId: "t", trackingMode: "serial" }] }));
     await p.route("**/api/equipment/units", r => r.fulfill({ json: [unit("u-distributed"), unit("u-issued", { currentProjectId: projectId }), unit("u-foreign", { currentProjectId: "other" }), unit("u-free")] }));
+    await p.route("**/api/plans/*/orphans", r => r.fulfill({ json: [] }));
+    await p.route("**/api/plans/old", r => r.fulfill({ json: { id: "old", projectId, venueId: null, name: "Сцена", version: 1, isCurrent: false, stageW: 800, stageH: 500, createdAt: at, elements: [element("old-fixture", { planId: "old", label: "OLD FIXTURE" })] } }));
     await p.route("**/api/plans/*/move", async r => { moves.push(r.request().postDataJSON()); await r.fulfill({ json: {} }); });
     await p.route("**/api/plan-elements", async r => { adds.push(r.request().postDataJSON()); await r.fulfill({ json: {} }); });
   } });
@@ -203,5 +205,11 @@ test("stage plan has no editing controls without plans.manage", async ({ page })
   await openPlan(page, ["backoffice.access", "projects.view", "plans.view"]);
   await expect(page.getByRole("button", { name: "Редактирование" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Сохранить версию" })).toHaveCount(0);
-  await expect(page.getByRole("tab", { name: /v1/ })).toBeDisabled();
+  const writes: string[] = [];
+  page.on("request", request => { if (request.url().includes("/api/") && request.method() !== "GET") writes.push(request.url()); });
+  await page.getByRole("tab", { name: /v1/ }).click();
+  await expect(page.locator("svg").getByText("OLD FIXTURE")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Сделать текущей" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Редактирование" })).toHaveCount(0);
+  expect(writes).toEqual([]);
 });

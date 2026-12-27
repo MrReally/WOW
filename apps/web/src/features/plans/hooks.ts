@@ -18,7 +18,7 @@ export function usePlanById(planId: string | null) {
   });
 }
 export function usePlanOrphans(planId: string | null) {
-  return useQuery({ enabled: !!planId, queryKey: ["plans", "orphans", planId], queryFn: () => api.get<Plans.PlanOrphanDTO[]>(`/api/plans/${planId}/orphans`) });
+  return useQuery({ enabled: !!planId, queryKey: ["plans", "orphans", planId], queryFn: async () => { const rows = await api.get<Plans.PlanOrphanDTO[]>(`/api/plans/${planId}/orphans`); if (!Array.isArray(rows)) throw new Error("Не удалось получить список осиротевших линий"); return rows; } });
 }
 export function useCleanupPlanOrphans(projectId: string) {
   const qc = useQueryClient();

@@ -36,7 +36,7 @@ async function open(page: Page, tab: string, options: { permissions?: string[]; 
     if (path === "/api/clients") return route.fulfill({ json: [{ id: "c1", name: "Клиент" }] });
     if (path === "/api/equipment/models") return route.fulfill({ json: [model] });
     if (path === "/api/people") return route.fulfill({ json: [user] });
-    if (path.startsWith("/api/reservations/availability")) return route.fulfill({ json: { total: 5, booked: 1, free: 4, shortage: 0 } });
+    if (path.startsWith("/api/reservations/availability")) return route.fulfill({ json: { total: 5, booked: 1, free: 4, shortage: 0, availableNow: 5, plannedAvailable: 4, guaranteedFree: 4 } });
     if (["/api/venues", "/api/equipment/contractors", "/api/equipment/units", "/api/equipment/types", "/api/equipment/storage-zones", "/api/equipment/warehouses"].includes(path) || path.endsWith("/contractor-items") || path.endsWith("/pings") || path.endsWith("/reminders")) return route.fulfill({ json: [] });
     return route.fulfill({ json: {} });
   });
@@ -61,7 +61,8 @@ test("bookings change the quantity and delete after confirmation", async ({ page
   const qty = page.getByRole("spinbutton", { name: /Количество · Chauvet Batten/ });
   await expect(page.getByRole("button", { name: "Сохранить", exact: true })).toHaveCount(0);
   await qty.fill("7");
-  await expect(page.getByText("Можно добавить ещё: 4")).toBeVisible();
+  await expect(page.getByRole("alert")).toContainText("Можно добавить ещё: 4");
+  await expect(page.getByRole("alert")).toContainText("Сейчас свободно 5; на период 4; после запроса 0");
   await qty.fill("4");
   await page.getByRole("button", { name: "Сохранить", exact: true }).click();
   await expect.poll(() => log.some(item => item.method === "PATCH" && item.path === "/api/reservations/r1")).toBe(true);
