@@ -92,7 +92,10 @@ export function StagePlanPage() {
   }, [elements, selectedId]);
   useEffect(() => {
     const available = new Set((orphans.data ?? []).map(item => item.elementId));
-    setOrphanSelection(current => current.filter(id => available.has(id)));
+    setOrphanSelection(current => {
+      const next = current.filter(id => available.has(id));
+      return next.length === current.length && next.every((id, index) => id === current[index]) ? current : next;
+    });
   }, [orphans.data]);
   useEffect(() => {
     if (!editMode || !selected) return;

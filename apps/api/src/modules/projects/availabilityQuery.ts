@@ -6,7 +6,7 @@ import { selectionAvailability } from "./selectionAvailability.js";
 type Dependencies = {
   availability: (modelId: string, from: string, to: string) => Promise<Projects.ReservationAvailabilityDTO>;
   overlaps: (modelId: string, from: string, to: string) => Promise<Projects.ReservationDTO[]>;
-  stock: (modelId: string) => Promise<{ catalog: number; repair: number | null; onProjects?: number; reservedUnits?: number; availableNow?: number }>;
+  stock: (modelId: string) => Promise<{ catalog: number; repair: number | null; onProjects?: number; reservedUnits?: number; availableNow?: number; trackingMode?: "serial" | "quantity" | "cable" }>;
   project: (projectId: string) => Promise<{ status: Projects.ProjectStatus; assigned: boolean; name: string } | null>;
 };
 const formatter = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Belgrade", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
@@ -64,7 +64,11 @@ export async function queryAvailability(input: Projects.AvailabilitySelectionInp
     // be issued without a matching booking. Until unit state is reconciled
     // against the requested interval, do not promise a quantity for the model.
     const plannedAvailable = availability.free;
-    const availableNow = stock.availableNow ?? (stock.repair === null || (stock.onProjects ?? 0) > 0 || (stock.reservedUnits ?? 0) > 0 ? null : Math.max(0, stock.catalog - (stock.repair ?? 0)));
+    // A serial unit still out on a project is not a hard zero for a future
+    // interval: its planned return may or may not happen. Keep that state
+    // unknown, while preserving a real physical zero for confirmed stock.
+    const futureSerialReturnUnknown = stock.trackingMode === "serial" && ((stock.onProjects ?? 0) > 0 || (stock.reservedUnits ?? 0) > 0);
+    const availableNow = futureSerialReturnUnknown ? null : stock.availableNow ?? (stock.repair === null || (stock.onProjects ?? 0) > 0 || (stock.reservedUnits ?? 0) > 0 ? null : Math.max(0, stock.catalog - (stock.repair ?? 0)));
     const guaranteedAvailable = availableNow === null ? null : Math.min(plannedAvailable, availableNow);
     const requestedQty = input.lines.flatMap(line => line.models.filter(model => model.modelId === id).map(model => model.qty ?? line.qty ?? 1)).reduce((sum, qty) => sum + qty, 0);
     const uncertain = guaranteedAvailable === null;
@@ -84,17 +88,17 @@ export async function queryAvailability(input: Projects.AvailabilitySelectionInp
     return { ...match, models };
   }) };
 }
-export type StockBreakdownLoader = (modelId: string) => Promise<{ catalog: number; repair: number | null; onProjects?: number; reservedUnits?: number; availableNow?: number }>;
+export type StockBreakdownLoader = (modelId: string) => Promise<{ catalog: number; repair: number | null; onProjects?: number; reservedUnits?: number; availableNow?: number; trackingMode?: "serial" | "quantity" | "cable" }>;
 export function stockBreakdownLoader(equipment: Equipment.EquipmentService): StockBreakdownLoader {
   return async modelId => {
     const model = await equipment.getModel(modelId);
     if (!model || model.archivedAt) throw NotFound("model", modelId);
     if (model.trackingMode === "serial") {
       const units = await equipment.listUnits({ modelId });
-      return { catalog: units.length, repair: units.filter(unit => unit.status === "in_repair").length, onProjects: units.filter(unit => ["on_project", "installed", "at_contractor"].includes(unit.status)).length, reservedUnits: units.filter(unit => unit.status === "reserved").length, availableNow: units.filter(unit => unit.status === "in_stock").length };
+      return { catalog: units.length, trackingMode: model.trackingMode, repair: units.filter(unit => unit.status === "in_repair").length, onProjects: units.filter(unit => ["on_project", "installed", "at_contractor"].includes(unit.status)).length, reservedUnits: units.filter(unit => unit.status === "reserved").length, availableNow: units.filter(unit => unit.status === "in_stock").length };
     }
     const stock = await equipment.modelStock(modelId);
-    return { catalog: stock.total, repair: stock.inRepair, availableNow: stock.inStock };
+    return { catalog: stock.total, trackingMode: model.trackingMode, repair: stock.inRepair, availableNow: stock.inStock };
   };
 }
 
