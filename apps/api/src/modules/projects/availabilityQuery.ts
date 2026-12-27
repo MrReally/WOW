@@ -68,8 +68,8 @@ export async function queryAvailability(input: Projects.AvailabilitySelectionInp
     // interval: its planned return may or may not happen. Keep that state
     // unknown, while preserving a real physical zero for confirmed stock.
     const futureSerialReturnUnknown = stock.trackingMode === "serial" && ((stock.onProjects ?? 0) > 0 || (stock.reservedUnits ?? 0) > 0);
-    const availableNow = futureSerialReturnUnknown ? null : stock.availableNow ?? (stock.repair === null || (stock.onProjects ?? 0) > 0 || (stock.reservedUnits ?? 0) > 0 ? null : Math.max(0, stock.catalog - (stock.repair ?? 0)));
-    const guaranteedAvailable = availableNow === null ? null : Math.min(plannedAvailable, availableNow);
+    const availableNow = stock.availableNow ?? (stock.repair === null || (stock.onProjects ?? 0) > 0 || (stock.reservedUnits ?? 0) > 0 ? null : Math.max(0, stock.catalog - (stock.repair ?? 0)));
+    const guaranteedAvailable = futureSerialReturnUnknown || availableNow === null ? null : Math.min(plannedAvailable, availableNow);
     const requestedQty = input.lines.flatMap(line => line.models.filter(model => model.modelId === id).map(model => model.qty ?? line.qty ?? 1)).reduce((sum, qty) => sum + qty, 0);
     const uncertain = guaranteedAvailable === null;
     const reasons = [

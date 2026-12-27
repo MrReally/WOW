@@ -29,9 +29,9 @@ describe("availability selection against PostgreSQL", () => {
     const reserved = await app.inject({ method: "POST", url: "/api/reservations/availability/query", payload: { from: "2040-01-01T08:00:00Z", to: "2040-01-02T08:00:00Z", lines: [{ mode: "any", qty: 1, models: [{ modelId: model.id }] }] } });
     await app.close();
     expect(response.statusCode).toBe(200);
-    expect(response.json().lines[0]).toMatchObject({ ok: null, models: [{ promisable: null, breakdown: { onProjects: 1 } }] });
+    expect(response.json().lines[0]).toMatchObject({ ok: null, models: [{ promisable: null, breakdown: { onProjects: 1, availableNow: 0 } }] });
     expect(reserved.statusCode).toBe(200);
-    expect(reserved.json().lines[0]).toMatchObject({ ok: null, models: [{ promisable: null, breakdown: { reservedUnits: 1 } }] });
+    expect(reserved.json().lines[0]).toMatchObject({ ok: null, models: [{ promisable: null, breakdown: { reservedUnits: 1, availableNow: 0 } }] });
   });
   it("sorts mixed names, equal keys and actual start times before pagination", async () => {
     const marker = randomUUID();
