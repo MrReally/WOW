@@ -38,6 +38,7 @@ export function StagePlanPage() {
   const { id: projectId = "" } = useParams();
   const navigate = useNavigate();
   const { can } = useSession();
+  const canView = can("plans.view");
   const canManage = can("plans.manage");
   const plan = useCurrentPlan(projectId);
   const versions = usePlanVersions(projectId);
@@ -72,6 +73,8 @@ export function StagePlanPage() {
     const reserve = new Set((reservations.data ?? []).filter(item => item.isReserve).flatMap(item => item.resolvedUnitIds));
     return (allUnits.data ?? []).filter(unit => !unit.archivedAt && (unit.currentProjectId === projectId || distributed.has(unit.id) || reserve.has(unit.id)));
   }, [allUnits.data, projectId, reservations.data]);
+  const reserveUnitIds = useMemo(() => new Set((reservations.data ?? []).filter(item => item.isReserve).flatMap(item => item.resolvedUnitIds)), [reservations.data]);
+  const unitLabel = (unit: Equipment.EquipmentUnitDTO) => `${unit.assetTag}${reserveUnitIds.has(unit.id) ? " · резерв" : ""}`;
   const elements = useMemo(
     () => (data ? (editMode ? data.elements : Plans.outletView(data)) : []).map((element) => drag[element.id] ? { ...element, ...drag[element.id] } : element),
     [data, drag, editMode],
@@ -145,11 +148,11 @@ export function StagePlanPage() {
               <p className="card__title">{data.name}</p>
               <p className="card__subtitle">Версия {data.version}{data.isCurrent ? " · текущая" : ""} · {elements.length} элементов</p>
             </div>
-            {!viewingCurrent && displayedPlan && <Button variant="secondary" disabled={setCurrent.isPending} onClick={() => setCurrent.mutate(displayedPlan.id, { onSuccess: () => setSelectedPlanId(null) })}>Сделать текущей</Button>}
-            {canManage && (
+            {canManage && !viewingCurrent && displayedPlan && <Button variant="secondary" disabled={setCurrent.isPending} onClick={() => setCurrent.mutate(displayedPlan.id, { onSuccess: () => setSelectedPlanId(null) })}>Сделать текущей</Button>}
+            {canView && (
               <div className="stage-plan__versions">
                 <Select value={displayedPlan?.id ?? ""} aria-label="Версия схемы" onChange={(event) => setSelectedPlanId((versions.data ?? []).find(version => version.id === event.target.value)?.isCurrent ? null : event.target.value)} options={(versions.data ?? []).map((version) => ({ value: version.id, label: `v${version.version}${version.isCurrent ? " ✓" : ""}` }))} />
-                {viewingCurrent && <Button variant="secondary" disabled={newVersion.isPending} onClick={() => newVersion.mutate(data.id)}>Новая версия</Button>}
+                {canManage && viewingCurrent && <Button variant="secondary" disabled={newVersion.isPending} onClick={() => newVersion.mutate(data.id)}>Новая версия</Button>}
               </div>
             )}
           </Card>
@@ -194,6 +197,7 @@ export function StagePlanPage() {
               units={units}
               editable={editMode}
               saving={updateElement.isPending}
+              unitLabel={unitLabel}
               onSave={(input) => updateElement.mutate({ id: selected.id, input })}
               onDelete={() => {
                 if (confirm(`Удалить «${elementLabel(selected, models.find((model) => model.id === selected.modelId))}»? Связанные линии тоже будут удалены.`)) {
@@ -204,7 +208,7 @@ export function StagePlanPage() {
           )}
 
           {editMode && (
-            <AddElementPanel key={"add"+data.id+data.zoneId} plan={data} elements={elements} models={models} units={units} pending={addElement.isPending} onAdd={(input) => addElement.mutate({...input,zoneId:data.zoneId})} />
+            <AddElementPanel key={"add"+data.id+data.zoneId} plan={data} elements={elements} models={models} units={units} unitLabel={unitLabel} pending={addElement.isPending} onAdd={(input) => addElement.mutate({...input,zoneId:data.zoneId})} />
           )}
         </>
       )}

@@ -626,10 +626,15 @@ export function createProjectsService(
     const booked = peakBookedQuantity(bookingRows);
     const shortage = Math.max(0, booked - total);
     const plannedAvailable = Math.max(0, total - booked);
-    const nowRow = model.tracking_mode === "serial"
-      ? await one<{ available: string }>(sql, `SELECT COUNT(*)::text AS available FROM equipment.units WHERE model_id=$1 AND archived_at IS NULL AND status='in_stock'`, [modelId])
-      : await one<{ available: string }>(sql, `SELECT COALESCE(SUM(in_stock),0)::text AS available FROM equipment.model_stock WHERE model_id=$1`, [modelId]);
-    const availableNow = Number(nowRow?.available ?? 0);
+    let availableNow: number;
+    if (model.tracking_mode === "serial") {
+      const nowRow = await one<{ available: string }>(sql, `SELECT COUNT(*)::text AS available FROM equipment.units WHERE model_id=$1 AND archived_at IS NULL AND status='in_stock'`, [modelId]);
+      availableNow = Number(nowRow?.available ?? 0);
+    } else {
+      const stockRow = await one<{ total: string }>(sql, `SELECT COALESCE(SUM(total_qty),0)::text AS total FROM equipment.model_stock WHERE model_id=$1`, [modelId]);
+      const movedRow = await one<{ out: string }>(sql, `SELECT COALESCE(SUM(CASE WHEN action IN ('issued','sent_to_repair','sent_to_contractor') THEN qty WHEN action IN ('returned','return_incomplete','back_from_repair','back_from_contractor') THEN -qty ELSE 0 END),0)::text AS out FROM equipment.journal WHERE model_id=$1 AND qty IS NOT NULL`, [modelId]);
+      availableNow = Math.max(0, Number(stockRow?.total ?? 0) - Math.max(0, Number(movedRow?.out ?? 0)));
+    }
     const guaranteedFree = Math.min(plannedAvailable, availableNow);
     const reason = availableNow < plannedAvailable ? `сейчас свободно: ${availableNow}, планово на период: ${plannedAvailable}` : null;
     return { modelId, startsAt: from, endsAt: to, total, booked, free: plannedAvailable, shortage, availableNow, plannedAvailable, guaranteedFree, reason };
@@ -1559,13 +1564,17 @@ export function createProjectsService(
             skipped.push({ unitId, reason });
             return [];
           }
-          const relevant = (priorByUnit.get(unitId) ?? []).filter(mark => mark.stage === priorStage[input.stage]);
-          if (relevant.some(mark => ["missing", "left", "broken", "lost"].includes(mark.status))) {
-            skipped.push({ unitId, reason: "на предыдущем этапе есть отметка проблемы" });
+          if ((priorByUnit.get(unitId) ?? []).some(mark => ["missing", "left", "broken", "lost"].includes(mark.status))) {
+            skipped.push({ unitId, reason: "по прибору есть открытая отметка проблемы" });
             return [];
           }
+          const relevant = (priorByUnit.get(unitId) ?? []).filter(mark => mark.stage === priorStage[input.stage]);
           if (input.stage === "mount" && !relevant.some(mark => mark.status === "delivered")) {
             skipped.push({ unitId, reason: "нет отметки «на площадке» на этапе «Доставка»" });
+            return [];
+          }
+          if (input.stage === "delivery" && !relevant.some(mark => mark.status === "picked")) {
+            skipped.push({ unitId, reason: "нет отметки «забрано» на этапе «Забор»" });
             return [];
           }
           if (input.stage === "dismantle" && !relevant.some(mark => mark.status === "mounted")) {
