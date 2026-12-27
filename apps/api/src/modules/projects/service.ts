@@ -625,7 +625,14 @@ export function createProjectsService(
     const total = Number(totalRow?.total ?? 0);
     const booked = peakBookedQuantity(bookingRows);
     const shortage = Math.max(0, booked - total);
-    return { modelId, startsAt: from, endsAt: to, total, booked, free: Math.max(0, total - booked), shortage };
+    const plannedAvailable = Math.max(0, total - booked);
+    const nowRow = model.tracking_mode === "serial"
+      ? await one<{ available: string }>(sql, `SELECT COUNT(*)::text AS available FROM equipment.units WHERE model_id=$1 AND archived_at IS NULL AND status='in_stock'`, [modelId])
+      : await one<{ available: string }>(sql, `SELECT COALESCE(SUM(in_stock),0)::text AS available FROM equipment.model_stock WHERE model_id=$1`, [modelId]);
+    const availableNow = Number(nowRow?.available ?? 0);
+    const guaranteedFree = Math.min(plannedAvailable, availableNow);
+    const reason = availableNow < plannedAvailable ? `сейчас свободно: ${availableNow}, планово на период: ${plannedAvailable}` : null;
+    return { modelId, startsAt: from, endsAt: to, total, booked, free: plannedAvailable, shortage, availableNow, plannedAvailable, guaranteedFree, reason };
   }
 
   async function syncReservationAvailabilityProblems(modelId: ID, from: ISODateTime, to: ISODateTime) {
@@ -1454,45 +1461,56 @@ export function createProjectsService(
       if (projectServiceSkipsStage(project.serviceMode, input.stage)) {
         throw BadRequest(project.serviceMode === "dry_rental_delivery" ? "в сухой аренде с доставкой нет этапов «Монтаж» и «Демонтаж»" : "в сухой аренде с самовывозом нет этапов «Доставка», «Монтаж» и «Демонтаж»");
       }
-      if (input.status === "held_in_reserve") {
-        if (input.stage !== "mount") throw BadRequest("эксплуатационный запас отмечается на этапе «Монтаж»");
-        const reserve = await one<ReservationRow>(
-          db,
-          `SELECT * FROM projects.reservations WHERE project_id=$1 AND is_reserve=true AND $2=ANY(resolved_unit_ids) LIMIT 1`,
-          [input.projectId, input.unitId]
+      return tx(async client => {
+        // Bulk and single marks share the project lock. This prevents a
+        // single conflicting mark from racing between preview and insert.
+        await query(client, `SELECT pg_advisory_xact_lock(hashtextextended($1, 2))`, [input.projectId]);
+        if (input.status === "held_in_reserve") {
+          if (input.stage !== "mount") throw BadRequest("эксплуатационный запас отмечается на этапе «Монтаж»");
+          const reserve = await one<ReservationRow>(
+            client,
+            `SELECT * FROM projects.reservations WHERE project_id=$1 AND is_reserve=true AND $2=ANY(resolved_unit_ids) LIMIT 1`,
+            [input.projectId, input.unitId]
+          );
+          if (!reserve) throw BadRequest("прибор не относится к эксплуатационному запасу проекта");
+        }
+        if (input.stage === "mount" && (input.status === "mounted" || input.status === "held_in_reserve")) {
+          await query(
+            client,
+            `DELETE FROM projects.operation_unit_marks
+             WHERE project_id=$1 AND stage='mount' AND unit_id=$2 AND status=$3`,
+            [input.projectId, input.unitId, input.status === "mounted" ? "held_in_reserve" : "mounted"]
+          );
+        }
+        const row = await one<OperationUnitMarkRow>(
+          client,
+          `INSERT INTO projects.operation_unit_marks (project_id, stage, unit_id, status, actor_id, note)
+           VALUES ($1,$2,$3,$4,$5,$6)
+           ON CONFLICT (project_id, stage, unit_id, status)
+           DO UPDATE SET
+             actor_id=EXCLUDED.actor_id,
+             note=EXCLUDED.note,
+             updated_at=now()
+           RETURNING *`,
+          [input.projectId, input.stage, input.unitId, input.status, input.actorId ?? null, input.note ?? null]
         );
-        if (!reserve) throw BadRequest("прибор не относится к эксплуатационному запасу проекта");
-      }
-      if (input.stage === "mount" && (input.status === "mounted" || input.status === "held_in_reserve")) {
-        await query(
-          db,
-          `DELETE FROM projects.operation_unit_marks
-           WHERE project_id=$1 AND stage='mount' AND unit_id=$2 AND status=$3`,
-          [input.projectId, input.unitId, input.status === "mounted" ? "held_in_reserve" : "mounted"]
-        );
-      }
-      const row = await one<OperationUnitMarkRow>(
-        db,
-        `INSERT INTO projects.operation_unit_marks (project_id, stage, unit_id, status, actor_id, note)
-         VALUES ($1,$2,$3,$4,$5,$6)
-         ON CONFLICT (project_id, stage, unit_id, status)
-         DO UPDATE SET
-           actor_id=EXCLUDED.actor_id,
-           note=EXCLUDED.note,
-           updated_at=now()
-         RETURNING *`,
-        [input.projectId, input.stage, input.unitId, input.status, input.actorId ?? null, input.note ?? null]
-      );
-      return operationUnitMarkDTO(row!);
+        return operationUnitMarkDTO(row!);
+      });
     },
     async clearOperationUnitMark(input) {
       const project = await this.getProject(input.projectId);
       if (!project) throw NotFound("project", input.projectId);
-      await query(
-        db,
-        `DELETE FROM projects.operation_unit_marks WHERE project_id=$1 AND stage=$2 AND unit_id=$3 AND status=$4`,
-        [input.projectId, input.stage, input.unitId, input.status]
-      );
+      await tx(async client => {
+        // Reservation deletion uses the same lock. If the operator removes the
+        // last mark and immediately deletes the reservation, the delete must
+        // observe the completed clear instead of racing the request.
+        await query(client, `SELECT pg_advisory_xact_lock(hashtextextended($1, 2))`, [input.projectId]);
+        await query(
+          client,
+          `DELETE FROM projects.operation_unit_marks WHERE project_id=$1 AND stage=$2 AND unit_id=$3 AND status=$4`,
+          [input.projectId, input.stage, input.unitId, input.status]
+        );
+      });
     },
     async bulkOperationUnitMark(input) {
       const allowed: Record<"delivery" | "mount" | "dismantle", Projects.OperationUnitMarkStatus> = {
@@ -1810,6 +1828,11 @@ export function createProjectsService(
     },
     async deleteReservation(id) {
       const row = await tx(async (client) => {
+        const reservationProject = await one<{ project_id: string }>(client, `SELECT project_id FROM projects.reservations WHERE id=$1`, [id]);
+        if (!reservationProject) throw NotFound("reservation", id);
+        // Coordinate with single and bulk operation marks. This makes a
+        // just-cleared mark visible before deciding whether deletion is safe.
+        await query(client, `SELECT pg_advisory_xact_lock(hashtextextended($1, 2))`, [reservationProject.project_id]);
         const linked = await one<ReservationRow>(client, `SELECT * FROM projects.reservations WHERE id=$1 FOR UPDATE`, [id]);
         if (!linked) throw NotFound("reservation", id);
         if (linked.kit_reservation_id) throw BadRequest("позиция комплекта удаляется только целиком вместе с комплектом");

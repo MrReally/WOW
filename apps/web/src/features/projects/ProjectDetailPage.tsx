@@ -1755,16 +1755,21 @@ function ReservationAvailabilityLine({
   requested?: number;
   compact?: boolean;
 }) {
-  const shortageAfterRequest = Math.max(0, availability.booked + requested - availability.total);
-  const freeAfterRequest = Math.max(0, availability.total - availability.booked - requested);
+  const plannedFree = availability.plannedAvailable ?? availability.free;
+  const guaranteedFree = availability.guaranteedFree ?? availability.free;
+  const shortageAfterRequest = Math.max(0, requested - guaranteedFree);
+  const freeAfterRequest = Math.max(0, guaranteedFree - requested);
   const shortage = requested > 0 ? shortageAfterRequest : availability.shortage;
-  const free = requested > 0 ? freeAfterRequest : availability.free;
+  const free = requested > 0 ? freeAfterRequest : guaranteedFree;
   return (
     <div className="row" style={{ flexWrap: "wrap", gap: 6, marginTop: compact ? 6 : 10 }}>
       <Chip label={`свободно ${free}`} tone={shortage ? "warn" : "ok"} />
-      <Chip label={`макс. одновременно ${availability.booked}`} tone="neutral" />
+      <Chip label={`сейчас ${availability.availableNow ?? "—"}`} tone="neutral" />
+      <Chip label={`на период ${plannedFree}`} tone="neutral" />
+      {requested > 0 && <Chip label={`после запроса ${freeAfterRequest}`} tone={shortage ? "warn" : "neutral"} />}
       <Chip label={`всего ${availability.total}`} tone="neutral" />
       {shortage > 0 && <Chip label={`не хватает ${shortage}`} tone="warn" />}
+      {availability.reason && <span className="card__subtitle" role="status">{availability.reason}</span>}
     </div>
   );
 }

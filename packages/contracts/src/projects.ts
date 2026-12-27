@@ -261,6 +261,13 @@ export interface ReservationAvailabilityDTO {
   booked: number;
   free: number;
   shortage: number;
+  /** Current physically free stock, separate from the planned interval calculation. */
+  availableNow?: number;
+  /** Free after existing reservations for the requested interval. */
+  plannedAvailable?: number;
+  /** Conservative promise: min(current physical, planned interval free). */
+  guaranteedFree?: number;
+  reason?: string | null;
 }
 
 export interface CreateReservationInput {

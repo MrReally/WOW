@@ -41,15 +41,24 @@ export function useEquipmentModelAvailability(
     queryFn: async () => {
       const rows = await Promise.all(models.map(async (model) => {
         if (dated) {
-          const availability = await api.get<Projects.ReservationAvailabilityDTO>(
-            `/api/reservations/availability?modelId=${model.id}&startsAt=${encodeURIComponent(startsAt)}&endsAt=${encodeURIComponent(endsAt)}`,
-          );
-          return [model.id, { free: availability.free, total: availability.total }] as const;
+          const result = await api.post<Projects.AvailabilitySelectionResultDTO>("/api/reservations/availability/query", {
+            from: startsAt,
+            to: endsAt,
+            lines: [{ mode: "any", qty: 1, mixAllowed: false, models: [{ modelId: model.id, qty: 1 }] }],
+          } satisfies Projects.AvailabilitySelectionInput);
+          const detail = result.lines[0]?.models[0];
+          return [model.id, {
+            free: detail?.promisable ?? 0,
+            total: detail?.breakdown.catalog ?? 0,
+            plannedFree: detail?.breakdown.plannedAvailable ?? null,
+            availableNow: detail?.breakdown.availableNow ?? null,
+            reason: detail?.breakdown.reason ?? null,
+          }] as const;
         }
         const stock = await api.get<Equipment.ModelStockDTO>(`/api/equipment/models/${model.id}/stock`);
-        return [model.id, { free: stock.inStock, total: stock.total }] as const;
+        return [model.id, { free: stock.inStock, total: stock.total, plannedFree: null, availableNow: stock.inStock, reason: null }] as const;
       }));
-      return Object.fromEntries(rows) as Record<string, { free: number; total: number }>;
+      return Object.fromEntries(rows) as Record<string, { free: number; total: number; plannedFree: number | null; availableNow: number | null; reason: string | null }>;
     },
   });
 }

@@ -1588,6 +1588,26 @@ describe("Tech pickup/return → некомплект", () => {
     expect((await billing.projectInvoice(project.id)).rentalLines).toEqual([]);
   });
 
+  it("allows deleting an assigned reservation after every operation mark is cleared", async () => {
+    const { projects, equipment } = wiring;
+    const actor = await makeTech(`Reservation clear ${Date.now()}`);
+    const client = await projects.service.createClient({ name: `Reservation clear client ${Date.now()}` });
+    const startsAt = new Date().toISOString();
+    const endsAt = new Date(Date.now() + 86_400_000).toISOString();
+    const project = await projects.service.createProject({ name: "Reservation clear project", clientId: client.id, startsAt, endsAt });
+    const type = await equipment.service.createType({ name: `Reservation clear type ${Date.now()}`, trackingMode: "serial" });
+    const model = await equipment.service.createModel({ typeId: type.id, name: "Reservation clear fixture", unitCostEUR: 10, dailyPriceEUR: 2 });
+    const unit = await equipment.service.createUnit({ modelId: model.id, assetTag: `CLEAR-${Date.now()}` });
+    const reservation = await projects.service.createReservation({ projectId: project.id, modelId: model.id, qty: 1, startsAt, endsAt });
+    await projects.service.resolveReservation(reservation.id, [unit.id]);
+    await projects.service.setOperationUnitMark({ projectId: project.id, stage: "prep", unitId: unit.id, status: "ready", actorId: actor.id });
+
+    await expect(projects.service.deleteReservation(reservation.id)).rejects.toThrow(/отметки на этапах/);
+    await projects.service.clearOperationUnitMark({ projectId: project.id, stage: "prep", unitId: unit.id, status: "ready" });
+    await expect(projects.service.deleteReservation(reservation.id)).resolves.toBeUndefined();
+    expect(await projects.service.listReservations(project.id)).toEqual([]);
+  });
+
   it("edits a unit assignment and the shared model/type data", async () => {
     const suffix = `${Date.now()}-${Math.random()}`;
     const firstType = await wiring.equipment.service.createType({ name: `Edit source ${suffix}`, trackingMode: "serial" });

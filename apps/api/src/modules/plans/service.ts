@@ -503,6 +503,7 @@ export function createPlansService(db: Sql): Plans.PlansService {
       await tx(async client => {
         const plan = await getPlanRow(planId, client);
         await query(client, `SELECT pg_advisory_xact_lock(hashtext($1))`, [plan.project_id]);
+        if (!plan.is_current) throw Conflict("очистка доступна только для текущей версии схемы");
         const preview = await previewOrphans(client, planId);
         const allowed = new Set(preview.map(item => item.elementId));
         if (elementIds.some(id => !allowed.has(id))) throw BadRequest("можно удалить только линии из актуального предпросмотра");

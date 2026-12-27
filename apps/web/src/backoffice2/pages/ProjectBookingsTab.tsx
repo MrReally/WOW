@@ -4,9 +4,8 @@ import { useSession } from "../../app/session.ts";
 import { ReservationEquipmentState } from "../../features/projects/ReservationEquipmentState.tsx";
 import { ResolveReservationSheet } from "../../features/projects/components/ResolveReservationSheet.tsx";
 import { useAllUnits, useCreateReservation, useDeleteReservation, useEquipmentModels, useReservationAvailabilities, useReservations, useUpdateReservation } from "../../features/projects/hooks.ts";
-import { ISSUED_RESERVATION_DELETE_ERROR, issuedUnitsForReservation } from "../../features/projects/reservationIssuedUnits.ts";
+import { issuedUnitsForReservation } from "../../features/projects/reservationIssuedUnits.ts";
 import { isUnitVisibleForProject } from "../../features/projects/reservationUnitAvailability.ts";
-import { toast } from "../../lib/toastBus.ts";
 import { FIXTURE_MODE } from "../../lib/fixtureMode.ts";
 import { Button, Pill } from "../ui/index.tsx";
 import "./project-bookings.css";
@@ -70,7 +69,8 @@ export function ProjectBookingsTab({ project }: { project: Projects.ProjectDTO }
           const minQty = Math.max(1, shown.length);
           const valid = Number.isSafeInteger(draftQty) && draftQty >= minQty;
           const increasing = draftQty > row.qty && !!row.startsAt && !!row.endsAt;
-          const unavailable = increasing && (!availability || availabilities.isError || draftQty - row.qty > availability.free);
+          const available = availability?.guaranteedFree ?? availability?.free;
+          const unavailable = increasing && (!availability || availabilities.isError || draftQty - row.qty > (available ?? 0));
           const pending = update.isPending || remove.isPending;
           const kind = row.isReserve ? "Резерв" : "В счёт";
           const label = name + " · " + kind + " · строка " + (index + 1);
@@ -101,16 +101,12 @@ export function ProjectBookingsTab({ project }: { project: Projects.ProjectDTO }
               <Pill tone={row.isReserve ? "warn" : "mute"}>{kind}</Pill>
               {canReserve && draftQty !== row.qty && <Button disabled={pending || unavailable || !valid} onClick={save}>Сохранить</Button>}
               {canReserve && <Button variant="danger" disabled={pending} onClick={() => {
-                if (issuedUnits.length > 0) {
-                  toast("error", ISSUED_RESERVATION_DELETE_ERROR);
-                  return;
-                }
                 if (confirm("Удалить бронь?\n" + label + " · " + row.qty + " шт.")) remove.mutate(row.id);
               }}>Удалить</Button>}
             </div>
             {canReserve && !valid && <span role="alert" className="bo2-bookings-warn">Введите целое число от {minQty}</span>}
             {canReserve && valid && unavailable && <span role="alert" className="bo2-bookings-warn">
-              {availabilities.isError ? "Не удалось проверить наличие" : availability ? "Можно добавить ещё: " + availability.free : "Проверяем наличие…"}
+              {availabilities.isError ? "Не удалось проверить наличие" : availability ? `Сейчас свободно ${availability.availableNow ?? "—"}; на период ${availability.plannedAvailable ?? availability.free}; после запроса ${Math.max(0, (available ?? 0) - Math.max(0, draftQty - row.qty))}${availability.reason ? ` · ${availability.reason}` : ""}` : "Проверяем наличие…"}
             </span>}
             <ReservationEquipmentState project={project} reservation={row} model={item} availability={availability} units={units.data}
               assigned={shown.length} issued={issuedUnits.length} canAssign={canReserve} onAssign={() => setResolving(row)} editing={canReserve} desktop />

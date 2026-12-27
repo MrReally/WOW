@@ -340,7 +340,7 @@ export function ProjectWizardSheet({ open, onClose, detailsBase = "/projects" }:
               const availabilityLabel = modelAvailability.isLoading
                 ? "считаем наличие…"
                 : availability
-                  ? `свободно ${availability.free} из ${availability.total}`
+                  ? `сейчас ${availability.availableNow ?? "—"} · на период ${availability.plannedFree ?? availability.free} · до запроса ${availability.free} · после запроса ${Math.max(0, availability.free - quantity)} из ${availability.total}${availability.reason ? ` · ${availability.reason}` : ""}`
                   : "наличие не определено";
               return (
                 <div
