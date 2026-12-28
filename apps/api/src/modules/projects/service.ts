@@ -1,9 +1,10 @@
+import { assertOperationsProjectScope } from "./projectScope.js";
 import { randomUUID } from "node:crypto";
 import type { EquipmentTransactionService } from "../equipment/index.js";
 import { catalogAvailability } from "./catalogAvailability.js";
 import { projectRentalDays, DEFAULT_DATE_TIME_SETTINGS, DEFAULT_PROJECT_NAME_TEMPLATE, PROJECT_CHECKLIST_GROUPS, formatProjectName, projectServiceSkipsStage, type AppSettings, type Equipment, type Projects, type Problem, type ISODateTime, type ID } from "@sever/contracts";
 import { one, query, tx, type Sql } from "../../core/db.js";
-import { NotFound, BadRequest, Conflict, Forbidden } from "../../core/errors.js";
+import { NotFound, BadRequest, Conflict } from "../../core/errors.js";
 import { peakBookedQuantity } from "./reservationAvailability.js";
 
 function assertRange(startsAt: string | null, endsAt: string | null) {
@@ -1495,7 +1496,7 @@ export function createProjectsService(
         await query(client,"SELECT pg_advisory_xact_lock(hashtextextended($1, 2))",[input.projectId]);
         const project=await one<ProjectRow>(client,"SELECT * FROM projects.projects WHERE id=$1 FOR UPDATE",[input.projectId]);
         if (!project) throw NotFound("project",input.projectId);
-        if (!input.seesAll && !await one(client,"SELECT 1 FROM projects.assignments WHERE project_id=$1 AND user_id=$2 AND status IN ('added','accepted')",[input.projectId,input.actorId])) throw Forbidden("Нет доступа к этому проекту");
+        await assertOperationsProjectScope(client,input.projectId,input.actorId,input.seesAll);
         const payload={kind:"issue",projectId:input.projectId,unitIds:[],quantityLines:[{modelId:input.modelId,warehouseId:input.warehouseId,qty:input.qty}],note:"Сверка: "+input.reason.trim()+"; всего до "+input.expectedTotal+", доступно до "+input.expectedAvailable};
         const existing=await one<{same:boolean;status:string}>(client,"SELECT payload=$2::jsonb AND created_by=$3 AS same,status FROM operations.documents WHERE id=$1",[input.requestId,JSON.stringify(payload),input.actorId]);
         if (existing) {if (!existing.same||existing.status!=="posted") throw BadRequest("Этот запрос уже использован");return equipmentMovement().quantityStockInTransaction(client,input.modelId,input.warehouseId);}
@@ -1511,11 +1512,14 @@ export function createProjectsService(
         return result;
       });
     },
-    async setOperationUnitMark(input) {
+    async setOperationUnitMark(input,scope) {
+      const pickup = input.stage==="pickup" && input.status==="picked";
+      if(!pickup) {
       const project = await this.getProject(input.projectId);
       if (!project) throw NotFound("project", input.projectId);
       if (projectServiceSkipsStage(project.serviceMode, input.stage)) {
         throw BadRequest(project.serviceMode === "dry_rental_delivery" ? "в сухой аренде с доставкой нет этапов «Монтаж» и «Демонтаж»" : "в сухой аренде с самовывозом нет этапов «Доставка», «Монтаж» и «Демонтаж»");
+      }
       }
       const issueInput = { projectId: input.projectId, unitIds:[input.unitId], actorId:input.actorId ?? "", note:input.note ?? undefined };
       let newlyIssued: Equipment.EquipmentUnitDTO[] = [];
@@ -1527,6 +1531,7 @@ export function createProjectsService(
           if (!input.actorId) throw BadRequest("Не указан сотрудник");
           const current = await one<ProjectRow>(client,"SELECT * FROM projects.projects WHERE id=$1 FOR UPDATE",[input.projectId]);
           if (!current) throw NotFound("project",input.projectId);
+          if(scope) await assertOperationsProjectScope(client,input.projectId,input.actorId,scope.seesAll);
           const reservation = await one<ReservationRow>(client,"SELECT * FROM projects.reservations WHERE project_id=$1 AND $2=ANY(resolved_unit_ids) LIMIT 1",[input.projectId,input.unitId]);
           const physical = await one<{current_project_id:string|null;status:string;installed_venue_id:string|null}>(client,"SELECT current_project_id,status,installed_venue_id FROM equipment.units WHERE id=$1 FOR UPDATE",[input.unitId]);
           if (!reservation && physical?.current_project_id !== input.projectId) throw BadRequest("Прибор не распределён на этот проект");
@@ -1577,9 +1582,8 @@ export function createProjectsService(
       if(newlyIssued.length) await equipmentMovement().publishIssuedUnits(issueInput,newlyIssued);
       return result;
     },
-    async clearOperationUnitMark(input) {
-      const project = await this.getProject(input.projectId);
-      if (!project) throw NotFound("project", input.projectId);
+    async clearOperationUnitMark(input,scope) {
+      if(input.stage!=="pickup" || input.status!=="picked") { const project=await this.getProject(input.projectId);if(!project)throw NotFound("project",input.projectId); }
       await tx(async client => {
         // Reservation deletion uses the same lock. If the operator removes the
         // last mark and immediately deletes the reservation, the delete must
@@ -1588,7 +1592,9 @@ export function createProjectsService(
         if (input.stage === "pickup" && input.status === "picked") {
           if (!input.actorId) throw BadRequest("Не указан сотрудник");
           const current = await one<ProjectRow>(client,"SELECT * FROM projects.projects WHERE id=$1 FOR UPDATE",[input.projectId]);
-          if (current?.operation_stage !== "pickup") throw BadRequest("Отмена выдачи доступна только на этапе «Забор»");
+          if (!current) throw NotFound("project",input.projectId);
+          if(scope) await assertOperationsProjectScope(client,input.projectId,input.actorId,scope.seesAll);
+          if (current.operation_stage !== "pickup") throw BadRequest("Отмена выдачи доступна только на этапе «Забор»");
           const existing = await one<OperationUnitMarkRow>(client,"SELECT * FROM projects.operation_unit_marks WHERE project_id=$1 AND stage=$2 AND unit_id=$3 AND status=$4",[input.projectId,input.stage,input.unitId,input.status]);
           if (existing) {
             const later = await one<OperationUnitMarkRow>(client,"SELECT * FROM projects.operation_unit_marks WHERE project_id=$1 AND unit_id=$2 AND stage NOT IN ('prep','pickup') LIMIT 1",[input.projectId,input.unitId]);

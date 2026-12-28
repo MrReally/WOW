@@ -799,8 +799,8 @@ export interface ProjectsService {
   listOperationBulkMarkEvents(projectId: ID): Promise<ProjectOperationBulkMarkEventDTO[]>;
   listOperationUnitMarks(projectId: ID): Promise<OperationUnitMarkDTO[]>;
   setReservationPackedQuantity(projectId: ID, reservationId: ID, qty: number): Promise<ReservationDTO>;
-  setOperationUnitMark(input: SetOperationUnitMarkInput): Promise<OperationUnitMarkDTO>;
-  clearOperationUnitMark(input: ClearOperationUnitMarkInput): Promise<void>;
+  setOperationUnitMark(input: SetOperationUnitMarkInput, scope?: {seesAll:boolean}): Promise<OperationUnitMarkDTO>;
+  clearOperationUnitMark(input: ClearOperationUnitMarkInput, scope?: {seesAll:boolean}): Promise<void>;
   reconcileAndIssueQuantity(input: ReconcileIssueQuantityInput): Promise<import("./equipment.js").ModelStockDTO>;
   bulkOperationUnitMark(input: BulkOperationUnitMarkInput): Promise<BulkOperationUnitMarkResult>;
 

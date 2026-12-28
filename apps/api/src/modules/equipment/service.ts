@@ -298,6 +298,7 @@ export function createEquipmentService(
   db: Sql,
   bus: EventBus
 ): Equipment.EquipmentService & {
+  ensurePlaceWarehouseInTransaction(client:Sql,input:Parameters<Equipment.EquipmentService["ensurePlaceWarehouse"]>[0]):Promise<Equipment.WarehouseDTO>;
   quantityStockInTransaction(client:Sql,modelId:string,warehouseId:string):Promise<Equipment.ModelStockDTO>;
   reconcileAndIssueQuantityInTransaction(client:Sql,input:Equipment.QuantityMoveInput & {expectedTotal:number;expectedAvailable:number;reason:string;requestId:string},warehouseId:string):Promise<Equipment.ModelStockDTO>;
   issueQuantityInTransaction(client:Sql,input:Equipment.QuantityMoveInput,warehouseId:string):Promise<Equipment.ModelStockDTO>;
@@ -306,6 +307,26 @@ export function createEquipmentService(
   publishIssuedUnits(input: Equipment.IssueUnitsInput, newlyIssued: Equipment.EquipmentUnitDTO[]): Promise<void>;
   reversePickupInTransaction(client: Sql, input: { projectId: string; unitId: string; actorId: string | null }): Promise<{warehouseId:string|null}|null>;
 } {
+  async function ensurePlaceWarehouseInTransaction(client:Sql,input:Parameters<Equipment.EquipmentService["ensurePlaceWarehouse"]>[0]) {
+        // A place is an opaque venues id here. The lock makes two simultaneous
+        // returns to a new venue converge on the same warehouse row.
+        await query(client, `SELECT pg_advisory_xact_lock(hashtext($1))`, [input.placeId]);
+        const existing = await one<WarehouseRow>(client, `SELECT * FROM equipment.warehouses WHERE place_id=$1 LIMIT 1`, [input.placeId]);
+        if (existing) {
+          const row = await one<WarehouseRow>(
+            client,
+            `UPDATE equipment.warehouses SET name=$2,address=$3 WHERE id=$1 RETURNING *`,
+            [existing.id, input.name, input.address ?? null]
+          );
+          return warehouseDTO(row!);
+        }
+        const row = await one<WarehouseRow>(
+          client,
+          `INSERT INTO equipment.warehouses (name,address,place_id,is_temporary) VALUES ($1,$2,$3,true) RETURNING *`,
+          [input.name, input.address ?? null, input.placeId]
+        );
+        return warehouseDTO(row!);
+  }
   async function issueUnitsInTransaction(client: Sql, input: Equipment.IssueUnitsInput) {
     if (!input.unitIds.length) throw BadRequest("no units to issue");
         const results: Equipment.EquipmentUnitDTO[] = [];
@@ -654,27 +675,9 @@ export function createEquipmentService(
       );
       return warehouseDTO(row!);
     },
+    ensurePlaceWarehouseInTransaction,
     async ensurePlaceWarehouse(input) {
-      return tx(async (client) => {
-        // A place is an opaque venues id here. The lock makes two simultaneous
-        // returns to a new venue converge on the same warehouse row.
-        await query(client, `SELECT pg_advisory_xact_lock(hashtext($1))`, [input.placeId]);
-        const existing = await one<WarehouseRow>(client, `SELECT * FROM equipment.warehouses WHERE place_id=$1 LIMIT 1`, [input.placeId]);
-        if (existing) {
-          const row = await one<WarehouseRow>(
-            client,
-            `UPDATE equipment.warehouses SET name=$2,address=$3 WHERE id=$1 RETURNING *`,
-            [existing.id, input.name, input.address ?? null]
-          );
-          return warehouseDTO(row!);
-        }
-        const row = await one<WarehouseRow>(
-          client,
-          `INSERT INTO equipment.warehouses (name,address,place_id,is_temporary) VALUES ($1,$2,$3,true) RETURNING *`,
-          [input.name, input.address ?? null, input.placeId]
-        );
-        return warehouseDTO(row!);
-      });
+      return tx(client=>ensurePlaceWarehouseInTransaction(client,input));
     },
     async updateWarehouse(id, input) {
       return tx(async (client) => {

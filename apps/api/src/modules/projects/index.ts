@@ -28,3 +28,5 @@ export function createProjectsModule(
     registerRoutes: (app, ctx) => registerProjectsRoutes(app, ctx, service, stockBreakdownLoader(equipment)),
   };
 }
+
+export { assertOperationsProjectScope } from "./projectScope.js";

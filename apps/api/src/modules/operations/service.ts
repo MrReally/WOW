@@ -1,3 +1,4 @@
+import { assertOperationsProjectScope } from "../projects/index.js";
 import type { AppSettings, Operations, Projects, Venues } from "@sever/contracts";
 import type { EquipmentTransactionService } from "../equipment/index.js";
 import { one, query, tx, type Sql } from "../../core/db.js";
@@ -55,22 +56,29 @@ export function createOperationsService(db:Sql,equipment:EquipmentTransactionSer
   async history(id){return(await query<RevisionRow>(db,`SELECT * FROM operations.document_revisions WHERE document_id=$1 ORDER BY created_at DESC`,[id])).map(revisionDto);},
   async create(payload,actorId,documentAt){const enriched=await enrich(payload);const at=dateValue(documentAt);const prefix={issue:"ISS",return:"RET",transfer:"TRN",inventory:"INV"}[payload.kind];const number=`${prefix}-${at.toISOString().slice(0,10).replaceAll("-","")}-${Math.random().toString(36).slice(2,6).toUpperCase()}`;const r=await one<Row>(db,`INSERT INTO operations.documents(number,kind,payload,document_at,created_by,updated_by) VALUES($1,$2,$3,$4,$5,$5) RETURNING *`,[number,payload.kind,JSON.stringify(enriched),at,actorId]);await revision(r!.id,r!.version,"created",enriched,r!.document_at,actorId);return dto(r!);},
   async update(id,payload,actorId,documentAt){const current=await load(id);if(!current)throw NotFound("operation document",id);if(current.status==="reversed")throw BadRequest("сторнированный документ нельзя редактировать");const enriched=current.status==="draft"?await enrich(payload):preservePostedEnrichment(payload,current.payload);if(current.status==="posted"&&JSON.stringify(accountingPayload(enriched))!==JSON.stringify(accountingPayload(current.payload)))throw BadRequest("в проведённом документе можно изменить только дату и комментарий");const at=documentAt?dateValue(documentAt):current.document_at;const updated=await one<Row>(db,`UPDATE operations.documents SET kind=$2,payload=$3,document_at=$4,version=version+1,updated_by=$5,updated_at=now() WHERE id=$1 AND status IN ('draft','posted') RETURNING *`,[id,payload.kind,JSON.stringify(enriched),at,actorId]);await revision(id,updated!.version,"edited",enriched,updated!.document_at,actorId);return dto(updated!);},
-  async postQuickQuantity(payload,actorId,requestId){
+  async postQuickQuantity(payload,actorId,requestId,seesAll){
    if ((payload.kind!=="issue"&&payload.kind!=="return") || !payload.quantityLines?.length || (payload.kind==="issue"?payload.unitIds.length:payload.expectedUnitIds.length||payload.returnedUnitIds.length)) throw BadRequest("Только количественные позиции");
-   let venueWarehouse:string|undefined;
-   if(payload.kind==="return"&&payload.venueId){const [venue,project]=await Promise.all([venues.get(payload.venueId),projects.getProject(payload.projectId)]);if(!venue||venue.archivedAt||!venue.isVenue||project?.venueId!==venue.id)throw BadRequest("Площадка возврата недоступна для этого проекта");venueWarehouse=(await equipment.ensurePlaceWarehouse({placeId:venue.id,name:venue.name,address:venue.address})).id;}
    return tx(async client=>{
     await query(client,"SELECT pg_advisory_xact_lock(hashtextextended($1, 14))",[requestId]);
+    await query(client,"SELECT pg_advisory_xact_lock(hashtextextended($1, 2))",[payload.projectId]);
+    const project=await one<{operation_stage:string;venue_id:string|null}>(client,"SELECT operation_stage,venue_id FROM projects.projects WHERE id=$1 FOR UPDATE",[payload.projectId]);
+    if(!project)throw NotFound("project",payload.projectId);
+    await assertOperationsProjectScope(client,payload.projectId,actorId,seesAll);
     const row=await one<Row>(client,"SELECT * FROM operations.documents WHERE id=$1",[requestId]);
     if (row) {
       const comparison=await one<{same:boolean}>(client,"SELECT payload=$2::jsonb AND created_by=$3 AS same FROM operations.documents WHERE id=$1",[requestId,JSON.stringify(payload),actorId]);
       if (!comparison?.same || row.status!=="posted") throw BadRequest("Этот запрос уже использован для другого документа");
       return dto(row);
     }
-    await query(client,"SELECT pg_advisory_xact_lock(hashtextextended($1, 2))",[payload.projectId]);
-    const project=await one<{operation_stage:string;venue_id:string|null}>(client,"SELECT operation_stage,venue_id FROM projects.projects WHERE id=$1 FOR UPDATE",[payload.projectId]);
-    if (!project || project.operation_stage !== (payload.kind==="issue"?"pickup":"return")) throw BadRequest("Движение оборудования доступно только на соответствующем этапе проекта");
-    if (payload.kind==="return"&&payload.venueId&&project.venue_id!==payload.venueId) throw BadRequest("Площадка проекта изменилась");
+
+    if (project.operation_stage !== (payload.kind==="issue"?"pickup":"return")) throw BadRequest("Движение оборудования доступно только на соответствующем этапе проекта");
+    let venueWarehouse:string|undefined;
+    if(payload.kind==="return"&&payload.venueId){
+      if(project.venue_id!==payload.venueId)throw BadRequest("Площадка проекта изменилась");
+      const venue=await one<{id:string;name:string;address:string|null;archived_at:Date|null;is_venue:boolean}>(client,"SELECT id,name,address,archived_at,is_venue FROM venues.venues WHERE id=$1 FOR SHARE",[payload.venueId]);
+      if(!venue||venue.archived_at||!venue.is_venue)throw BadRequest("Площадка возврата недоступна для этого проекта");
+      venueWarehouse=(await equipment.ensurePlaceWarehouseInTransaction(client,{placeId:venue.id,name:venue.name,address:venue.address})).id;
+    }
     // Stable order prevents two large documents from deadlocking on model locks.
     for(const line of [...payload.quantityLines!].sort((a,b)=>a.modelId.localeCompare(b.modelId))){
       const warehouseId=(payload.kind==="return"?venueWarehouse??payload.warehouseId:undefined)??line.warehouseId??(await one<{id:string}>(client,"SELECT id FROM equipment.warehouses ORDER BY is_default DESC,created_at LIMIT 1"))?.id;

@@ -4,7 +4,7 @@ import type { Projects } from "@sever/contracts";
 import { queryAvailability, type StockBreakdownLoader } from "./availabilityQuery.js";
 import { OPERATION_UNIT_MARK_STATUSES, PROJECT_CHECKLIST_GROUPS, PROJECT_STATUSES, PROJECT_TASK_STATUSES } from "@sever/contracts";
 import type { RouteContext } from "../../core/module.js";
-import { requirePermission } from "../../core/auth.js";
+import { requirePermission, canSeeAllOperationsProjects } from "../../core/auth.js";
 import { BadRequest, NotFound } from "../../core/errors.js";
 
 const clientSchema = z.object({
@@ -552,7 +552,7 @@ export function registerProjectsRoutes(
     const auth=await ctx.auth(req);
     requirePermission(auth,"operations.view"); requirePermission(auth,"warehouse.issue"); requirePermission(auth,"operations.quantity_reconcile");
     const body=z.object({modelId:z.string().uuid(),warehouseId:z.string().uuid(),qty:z.number().int().positive(),expectedTotal:z.number().int().nonnegative(),expectedAvailable:z.number().int().nonnegative(),confirmedPhysicalQuantity:z.number().int().positive(),reason:z.string().trim().min(1).max(1000),requestId:z.string().uuid()}).parse(req.body);
-    return service.reconcileAndIssueQuantity({...body,projectId:z.string().uuid().parse(req.params.id),actorId:auth.userId,seesAll:auth.isOwner||auth.operationsShowAllProjects||auth.permissions.includes("projects.manage")});
+    return service.reconcileAndIssueQuantity({...body,projectId:z.string().uuid().parse(req.params.id),actorId:auth.userId,seesAll:canSeeAllOperationsProjects(auth)});
   });
   app.put<{ Params: { id: string } }>("/api/projects/:id/operation-unit-marks", async (req) => {
     const auth = await ctx.auth(req);
@@ -566,7 +566,7 @@ export function registerProjectsRoutes(
       status: body.status as Projects.OperationUnitMarkStatus,
       actorId: auth.userId,
       note: body.note ?? null,
-    });
+    }, {seesAll:canSeeAllOperationsProjects(auth)});
   });
   app.delete<{ Params: { id: string } }>("/api/projects/:id/operation-unit-marks", async (req) => {
     const auth = await ctx.auth(req);
@@ -579,7 +579,7 @@ export function registerProjectsRoutes(
       stage: body.stage as Projects.ProjectChecklistGroup,
       unitId: body.unitId,
       status: body.status as Projects.OperationUnitMarkStatus,
-    });
+    }, {seesAll:canSeeAllOperationsProjects(auth)});
     return { ok: true };
   });
   app.post<{ Params: { id: string } }>("/api/projects/:id/operation-unit-marks/bulk", async (req) => {
