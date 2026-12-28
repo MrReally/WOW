@@ -506,7 +506,7 @@ describe("Tech pickup/return → некомплект", () => {
 
     await expect(
       equipment.service.returnQuantity({ projectId: project.id, modelId: model.id, qty: 31, actorId: "00000000-0000-0000-0000-000000000000" })
-    ).rejects.toThrow(/only 30 issued/);
+    ).rejects.toThrow(/На проект выдано: 30/);
 
     stock = await equipment.service.returnQuantity({ projectId: project.id, modelId: model.id, qty: 30, actorId: "00000000-0000-0000-0000-000000000000" });
     expect(stock).toMatchObject({ inStock: 50, onProjects: 0 });

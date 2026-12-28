@@ -548,10 +548,17 @@ export function registerProjectsRoutes(
     const { qty } = z.object({ qty: z.number().int().nonnegative() }).parse(req.body);
     return service.setReservationPackedQuantity(id, reservationId, qty);
   });
+  app.post<{ Params: { id: string } }>("/api/projects/:id/reconcile-quantity-issue",async req=>{
+    const auth=await ctx.auth(req);
+    requirePermission(auth,"operations.view"); requirePermission(auth,"warehouse.issue"); requirePermission(auth,"operations.quantity_reconcile");
+    const body=z.object({modelId:z.string().uuid(),warehouseId:z.string().uuid(),qty:z.number().int().positive(),expectedTotal:z.number().int().nonnegative(),expectedAvailable:z.number().int().nonnegative(),confirmedPhysicalQuantity:z.number().int().positive(),reason:z.string().trim().min(1).max(1000),requestId:z.string().uuid()}).parse(req.body);
+    return service.reconcileAndIssueQuantity({...body,projectId:z.string().uuid().parse(req.params.id),actorId:auth.userId,seesAll:auth.isOwner||auth.operationsShowAllProjects||auth.permissions.includes("projects.manage")});
+  });
   app.put<{ Params: { id: string } }>("/api/projects/:id/operation-unit-marks", async (req) => {
     const auth = await ctx.auth(req);
     requirePermission(auth, "operations.view", "projects.timing.manage", "projects.manage");
     const body = operationUnitMarkSchema.parse(req.body);
+    if (body.stage === "pickup" && body.status === "picked") requirePermission(auth, "warehouse.issue");
     return service.setOperationUnitMark({
       projectId: req.params.id,
       stage: body.stage as Projects.ProjectChecklistGroup,
@@ -565,7 +572,9 @@ export function registerProjectsRoutes(
     const auth = await ctx.auth(req);
     requirePermission(auth, "operations.view", "projects.timing.manage", "projects.manage");
     const body = operationUnitMarkSchema.parse(req.body);
+    if (body.stage === "pickup" && body.status === "picked") requirePermission(auth, "warehouse.issue");
     await service.clearOperationUnitMark({
+      actorId: auth.userId,
       projectId: req.params.id,
       stage: body.stage as Projects.ProjectChecklistGroup,
       unitId: body.unitId,

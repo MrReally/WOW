@@ -25,6 +25,7 @@ export type Permission =
   | "apex.clientFollowups.notify"
   | "operations.view"
   | "operations.bulk_mark"
+  | "operations.quantity_reconcile"
   | "operations.stage.back"
   | "operations.stage.back.after.warehouse.turnover"
   | "warehouse.view"
@@ -97,6 +98,7 @@ export const PERMISSIONS: PermissionMeta[] = [
   { key: "apex.projectProblems.notify", group: "Apex (управление)", label: "Получать сводки о проблемах проектов" },
   { key: "apex.clientFollowups.notify", group: "Apex (управление)", label: "Получать сводки по работе с клиентами" },
   { key: "operations.view", group: "Operations (бригада)", label: "Видеть Operations — рабочее окно бригады" },
+  { key: "operations.quantity_reconcile", group: "Operations (бригада)", label: "Сверять и выдавать недостающие кабели и количественное оборудование" },
   { key: "operations.bulk_mark", group: "Operations (бригада)", label: "Массово отмечать приборы на доставке, монтаже и демонтаже" },
   { key: "operations.stage.back", group: "Operations (бригада)", label: "Возвращать проект на предыдущий этап" },
   { key: "operations.stage.back.after.warehouse.turnover", group: "Operations (бригада)", label: "Возвращать проект назад после завершения складского оборота" },

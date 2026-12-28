@@ -16,7 +16,7 @@ import { ConfiguredDateInput } from "../../app/ConfiguredDateTimeInput.tsx";
 
 const API_BASE = import.meta.env.VITE_API_URL ?? "";
 
-const actionLabel: Record<Equipment.JournalAction, string> = {
+const actionLabel: Record<Equipment.JournalAction, string> = { stock_corrected: "Сверка остатка",
   created: "Создано",
   reserved: "Бронь",
   issued: "Выдача",

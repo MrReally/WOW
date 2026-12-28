@@ -150,7 +150,9 @@ export function useSetOperationUnitMark(projectId: string | null) {
     mutationFn: (input: Omit<Projects.SetOperationUnitMarkInput, "projectId">) =>
       api.put<Projects.OperationUnitMarkDTO>(`/api/projects/${projectId}/operation-unit-marks`, input),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["projects", "operation-unit-marks", projectId] });
+      qc.invalidateQueries({ queryKey: ["projects"] });
+      qc.invalidateQueries({ queryKey: ["equipment"] });
+      qc.invalidateQueries({ queryKey: ["apex"] });
     },
   });
 }
@@ -182,7 +184,9 @@ export function useClearOperationUnitMark(projectId: string | null) {
     mutationFn: (input: Omit<Projects.ClearOperationUnitMarkInput, "projectId">) =>
       api.delete(`/api/projects/${projectId}/operation-unit-marks`, input),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["projects", "operation-unit-marks", projectId] });
+      qc.invalidateQueries({ queryKey: ["projects"] });
+      qc.invalidateQueries({ queryKey: ["equipment"] });
+      qc.invalidateQueries({ queryKey: ["apex"] });
     },
   });
 }

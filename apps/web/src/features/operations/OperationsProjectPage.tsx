@@ -244,7 +244,7 @@ export function OperationsProjectPage({ projectId: projectIdOverride }: { projec
             {canOpenProject && <Button block variant="secondary" onClick={() => navigate(`/projects/${id}`)}>Проект</Button>}
           </div>
         )}
-        {!project.data.warehouseTurnoverCompletedAt && <StageEquipmentPanel projectId={id} venueId={project.data.venueId} stage={activeStage} supplierProgress={supplierProgress} supplierProgressUnavailable={supplierProgressUnavailable} onOpenContractors={() => setActiveTab("contractors")} />}
+        {!project.data.warehouseTurnoverCompletedAt && <StageEquipmentPanel projectId={id} projectName={project.data.name} venueId={project.data.venueId} stage={activeStage} supplierProgress={supplierProgress} supplierProgressUnavailable={supplierProgressUnavailable} onOpenContractors={() => setActiveTab("contractors")} />}
         <TaskBoard projectId={id} canManage={canManage} canListPeople={canListPeople} currentUser={user ?? null} />
         <SectionHead label="Этап" />
         <Card>
@@ -517,8 +517,9 @@ export function StageProgressCard({ stage, owned, supplier, supplierUnavailable,
   </Card>;
 }
 
-function StageEquipmentPanel({ projectId, venueId, stage, supplierProgress, supplierProgressUnavailable, onOpenContractors }: {
+function StageEquipmentPanel({ projectId, projectName, venueId, stage, supplierProgress, supplierProgressUnavailable, onOpenContractors }: {
   projectId: string;
+  projectName: string;
   venueId: string | null;
   stage: Projects.ProjectChecklistGroup;
   supplierProgress: EquipmentProgress | null;
@@ -557,6 +558,25 @@ function StageEquipmentPanel({ projectId, venueId, stage, supplierProgress, supp
   const [bulkPreview, setBulkPreview] = useState<Projects.BulkOperationUnitMarkResult | null>(null);
   const [bulkSelected, setBulkSelected] = useState<string[]>([]);
   const [bulkError, setBulkError] = useState<string | null>(null);
+  const qc=useQueryClient();
+  const canReconcile=can("operations.quantity_reconcile")&&can("warehouse.issue");
+  const [reconcile,setReconcile]=useState<{needId:string;modelId:string;warehouseId:string;qty:number;stock:Equipment.ModelStockDTO;requestId:string}|null>(null);
+  const [reconcileReason,setReconcileReason]=useState("");
+  const [physicallyConfirmed,setPhysicallyConfirmed]=useState(false);
+  const [reconcileError,setReconcileError]=useState<string|null>(null);
+  const [returnQuantityDraft,setReturnQuantityDraft]=useState<Record<string,string>>({});
+  const reconcileIssue=useMutation({mutationFn:(input:{modelId:string;warehouseId:string;qty:number;expectedTotal:number;expectedAvailable:number;confirmedPhysicalQuantity:number;reason:string;requestId:string})=>api.post(`/api/projects/${projectId}/reconcile-quantity-issue`,input),onSuccess:()=>{setReconcile(null);setReconcileError(null);qc.invalidateQueries({queryKey:["projects"]});qc.invalidateQueries({queryKey:["equipment"]});qc.invalidateQueries({queryKey:["apex"]});},onError:error=>setReconcileError(String(error))});
+  const issueCounted=(needId:string,modelId:string,warehouseId:string,qty:number,onSuccess?:()=>void)=>{
+    setReconcile(null);setReconcileError(null);
+    issueQuantity.mutate({projectId,modelId,warehouseId,qty},{onSuccess,onError:async()=>{
+      if (!canReconcile) return;
+      try {
+        const stock=await api.get<Equipment.ModelStockDTO>(`/api/equipment/models/${modelId}/stock?warehouseId=${warehouseId}`);
+        if(stock.inStock<0||stock.inStock>=qty)return;
+        setReconcile({needId,modelId,warehouseId,qty,stock,requestId:crypto.randomUUID()});setReconcileReason("");setPhysicallyConfirmed(false);
+      } catch(error){setReconcileError(String(error));}
+    }});
+  };
   if (stage === "show") return null;
 
   const modelName = (modelId: string) => {
@@ -569,13 +589,16 @@ function StageEquipmentPanel({ projectId, venueId, stage, supplierProgress, supp
   const defaultWarehouseId = (warehouses.data ?? []).find((warehouse) => warehouse.isDefault)?.id ?? (warehouses.data ?? [])[0]?.id ?? "";
   const returnLocationOptions = [
     ...(venue && venueLocationValue ? [{ value: venueLocationValue, label: `Оставить на площадке: ${venue.name}` }] : []),
-    ...(warehouses.data ?? []).filter((warehouse) => warehouse.placeId !== venueId).map((warehouse) => ({ value: warehouse.id, label: `Вернуть: ${warehouse.name}` })),
+    ...(warehouses.data ?? []).filter((warehouse) => !venueId || warehouse.placeId !== venueId).map((warehouse) => ({ value: warehouse.id, label: `Вернуть: ${warehouse.name}` })),
   ];
   const activeWarehouseOptions = (warehouses.data ?? []).map((warehouse) => ({ value: warehouse.id, label: `Склад: ${warehouse.name}` }));
   const returnInput = (location: string) => location.startsWith("venue:") ? { venueId: location.slice(6) } : { warehouseId: location };
   const unitById = new Map((units.data ?? []).map((unit) => [unit.id, unit]));
   const marksByUnit = new Map<string, Projects.OperationUnitMarkDTO[]>();
+  const invalidPickupMarks=new Set<string>();
   for (const mark of (marks.data ?? []).filter((item) => item.stage === stage)) {
+    const physical=unitById.get(mark.unitId);
+    if(stage==="pickup"&&mark.status==="picked" && !(physical?.status==="on_project"&&physical.currentProjectId===projectId||physical?.status==="installed"&&!physical.currentProjectId&&physical.installedVenueId===venueId)) { invalidPickupMarks.add(mark.unitId); continue; }
     if (!marksByUnit.has(mark.unitId)) marksByUnit.set(mark.unitId, []);
     marksByUnit.get(mark.unitId)!.push(mark);
   }
@@ -665,10 +688,6 @@ function StageEquipmentPanel({ projectId, venueId, stage, supplierProgress, supp
       return;
     }
     const unit = unitById.get(unitId);
-    if (stage === "pickup" && status === "picked" && unit && unit.status !== "on_project") {
-      issueUnits.mutate({ projectId, unitIds: [unitId] }, { onSuccess: () => setMark.mutate({ stage, unitId, status }) });
-      return;
-    }
     if (stage === "return" && status === "returned" && unit?.status === "on_project") {
       const location = returnLocationByUnit[unitId] || defaultWarehouseId;
       returnUnits.mutate({ projectId, returnedUnitIds: [unitId], expectedUnitIds: [unitId], ...returnInput(location) }, { onSuccess: () => setMark.mutate({ stage, unitId, status }) });
@@ -729,6 +748,7 @@ function StageEquipmentPanel({ projectId, venueId, stage, supplierProgress, supp
       </Card>}
       {bulkError && !bulkPreview && <p role="alert" style={{ color: "var(--danger)" }}>{bulkError}</p>}
       {(bulkEvents.data?.length ?? 0) > 0 && <details><summary className="btn btn--ghost">Журнал массовых отметок · {bulkEvents.data!.length}</summary><div className="stack" style={{ marginTop: 8 }}>{bulkEvents.data!.slice(0, 10).map(event => <p className="card__subtitle" key={event.id}>{dateTime(event.createdAt)} · {stageLabel[event.stage]} · {event.status} · {event.unitIds.length} приборов · {event.actorId?.slice(0, 8) ?? "система"}</p>)}</div></details>}
+      {reconcileError && !reconcile && <p role="alert">{reconcileError}</p>}
       <div className="stack">
         {reservations.isLoading || models.isLoading || units.isLoading || warehouses.isLoading || venues.isLoading || marks.isLoading || journal.isLoading ? (
           <Loading />
@@ -757,6 +777,7 @@ function StageEquipmentPanel({ projectId, venueId, stage, supplierProgress, supp
                       modelName={modelName(modelId)}
                       isReserve={isReserve}
                       marks={unitMarks}
+                      invalidPickup={!!unit&&invalidPickupMarks.has(unit.id)}
                       actions={isReserve && stage === "mount" ? [
                         { status: "held_in_reserve", label: "○", tone: "warn" },
                         { status: "mounted", label: "✓", tone: "ok" },
@@ -823,6 +844,7 @@ function StageEquipmentPanel({ projectId, venueId, stage, supplierProgress, supp
                     });
                     const actualQuantity = Math.max(0, Math.trunc(Number(actualQuantityByModel[need.id] ?? remaining) || 0));
                     const returnLocation = quantityLocationByModel[need.modelId] || defaultWarehouseId;
+                    const returnedQty=Number(returnQuantityDraft[need.id]??outstanding);
                     const issueWarehouseId = issueWarehouseByModel[need.modelId] || defaultWarehouseId;
                     return <div key={need.id} className={`row row--between ${need.isReserve ? "operations-reserve-line" : ""}`} style={{ flexWrap: "wrap" }}>
                       <div style={{ minWidth: 0 }}>
@@ -834,10 +856,20 @@ function StageEquipmentPanel({ projectId, venueId, stage, supplierProgress, supp
                         <Input aria-label={`Количество к сбору: ${modelName(need.modelId)}`} type="number" min={1} max={need.qty} value={packingValue} onChange={event => setPackingDraft(current => ({ ...current, [need.id]: event.target.value }))} />
                         <Button disabled={!canPack || setPackedQuantity.isPending} onClick={() => markPacked(packingCount)}>Отметить «сложено»</Button>
                         {packed > 0 && <Button variant="secondary" disabled={setPackedQuantity.isPending} onClick={() => markPacked(0)}>Снять отметку</Button>}
-                      </div> : stage === "pickup" && assignByFact ? <div className="row"><Select value={issueWarehouseId} onChange={event => setIssueWarehouseByModel(current => ({ ...current, [need.modelId]: event.target.value }))} options={(warehouses.data ?? []).map(warehouse => ({ value: warehouse.id, label: warehouse.name }))} /><Input type="number" min="1" max={remaining} value={actualQuantityByModel[need.id] ?? String(remaining || 1)} onChange={event => setActualQuantityByModel(current => ({ ...current, [need.id]: event.target.value }))} /><Button disabled={issueQuantity.isPending || actualQuantity < 1 || actualQuantity > remaining} onClick={() => issueQuantity.mutate({ projectId, modelId: need.modelId, warehouseId: issueWarehouseId, qty: actualQuantity }, { onSuccess: () => setActualQuantityByModel(current => ({ ...current, [need.id]: "" })) })}>Выдать {actualQuantity}</Button></div>
-                        : stage === "pickup" && remaining > 0 ? <div className="row"><Select value={issueWarehouseId} onChange={event => setIssueWarehouseByModel(current => ({ ...current, [need.modelId]: event.target.value }))} options={(warehouses.data ?? []).map(warehouse => ({ value: warehouse.id, label: warehouse.name }))} /><Button disabled={issueQuantity.isPending} onClick={() => issueQuantity.mutate({ projectId, modelId: need.modelId, warehouseId: issueWarehouseId, qty: remaining })}>Выдать {remaining}</Button></div>
-                        : stage === "return" && outstanding > 0 ? <div className="row"><Select value={returnLocation} onChange={event => setQuantityLocationByModel(current => ({ ...current, [need.modelId]: event.target.value }))} options={returnLocationOptions} /><Button disabled={returnQuantity.isPending || !returnLocation} onClick={() => returnQuantity.mutate({ projectId, modelId: need.modelId, qty: outstanding, ...returnInput(returnLocation) })}>Разместить {outstanding}</Button></div>
+                      </div> : stage === "pickup" && assignByFact ? <div className="row"><Select value={issueWarehouseId} onChange={event => setIssueWarehouseByModel(current => ({ ...current, [need.modelId]: event.target.value }))} options={(warehouses.data ?? []).map(warehouse => ({ value: warehouse.id, label: warehouse.name }))} /><Input type="number" min="1" max={remaining} value={actualQuantityByModel[need.id] ?? String(remaining || 1)} onChange={event => setActualQuantityByModel(current => ({ ...current, [need.id]: event.target.value }))} /><Button disabled={issueQuantity.isPending || actualQuantity < 1 || actualQuantity > remaining} onClick={() => issueCounted(need.id,need.modelId,issueWarehouseId,actualQuantity,()=>setActualQuantityByModel(current=>({...current,[need.id]:""})))}>Выдать {actualQuantity}</Button></div>
+                        : stage === "pickup" && remaining > 0 ? <div className="row"><Select value={issueWarehouseId} onChange={event => setIssueWarehouseByModel(current => ({ ...current, [need.modelId]: event.target.value }))} options={(warehouses.data ?? []).map(warehouse => ({ value: warehouse.id, label: warehouse.name }))} /><Button disabled={issueQuantity.isPending} onClick={() => issueCounted(need.id,need.modelId,issueWarehouseId,remaining)}>Выдать {remaining}</Button></div>
+                        : stage === "return" && outstanding > 0 ? <div className="row"><Select value={returnLocation} onChange={event => setQuantityLocationByModel(current => ({ ...current, [need.modelId]: event.target.value }))} options={returnLocationOptions} /><Input aria-label={`Количество к возврату: ${modelName(need.modelId)}`} type="number" min={1} max={outstanding} value={returnQuantityDraft[need.id]??String(outstanding)} onChange={event=>setReturnQuantityDraft(current=>({...current,[need.id]:event.target.value}))}/><Button disabled={returnQuantity.isPending || !returnLocation || !Number.isSafeInteger(returnedQty)||returnedQty<1||returnedQty>outstanding} onClick={() => returnQuantity.mutate({ projectId, modelId: need.modelId, qty: returnedQty, ...returnInput(returnLocation) },{onSuccess:()=>setReturnQuantityDraft(current=>{const next={...current};delete next[need.id];return next;})})}>Разместить {returnedQty}</Button></div>
                         : <Chip label={outstanding > 0 ? "ВЫДАНО" : "ОЖИДАЕТ"} tone={outstanding > 0 ? "warn" : "neutral"} />}
+      {reconcile?.needId === need.id && stage==="pickup" && canReconcile && <div className="card card--flat" style={{width:"100%"}}>
+        <p className="card__title">Сверить и выдать: {modelName(reconcile.modelId)}</p>
+        <p className="card__subtitle">{projectName} · {(warehouses.data??[]).find(w=>w.id===reconcile.warehouseId)?.name}</p>
+        <p>Всего: {reconcile.stock.total} → {reconcile.stock.total+reconcile.qty-reconcile.stock.inStock}. Доступно сейчас: {reconcile.stock.inStock}. Недостаёт: {reconcile.qty-reconcile.stock.inStock}. Выдать: {reconcile.qty}.</p>
+        <Input aria-label="Причина сверки" placeholder="Причина расхождения" value={reconcileReason} onChange={event=>setReconcileReason(event.target.value)} disabled={reconcileIssue.isPending}/>
+        <label className="row"><input type="checkbox" checked={physicallyConfirmed} onChange={event=>setPhysicallyConfirmed(event.target.checked)} disabled={reconcileIssue.isPending}/> Фактически всё выдаваемое количество находится на выбранном складе.</label>
+        {reconcileError && <p role="alert">{reconcileError}</p>}
+        <div className="row"><Button disabled={!physicallyConfirmed||!reconcileReason.trim()||reconcileIssue.isPending} onClick={()=>reconcileIssue.mutate({modelId:reconcile.modelId,warehouseId:reconcile.warehouseId,qty:reconcile.qty,expectedTotal:reconcile.stock.total,expectedAvailable:reconcile.stock.inStock,confirmedPhysicalQuantity:reconcile.qty,reason:reconcileReason.trim(),requestId:reconcile.requestId})}>Сверить и выдать</Button><Button variant="ghost" disabled={reconcileIssue.isPending} onClick={()=>setReconcile(null)}>Отмена</Button></div>
+      </div>}
+
                     </div>;
                   })}
                 </div>
@@ -900,6 +932,7 @@ function UnitStageRow({
   modelName,
   isReserve,
   marks,
+  invalidPickup=false,
   actions,
   kitComponents,
   disabled,
@@ -914,6 +947,7 @@ function UnitStageRow({
   modelName: string;
   isReserve: boolean;
   marks: Projects.OperationUnitMarkDTO[];
+  invalidPickup?: boolean;
   actions: { status: Projects.OperationUnitMarkStatus; label: string; tone?: "ok" | "warn" | "danger" }[];
   kitComponents: { id: string; name: string }[];
   disabled: boolean;
@@ -961,6 +995,7 @@ function UnitStageRow({
         {kitComponents.length > 0 && <button className="chip chip--neutral" style={{ border: "none", cursor: "pointer" }} aria-expanded={kitExpanded} aria-label={kitExpanded ? "Скрыть состав комплекта" : "Показать состав комплекта"} onClick={() => setKitExpanded((value) => !value)}>{kitExpanded ? "▾" : "▸"} комплект</button>}
         <Chip label={markText} tone={visibleMarks.length > 0 ? (hasProblem ? "warn" : "ok") : "neutral"} />
       </div>
+      {invalidPickup && <div className="row"><span className="card__subtitle">Прибор не выдан на этот проект.</span><button className="btn btn--ghost" disabled={disabled} onClick={()=>onMark("picked",true)}>Снять ошибочную отметку</button></div>}
       {kitExpanded && kitComponents.length > 0 && (
         <div className="card card--flat" style={{ padding: 10 }}>
           <div className="row row--between"><p className="card__subtitle">Состав комплекта</p><Chip label={`${checkedComponentIds.length}/${kitComponents.length}`} tone={checkedComponentIds.length === kitComponents.length ? "ok" : "neutral"} /></div>

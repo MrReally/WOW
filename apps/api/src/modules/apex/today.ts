@@ -155,7 +155,7 @@ const JOURNAL_TITLES: Record<Equipment.JournalAction, string> = {
   created: "Единица добавлена", reserved: "Единица зарезервирована", issued: "Выдано на проект", returned: "Возвращено на склад",
   return_incomplete: "Возврат с некомплектом", return_reversed: "Возврат отменён", sent_to_repair: "Отправлено в ремонт", back_from_repair: "Вернулось из ремонта",
   sent_to_contractor: "Отправлено подрядчику", back_from_contractor: "Вернулось от подрядчика", marked_lost: "Отмечено как утраченное",
-  transferred: "Перемещено между складами", installed: "Установлено на площадке", uninstalled: "Снято с площадки", status_changed: "Статус изменён",
+  transferred: "Перемещено между складами", installed: "Установлено на площадке", uninstalled: "Снято с площадки", status_changed: "Статус изменён", stock_corrected: "Сверка остатка",
 };
 const RISKY = new Set<Equipment.JournalAction>(["return_incomplete", "return_reversed", "sent_to_repair", "marked_lost"]);
 const GOOD = new Set<Equipment.JournalAction>(["issued", "returned", "back_from_repair", "back_from_contractor", "installed"]);

@@ -240,6 +240,12 @@ ALTER TABLE equipment.model_stock ALTER COLUMN warehouse_id SET NOT NULL;
 ALTER TABLE equipment.model_stock DROP CONSTRAINT IF EXISTS model_stock_pkey;
 ALTER TABLE equipment.model_stock ADD PRIMARY KEY (model_id, warehouse_id);
 
+CREATE TABLE IF NOT EXISTS equipment.quantity_move_requests (
+  request_id text PRIMARY KEY,
+  fingerprint jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
 -- Contractors (external parties equipment can be handed to).
 CREATE TABLE IF NOT EXISTS equipment.contractors (
   id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),

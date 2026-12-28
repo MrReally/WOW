@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Projects, People, Equipment, Finance, Venues } from "@sever/contracts";
-import { api } from "../../lib/api.ts";
+import { api, ApiError } from "../../lib/api.ts";
 
 export function useProjectInvoice(projectId: string, enabled: boolean) {
   return useQuery({
@@ -620,12 +620,31 @@ export function useProjectEquipmentJournal(projectId: string, enabled = true) {
   });
 }
 
+// Keep one key for the actual intention across transport retries and page reloads.
+// Clear after a confirmed success/definite rejection; a new deliberate partial
+// movement with the same fields then receives a fresh key.
+const quantityRequests=new Map<string,string>();
+function quantityRequestKey(action:"issue"|"return",input:{projectId:string;modelId:string;warehouseId?:string|null;venueId?:string|null;qty:number}) {
+  return "sever.quantity.pending.v1:"+JSON.stringify([action,input.projectId,input.modelId,input.warehouseId??null,input.venueId??null,input.qty]);
+}
+function quantityRequestId(key:string) {
+  let id=quantityRequests.get(key);
+  try {id=sessionStorage.getItem(key)??id;} catch {/* browser storage may be disabled */}
+  if(!id){id=crypto.randomUUID();quantityRequests.set(key,id);try{sessionStorage.setItem(key,id)}catch{/* keep in memory */}}
+  return id;
+}
+function clearQuantityRequest(key:string) {
+  quantityRequests.delete(key);try{sessionStorage.removeItem(key)}catch{/* no storage */}
+}
 export function useIssueProjectQuantity() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { projectId: string; modelId: string; warehouseId?: string | null; qty: number }) =>
-      api.post("/api/operations/issue", { projectId: input.projectId, unitIds: [], quantityLines: [{ modelId: input.modelId, warehouseId: input.warehouseId, qty: input.qty }] }),
-    onSuccess: () => {
+    mutationFn: (input: { projectId: string; modelId: string; warehouseId?: string | null; qty: number }) => {
+      const key=quantityRequestKey("issue",input);
+      return api.post("/api/operations/issue", { projectId: input.projectId, unitIds: [], quantityLines: [{ modelId: input.modelId, warehouseId: input.warehouseId, qty: input.qty }], requestId:quantityRequestId(key) }).catch(error=>{if(error instanceof ApiError&&[400,403,404].includes(error.status))clearQuantityRequest(key);throw error;});
+    },
+    onSuccess: (_result,input) => {
+      clearQuantityRequest(quantityRequestKey("issue",input));
       invalidateProjects(qc);
       qc.invalidateQueries({ queryKey: ["equipment"] });
     },
@@ -635,9 +654,12 @@ export function useIssueProjectQuantity() {
 export function useReturnProjectQuantity() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { projectId: string; modelId: string; warehouseId?: string | null; venueId?: string | null; qty: number }) =>
-      api.post("/api/operations/return", { projectId: input.projectId, returnedUnitIds: [], expectedUnitIds: [], venueId: input.venueId, quantityLines: [{ modelId: input.modelId, warehouseId: input.warehouseId, qty: input.qty }] }),
-    onSuccess: () => {
+    mutationFn: (input: { projectId: string; modelId: string; warehouseId?: string | null; venueId?: string | null; qty: number }) => {
+      const key=quantityRequestKey("return",input);
+      return api.post("/api/operations/return", { projectId: input.projectId, returnedUnitIds: [], expectedUnitIds: [], venueId: input.venueId, quantityLines: [{ modelId: input.modelId, warehouseId: input.warehouseId, qty: input.qty }], requestId:quantityRequestId(key) }).catch(error=>{if(error instanceof ApiError&&[400,403,404].includes(error.status))clearQuantityRequest(key);throw error;});
+    },
+    onSuccess: (_result,input) => {
+      clearQuantityRequest(quantityRequestKey("return",input));
       invalidateProjects(qc);
       qc.invalidateQueries({ queryKey: ["equipment"] });
     },
