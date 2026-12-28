@@ -513,7 +513,7 @@ describe("Tech pickup/return → некомплект", () => {
 
     await expect(
       equipment.service.returnQuantity({ projectId: project.id, modelId: model.id, qty: 1, actorId: "00000000-0000-0000-0000-000000000000" })
-    ).rejects.toThrow(/only 0 issued/);
+    ).rejects.toThrow(/На проект выдано: 0/);
   });
 
   it("imports a catalog from CSV rows (serial units + cable stock)", async () => {
