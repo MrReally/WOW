@@ -1,7 +1,7 @@
 import type { Finance, Currency } from "@sever/contracts";
 import { BASE_CURRENCY, buildProfitSeries } from "@sever/contracts";
 import { one, query, tx, type Sql } from "../../core/db.js";
-import { BadRequest, Conflict, NotFound } from "../../core/errors.js";
+import { BadRequest, Conflict, Forbidden, NotFound } from "../../core/errors.js";
 import type { EventBus } from "../../core/eventBus.js";
 
 // Categories that move real cash through an account. `rental_revenue` is the
@@ -36,6 +36,8 @@ interface AccountRow {
 }
 interface TxRow {
   included_in_estimate: boolean;
+  estimate_line_id: string | null;
+  estimate_original_included: boolean | null;
   id: string;
   replaces_transaction_id: string | null;
   account_id: string;
@@ -132,7 +134,7 @@ const accountDTO = (r: AccountRow): Finance.AccountDTO => ({
   createdAt: r.created_at.toISOString(),
 });
 const canRelink = (r: TxRow) => !!r.created_by && !r.voided_at && !r.transfer_id &&
-  !r.assignment_id && !r.contractor_id && !r.unit_id &&
+  !r.assignment_id && !r.contractor_id && !r.unit_id && !r.estimate_line_id &&
   (r.category === "other" || (r.kind === "expense" && ["purchase", "repair"].includes(r.category)));
 
 const txDTO = (r: TxRow): Finance.TransactionDTO => ({
@@ -141,6 +143,7 @@ const txDTO = (r: TxRow): Finance.TransactionDTO => ({
   accountId: r.account_id,
   projectId: r.project_id,
   includedInEstimate: r.included_in_estimate,
+  estimateLineId: r.estimate_line_id ?? null,
   canRelinkProject: canRelink(r),
   unitId: r.unit_id,
   assignmentId: r.assignment_id,
@@ -194,10 +197,38 @@ const invoiceVersionDTO = (r: InvoiceVersionRow): Finance.InvoiceVersionDTO => (
   templateVersion: r.template_version,
   createdAt: r.created_at.toISOString(),
 });
+interface ManualCostRow extends ProjectEstimateLineRow {
+  resolution: "pending" | "final" | "covered" | null;
+  legacy_exempt: boolean | null;
+  version: number | null;
+  actual_eur: string;
+  actual_count: string;
+  cover_candidate: boolean;
+}
+const manualCostDTO = (r: ManualCostRow): Finance.ManualCostDTO => {
+  const actualEUR = Number(r.actual_eur ?? 0), actualCount = Number(r.actual_count ?? 0);
+  const status: Finance.ManualCostDTO["status"] = r.legacy_exempt ? "legacy"
+    : r.resolution === "covered" ? "covered"
+    : r.resolution === "final" ? (actualCount ? "confirmed" : "no_cost")
+    : actualCount ? "partial" : "pending";
+  return { status, actualEUR, actualCount, version: r.version ?? 0,
+    effectiveEUR: r.resolution === "final" ? actualEUR : Math.max(Number(r.cost_eur), actualEUR),
+    canCover: r.cover_candidate };
+};
+const manualCostSelect = `SELECT l.*,s.resolution,s.legacy_exempt,s.version,
+  COALESCE(t.actual_eur,0)::text AS actual_eur,COALESCE(t.actual_count,0)::text AS actual_count,
+  EXISTS (SELECT 1 FROM finance.project_estimate_lines h WHERE h.project_id=l.project_id AND h.is_hidden AND h.source IN ('labor','contractor') AND h.cost_eur>0) AS cover_candidate
+  FROM finance.project_estimate_lines l
+  LEFT JOIN finance.manual_cost_states s ON s.line_id=l.id AND s.project_id=l.project_id
+  LEFT JOIN LATERAL (SELECT SUM(amount_eur) AS actual_eur, COUNT(*) AS actual_count FROM finance.transactions
+    WHERE estimate_line_id=l.id AND project_id=l.project_id AND voided_at IS NULL) t ON true`;
+const isManualCost = (r: ManualCostRow) => r.source === "manual" && r.source_ref_id == null && !r.is_hidden && (Number(r.cost_eur)>0 || r.version != null || Number(r.actual_count)>0);
 const estimateLineDTO = (r: ProjectEstimateLineRow): Finance.ProjectEstimateLineDTO => ({
+
   id: r.id,
   projectId: r.project_id,
   source: r.source,
+  ...("actual_eur" in r && isManualCost(r as ManualCostRow) ? { manualCost: manualCostDTO(r as ManualCostRow) } : {}),
   sourceRefId: r.source_ref_id,
   section: r.section,
   zone: r.zone,
@@ -221,7 +252,7 @@ const estimateSettingsDTO = (projectId: string, r?: ProjectEstimateSettingsRow |
   totalDiscountValue: Number(r?.total_discount_value ?? 0),
 });
 
-export function createFinanceService(db: Sql, bus: EventBus, validateReferences?: (input: Finance.CreateTransactionInput) => Promise<void>): Finance.FinanceService {
+export function createFinanceService(db: Sql, bus: EventBus, validateReferences?: (input: Finance.CreateTransactionInput) => Promise<void>, validateCovered?: (projectId: string, transactions: Finance.TransactionDTO[], hiddenRefs: {source: string; source_ref_id: string | null}[]) => Promise<void>): Finance.FinanceService {
   async function currentRate(currency: Currency): Promise<number> {
     if (currency === BASE_CURRENCY) return 1;
     const row = await one<FxRow>(db, `SELECT * FROM finance.fx_rates WHERE currency=$1`, [currency]);
@@ -333,6 +364,7 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
       const adjusted = await tx(async (client) => {
         if (input.requestKey) {
           await query(client, `SELECT pg_advisory_xact_lock(hashtextextended($1, 2))`, [input.requestKey]);
+          if(await one(client,"SELECT 1 FROM finance.manual_cost_events WHERE request_key=$1",[input.requestKey])) throw Conflict("Ключ уже использован для расхода по смете");
           const existing = await one<TxRow>(client, `SELECT * FROM finance.transactions WHERE request_key=$1`, [input.requestKey]);
           if (existing) {
             if (existing.account_id !== input.accountId || existing.category !== "adjustment" || Number(existing.adjustment_balance_after) !== input.targetBalance || existing.note !== (input.note ?? null) || existing.created_by !== (input.createdByUserId ?? null)) {
@@ -428,6 +460,7 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
       const created = await tx(async (client) => {
         if (input.requestKey) {
           await query(client, `SELECT pg_advisory_xact_lock(hashtextextended($1, 1))`, [input.requestKey]);
+          if(await one(client,"SELECT 1 FROM finance.manual_cost_events WHERE request_key=$1",[input.requestKey])) throw Conflict("Ключ уже использован для расхода по смете");
           const existing = await one<TxRow>(client, `SELECT * FROM finance.transactions WHERE request_key=$1`, [input.requestKey]);
           if (existing) {
             if (existing.account_id !== input.accountId || existing.kind !== input.kind || existing.category !== input.category || Number(existing.amount) !== input.amount || existing.currency !== input.currency
@@ -501,11 +534,15 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
         return txDTO(result!);
       });
     },
-    async updateTransaction(id, input, actorId) {
+    async updateTransaction(id, input, actorId, allowReconciled=false) {
       if (!Number.isFinite(input.amount) || input.amount <= 0 || input.amount >= 1_000_000_000_000 || Math.abs(input.amount * 100 - Math.round(input.amount * 100)) > 0.000001) throw BadRequest("сумма должна быть положительной, не более двух знаков после запятой");
       const updated = await tx(async (client) => {
+        const initial = await one<TxRow>(client, "SELECT * FROM finance.transactions WHERE id=$1",[id]);
+        if(initial?.project_id) await query(client,"SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",[initial.project_id]);
         const previous = await one<TxRow>(client, `SELECT * FROM finance.transactions WHERE id=$1 FOR UPDATE`, [id]);
         if (!previous) throw NotFound("transaction", id);
+        if(previous.estimate_line_id && !allowReconciled) throw Forbidden("Нет права исправлять подтверждённый расход");
+        if(previous.estimate_line_id) await query(client,"UPDATE finance.manual_cost_states SET resolution='pending',version=version+1 WHERE line_id=$1",[previous.estimate_line_id]);
         if (previous.voided_at) throw BadRequest("отменённую транзакцию нельзя редактировать");
         if (previous.transfer_id) throw BadRequest("перевод нельзя исправить по частям; сторнируйте его и создайте новый");
         if (previous.category === "adjustment") throw BadRequest("корректировку остатка нельзя редактировать; сторнируйте её и создайте новую");
@@ -527,9 +564,9 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
         return one<TxRow>(client,
           `INSERT INTO finance.transactions
             (account_id, project_id, unit_id, assignment_id, contractor_id, kind, category, amount, currency,
-             fx_rate_to_eur, amount_eur, note, created_by, updated_by, updated_at, replaces_transaction_id,category_id,included_in_estimate)
+             fx_rate_to_eur, amount_eur, note, created_by, updated_by, updated_at, replaces_transaction_id,category_id,included_in_estimate,estimate_line_id,estimate_original_included)
            SELECT $2, project_id, unit_id, assignment_id, contractor_id, kind, category, $3, $6,
-             $7, ROUND($3::numeric*$7::numeric,2), $4, $5, $5, now(), id,category_id,included_in_estimate
+             $7, ROUND($3::numeric*$7::numeric,2), $4, $5, $5, now(), id,category_id,included_in_estimate,estimate_line_id,estimate_original_included
            FROM finance.transactions WHERE id=$1 RETURNING *`,
           [id, input.accountId, input.amount, input.note ?? null, actorId, account.currency, rate]
         );
@@ -538,10 +575,11 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
       await bus.publish({ type: "finance.transaction.changed", transactionId: dto.id, projectId: dto.projectId, assignmentId: dto.assignmentId, contractorId: dto.contractorId, at: new Date().toISOString() });
       return dto;
     },
-    async voidTransaction(id, actorId) {
+    async voidTransaction(id, actorId, allowReconciled=false) {
       const voided = await tx(async (client) => {
         const initial = await one<TxRow>(client, `SELECT * FROM finance.transactions WHERE id=$1`, [id]);
         if (!initial) throw NotFound("transaction", id);
+        if(initial.project_id) await query(client,"SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",[initial.project_id]);
         if (initial.transfer_id) {
           await query(client, `SELECT pg_advisory_xact_lock(hashtextextended($1, 3))`, [initial.transfer_id]);
           const legs = await query<TxRow>(client, `SELECT * FROM finance.transactions WHERE transfer_id=$1 ORDER BY id FOR UPDATE`, [initial.transfer_id]);
@@ -557,6 +595,8 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
         const previous = await one<TxRow>(client, `SELECT * FROM finance.transactions WHERE id=$1 FOR UPDATE`, [id]);
         if (!previous) throw NotFound("transaction", id);
         if (previous.voided_at) return previous;
+        if(previous.estimate_line_id && !allowReconciled) throw Forbidden("Нет права исправлять подтверждённый расход");
+        if(previous.estimate_line_id) await query(client,"UPDATE finance.manual_cost_states SET resolution='pending',version=version+1 WHERE line_id=$1",[previous.estimate_line_id]);
         if (CASH_CATEGORIES.has(previous.category)) {
           const delta = previous.kind === "income" ? Number(previous.amount) : -Number(previous.amount);
           await query(client, `UPDATE finance.accounts SET balance=balance-$2 WHERE id=$1`, [previous.account_id, delta]);
@@ -657,8 +697,74 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
     },
 
     async listProjectEstimateLines(projectId) {
-      const rows = await query<ProjectEstimateLineRow>(db, `SELECT * FROM finance.project_estimate_lines WHERE project_id=$1 ORDER BY sort_order, created_at`, [projectId]);
+      const rows = await query<ManualCostRow>(db, manualCostSelect + " WHERE l.project_id=$1 ORDER BY l.sort_order, l.created_at", [projectId]);
       return rows.map(estimateLineDTO);
+    },
+
+    async reconcileManualCost(projectId, lineId, input, actorId) {
+      const result = await tx(async client => {
+        // Serializes estimate replacement, all reconciliation actions and linked correction/void.
+        await query(client, "SELECT pg_advisory_xact_lock(hashtextextended($1, 1))", [input.requestKey]);
+        await query(client, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [projectId]);
+        const oldEvent = await one<{same:boolean}>(client, "SELECT input=$2::jsonb AND project_id=$3 AND line_id=$4 AND actor_id=$5 AS same FROM finance.manual_cost_events WHERE request_key=$1", [input.requestKey,JSON.stringify(input),projectId,lineId,actorId]);
+        const load = () => one<ManualCostRow>(client, manualCostSelect + " WHERE l.project_id=$1 AND l.id=$2", [projectId,lineId]);
+        const line = await load();
+        if (!line || !isManualCost(line)) throw BadRequest("Подтверждать можно только сохранённую видимую строку ручного расхода");
+        if (oldEvent) {
+          if (!oldEvent.same) throw Conflict("Ключ операции уже использован");
+          return manualCostDTO(line);
+        }
+        if (await one(client,"SELECT 1 FROM finance.transactions WHERE request_key=$1",[input.requestKey])) throw Conflict("Ключ операции уже использован");
+        if ((line.version ?? 0) !== input.expectedVersion || line.updated_at.toISOString() !== input.expectedUpdatedAt) throw Conflict("Смета или расход изменены. Обновите данные и проверьте сумму.");
+        if ((line.resolution === "final" || line.resolution === "covered") && input.action !== "reopen") throw BadRequest("Сначала откройте подтверждённый расход повторно");
+        if (input.action === "reopen" && line.resolution !== "final" && line.resolution !== "covered" && !line.legacy_exempt) throw BadRequest("Расход уже открыт");
+        let resolution: "pending" | "final" | "covered" = "pending";
+        if (input.action === "post") {
+          if (!Number.isFinite(input.amount) || input.amount <= 0 || input.amount >= 1e12 || Math.abs(input.amount*100-Math.round(input.amount*100))>0.000001) throw BadRequest("Некорректная сумма расхода");
+          const account=await one<AccountRow>(client,"SELECT * FROM finance.accounts WHERE id=$1 FOR UPDATE",[input.accountId]);
+          if(!account || account.currency!==input.currency) throw BadRequest("Выберите счёт в валюте оплаты");
+          const rate=await currentRate(input.currency);
+          if(input.amount*rate>=1e12) throw BadRequest("Некорректная сумма расхода в EUR");
+          const note=input.note?.trim() || line.name;
+          const category=await one<CategoryRow>(client,"SELECT * FROM finance.transaction_categories WHERE seed_key='other_expense' AND active=true");
+          if(!category) throw BadRequest("Категория прочих расходов недоступна");
+          await query(client,`INSERT INTO finance.transactions(account_id,project_id,kind,category,amount,currency,fx_rate_to_eur,amount_eur,note,created_by,request_key,category_id,included_in_estimate,estimate_line_id,estimate_original_included)
+             VALUES($1,$2,'expense','other',$3,$4,$5,ROUND($3::numeric*$5::numeric,2),$6,$7,$8,$9,true,$10,false)`,
+            [account.id,projectId,input.amount,input.currency,rate,note,actorId,input.requestKey,category.id,lineId]);
+          await query(client,"UPDATE finance.accounts SET balance=balance-$2 WHERE id=$1",[account.id,input.amount]);
+          resolution=input.final?"final":"pending";
+        } else if(input.action==="link") {
+          const expense=await one<TxRow>(client,"SELECT * FROM finance.transactions WHERE id=$1 FOR UPDATE",[input.transactionId]);
+          if(!expense || expense.project_id!==projectId || expense.voided_at || expense.kind!=="expense" || expense.estimate_line_id || expense.assignment_id || expense.contractor_id || expense.unit_id || expense.transfer_id || !["other","purchase","repair"].includes(expense.category)) throw BadRequest("Выберите проведённый непривязанный расход этого проекта");
+          // Capture old generic flag for audit and preserve cash; only add row identity.
+          await query(client,`INSERT INTO finance.transaction_project_history(transaction_id,old_project_id,new_project_id,old_included,new_included,actor_id) VALUES($1,$2,$2,$3,true,$4)`,[expense.id,projectId,expense.included_in_estimate,actorId]);
+          await query(client,"UPDATE finance.transactions SET estimate_line_id=$2,estimate_original_included=included_in_estimate,included_in_estimate=true,updated_by=$3,updated_at=clock_timestamp() WHERE id=$1",[expense.id,lineId,actorId]);
+          resolution=input.final?"final":"pending";
+        } else if(input.action==="unlink") {
+          const expense=await one<TxRow>(client,"SELECT * FROM finance.transactions WHERE id=$1 FOR UPDATE",[input.transactionId]);
+          if(!expense || expense.project_id!==projectId || expense.voided_at || expense.estimate_line_id!==lineId || !input.note.trim()) throw BadRequest("Выберите связанный расход и укажите причину");
+          await query(client,`INSERT INTO finance.transaction_project_history(transaction_id,old_project_id,new_project_id,old_included,new_included,actor_id) VALUES($1,$2,$2,true,$3,$4)`,[expense.id,projectId,expense.estimate_original_included??false,actorId]);
+          await query(client,"UPDATE finance.transactions SET estimate_line_id=NULL,included_in_estimate=COALESCE(estimate_original_included,false),estimate_original_included=NULL,updated_by=$2,updated_at=clock_timestamp() WHERE id=$1",[expense.id,actorId]);
+        } else if(input.action==="finish") {
+          if(Number(line.actual_count)===0) throw BadRequest("Проведите расход или подтвердите его отсутствие");
+          resolution="final";
+        } else if(input.action==="no_cost") {
+          if(Number(line.actual_count)>0) throw BadRequest("У строки уже есть фактические расходы");
+          resolution="final";
+        } else if(input.action==="covered") {
+          if(Number(line.actual_count)>0 || !line.cover_candidate || !input.note.trim() || !validateCovered) throw BadRequest("Укажите оплаченные исходные позиции объединённой строки");
+          const posted=(await query<TxRow>(client,"SELECT * FROM finance.transactions WHERE project_id=$1",[projectId])).map(txDTO);
+          const hiddenRefs=await query<{source:string;source_ref_id:string|null}>(client,"SELECT source,source_ref_id FROM finance.project_estimate_lines WHERE project_id=$1 AND is_hidden AND source IN ('labor','contractor') AND cost_eur>0",[projectId]);
+          await validateCovered(projectId,posted,hiddenRefs);
+          resolution="covered";
+        }
+        await query(client,`INSERT INTO finance.manual_cost_states(line_id,project_id,resolution,legacy_exempt,version) VALUES($1,$2,$3,false,1)
+          ON CONFLICT(line_id) DO UPDATE SET resolution=$3,legacy_exempt=false,version=finance.manual_cost_states.version+1`,[lineId,projectId,resolution]);
+        await query(client,"INSERT INTO finance.manual_cost_events(request_key,project_id,line_id,actor_id,input) VALUES($1,$2,$3,$4,$5)",[input.requestKey,projectId,lineId,actorId,JSON.stringify(input)]);
+        return manualCostDTO((await load())!);
+      });
+      await bus.publish({type:"finance.manual_cost.changed",projectId,at:new Date().toISOString()});
+      return result;
     },
 
     async replaceProjectEstimateLines(projectId, lines, settings, expectedLines) {
@@ -679,23 +785,35 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
           if (stored.size !== expected.size || [...stored].some(item => !expected.has(item))) throw Conflict("смета изменена другим пользователем: обновите данные и повторите");
         }
         const previousById = new Map(existing.map(row => [row.id, row]));
+        for(const line of lines) if(line.id&&!previousById.has(line.id)&&await one(client,"SELECT 1 FROM finance.manual_cost_events WHERE line_id=$1",[line.id])) throw BadRequest("Нельзя повторно использовать ID удалённой строки расхода");
+        const knownStates = await query<{line_id:string;resolution:string;legacy_exempt:boolean;actual_count:string}>(client,
+          `SELECT s.line_id,s.resolution,s.legacy_exempt,(SELECT COUNT(*)::text FROM finance.transactions t WHERE t.estimate_line_id=s.line_id AND t.voided_at IS NULL) AS actual_count FROM finance.manual_cost_states s WHERE s.project_id=$1`,[projectId]);
+        const beforeHidden=existing.filter(l=>l.is_hidden&&["labor","contractor"].includes(l.source)&&Number(l.cost_eur)>0).map(l=>[l.id,l.source,l.source_ref_id,Number(l.cost_eur)]).sort();
+        const afterHidden=lines.filter(l=>l.hidden&&["labor","contractor"].includes(l.source??"manual")&&l.costEUR>0).map(l=>[l.id,l.source,l.sourceRefId,l.costEUR]).sort();
+        if(knownStates.some(s=>s.resolution==="covered")&&JSON.stringify(beforeHidden)!==JSON.stringify(afterHidden)) throw BadRequest("Сначала откройте сверку объединённых расходов перед изменением скрытых исходных позиций");
+        for(const state of knownStates) {
+          const next=lines.find(l=>l.id===state.line_id);
+          const protectedRow=state.resolution!=="pending" || Number(state.actual_count)>0;
+          if(protectedRow && (!next || (next.source??"manual")!=="manual" || next.sourceRefId || next.hidden)) throw BadRequest("Нельзя удалить или скрыть строку со сверенными расходами; сначала откройте её и исправьте расходы");
+          if(!next || (next.source??"manual")!=="manual" || next.sourceRefId || next.hidden)
+            await query(client,"DELETE FROM finance.manual_cost_states WHERE line_id=$1",[state.line_id]);
+        }
+
         await query(client, `DELETE FROM finance.project_estimate_lines WHERE project_id=$1`, [projectId]);
-        const saved: ProjectEstimateLineRow[] = [];
         for (const [sortOrder, line] of lines.entries()) {
           const previous = line.id ? previousById.get(line.id) : undefined;
-          const row = await one<ProjectEstimateLineRow>(client,
+          await one<ProjectEstimateLineRow>(client,
             `INSERT INTO finance.project_estimate_lines
                (id, project_id, source, source_ref_id, section, name, qty, price_eur, cost_eur, discount_type, discount_value, comment, sort_order, is_hidden, zone, day_keys, is_shared)
              VALUES (COALESCE($1::uuid, gen_random_uuid()),$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING *`,
             [line.id ?? null, projectId, line.source ?? "manual", line.sourceRefId ?? null, line.section.trim() || "Прочее", line.name.trim(), line.qty, line.priceEUR, line.costEUR, line.discountType ?? "percent", line.discountValue ?? 0, line.comment?.trim() ?? "", sortOrder, line.hidden ?? false, line.zone === undefined ? previous?.zone ?? null : line.zone, line.dayKeys === undefined ? previous?.day_keys ?? null : line.dayKeys, line.isShared ?? previous?.is_shared ?? false]
           );
-          saved.push(row!);
         }
         if (settings) await query(client,
           `INSERT INTO finance.project_estimate_settings (project_id, total_discount_type, total_discount_value, updated_at)
            VALUES ($1,$2,$3,now()) ON CONFLICT (project_id) DO UPDATE SET total_discount_type=$2, total_discount_value=$3, updated_at=now()`,
           [projectId, settings.totalDiscountType, settings.totalDiscountValue]);
-        return saved.map(estimateLineDTO);
+        return (await query<ManualCostRow>(client, manualCostSelect + " WHERE l.project_id=$1 ORDER BY l.sort_order, l.created_at",[projectId])).map(estimateLineDTO);
       });
       await bus.publish({ type: "finance.project_estimate.changed", projectId, at: new Date().toISOString() });
       return savedLines;

@@ -55,6 +55,7 @@ export type Permission =
   | "clients.manage"
   | "finance.view"
   | "finance.manage"
+  | "finance.manual_cost.reconcile"
   | "finance.account.adjust"
   | "telegram.finance.transactions"
   | "operations.finance.view"
@@ -128,6 +129,7 @@ export const PERMISSIONS: PermissionMeta[] = [
   { key: "clients.manage", group: "Планирование", label: "Управлять клиентами" },
   { key: "finance.view", group: "Финансы", label: "Видеть финансы" },
   { key: "finance.manage", group: "Финансы", label: "Транзакции, счета, курсы" },
+  { key: "finance.manual_cost.reconcile", group: "Финансы", label: "Подтверждать фактические расходы по смете" },
   { key: "finance.account.adjust", group: "Финансы", label: "Корректировать остатки счетов" },
   { key: "telegram.finance.transactions", group: "Финансы", label: "Проводить транзакции через Telegram-бота" },
   { key: "operations.finance.view", group: "Operations · финансы", label: "Видеть оплату клиента в Operations" },

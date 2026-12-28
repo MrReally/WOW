@@ -146,7 +146,7 @@ export function createBillingService(deps: BillingDeps): BillingService {
       unitEUR: line.qty ? round2(amountAfterDiscountEUR(line.priceEUR, line.discountType, line.discountValue, rsdRateToEUR) / line.qty) : line.priceEUR,
       periods: 1,
       amountEUR: amountAfterDiscountEUR(line.priceEUR, line.discountType, line.discountValue, rsdRateToEUR),
-      costEUR: line.costEUR,
+      costEUR: line.manualCost?.effectiveEUR ?? line.costEUR,
     }));
     const rentalLines: Finance.InvoiceLineDTO[] = [...effectiveDerived, ...manualLines];
     const subtotalEUR = round2(rentalLines.reduce((sum, line) => sum + line.amountEUR, 0));
@@ -160,7 +160,7 @@ export function createBillingService(deps: BillingDeps): BillingService {
       if (t.kind === "income" && (t.category === "prepayment" || t.category === "debt_settlement")) paidEUR += t.amountEUR;
       else if (t.kind === "income" && t.category === "rental_revenue") recordedIncomeEUR += t.amountEUR;
       // Paying a planned obligation settles it; it is not a second cost.
-      else if (t.kind === "expense" && !t.assignmentId && !t.contractorId && !t.includedInEstimate) recordedExpenseEUR += t.amountEUR;
+      else if (t.kind === "expense" && !t.assignmentId && !t.contractorId && !t.includedInEstimate && !t.estimateLineId) recordedExpenseEUR += t.amountEUR;
     }
     paidEUR = round2(paidEUR);
     recordedIncomeEUR = round2(recordedIncomeEUR);

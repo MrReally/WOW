@@ -10,6 +10,7 @@ const COLUMNS = [
   "Project ID", "Project", "Client ID", "Client", "Contractor ID", "Contractor", "Employee ID", "Employee",
   "Counterparty Type", "Counterparty ID", "Counterparty", "Assignment ID", "Unit ID", "Replaces Transaction ID",
   "Created By ID", "Created By", "Updated By ID", "Updated By", "Voided By ID", "Voided By",
+  "Manual Expense Estimate Line ID",
 ] as const;
 
 const CATEGORY_LABEL: Record<Finance.TxCategory, string> = {
@@ -138,6 +139,7 @@ export async function createTransactionCashExportCsv(
         "Assignment ID": transaction.assignmentId,
         "Unit ID": transaction.unitId,
         "Replaces Transaction ID": transaction.replacesTransactionId,
+        "Manual Expense Estimate Line ID": transaction.estimateLineId,
         "Created By ID": transaction.createdByUserId,
         "Created By": personName(transaction.createdByUserId ? personById.get(transaction.createdByUserId) : undefined),
         "Updated By ID": transaction.updatedByUserId,

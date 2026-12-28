@@ -62,6 +62,16 @@ const projectLinkSchema = z.object({
   expectedUpdatedAt: z.string().datetime().nullable(),
   includedInEstimate: z.boolean(),
 }).strict();
+const manualCostActionSchema = z.discriminatedUnion("action",[
+  z.object({action:z.literal("post"),accountId:z.string().uuid(),currency:z.enum(CURRENCIES as [string,...string[]]),amount:z.number().positive(),final:z.boolean(),note:z.string().trim().max(500).optional()}).strict(),
+  z.object({action:z.literal("link"),transactionId:z.string().uuid(),final:z.boolean()}).strict(),
+  z.object({action:z.literal("unlink"),transactionId:z.string().uuid(),note:z.string().trim().min(1).max(500)}).strict(),
+  z.object({action:z.literal("finish"),note:z.string().trim().max(500).optional()}).strict(),
+  z.object({action:z.literal("no_cost"),note:z.string().trim().max(500).optional()}).strict(),
+  z.object({action:z.literal("reopen"),note:z.string().trim().max(500).optional()}).strict(),
+  z.object({action:z.literal("covered"),note:z.string().trim().min(1).max(500)}).strict(),
+]);
+const manualCostRequestSchema=z.object({ requestKey:z.string().uuid(),expectedVersion:z.number().int().nonnegative(),expectedUpdatedAt:z.string().datetime(),operation:manualCostActionSchema }).strict();
 const txUpdateSchema = z.object({ accountId: z.string().uuid(), amount: z.number().positive(), note: z.string().nullable().optional() });
 const invoiceCompanySchema = z.object({
   name: z.string(),
@@ -237,6 +247,7 @@ export function registerFinanceRoutes(
     if (!transaction) throw NotFound("transaction", req.params.id);
     if (transaction.category === "adjustment") throw BadRequest("корректировку остатка нельзя редактировать; сторнируйте её и создайте новую");
     requireTransactionWrite(auth, transaction);
+    if(transaction.estimateLineId) requirePermission(auth,"finance.manual_cost.reconcile");
     if (transaction.projectId) await authorizeProject?.(auth, transaction.projectId);
     if (req.body && typeof req.body === "object" && "projectId" in req.body) {
       requirePermission(auth, "finance.manage");
@@ -244,15 +255,16 @@ export function registerFinanceRoutes(
       if (input.projectId) await authorizeProject?.(auth, input.projectId);
       return service.linkTransactionProject(transaction.id, input, auth.userId);
     }
-    return service.updateTransaction(req.params.id, txUpdateSchema.parse(req.body), auth.userId);
+    return service.updateTransaction(req.params.id, txUpdateSchema.parse(req.body), auth.userId, auth.permissions.includes("finance.manual_cost.reconcile"));
   });
   app.post<{ Params: { id: string } }>("/api/finance/transactions/:id/void", async (req) => {
     const auth = await ctx.auth(req);
     const transaction = (await service.listTransactions({ includeVoided: true })).find(item => item.id === req.params.id);
     if (!transaction) throw NotFound("transaction", req.params.id);
     requireTransactionWrite(auth, transaction);
+    if(transaction.estimateLineId) requirePermission(auth,"finance.manual_cost.reconcile");
     if (transaction.projectId) await authorizeProject?.(auth, transaction.projectId);
-    return service.voidTransaction(req.params.id, auth.userId);
+    return service.voidTransaction(req.params.id, auth.userId, auth.permissions.includes("finance.manual_cost.reconcile"));
   });
 
   // ── Aggregates ──
@@ -284,6 +296,15 @@ export function registerFinanceRoutes(
     await authorizeProject?.(auth, req.params.id);
     const body = z.object({ lines: z.array(estimateLineSchema), settings: estimateSettingsSchema.optional(), expectedLines: z.array(z.object({ id: z.string().uuid(), updatedAt: z.string() })).optional() }).parse(req.body);
     return service.replaceProjectEstimateLines(req.params.id, body.lines as Finance.SaveProjectEstimateLineInput[], body.settings, body.expectedLines);
+  });
+  app.post<{ Params: { id: string; lineId: string } }>("/api/projects/:id/estimate-lines/:lineId/cost-reconciliation", async req=>{
+    const auth=await ctx.auth(req);
+    requirePermission(auth,"finance.manage");
+    requirePermission(auth,"finance.manual_cost.reconcile");
+    const projectId=z.string().uuid().parse(req.params.id),lineId=z.string().uuid().parse(req.params.lineId);
+    await authorizeProject?.(auth,projectId);
+    const {operation,...input}=manualCostRequestSchema.parse(req.body);
+    return service.reconcileManualCost(projectId,lineId,{...operation,...input} as Finance.ManualCostInput,auth.userId);
   });
   app.patch<{ Params: { id: string; lineId: string } }>("/api/projects/:id/estimate-lines/:lineId", async req => {
     const auth = await ctx.auth(req);

@@ -65,7 +65,30 @@ export function createModules(bus: EventBus = new EventBus()) {
     if (input.unitId && !await equipment.service.getUnit(input.unitId)) throw NotFound("unit", input.unitId);
     if (input.assignmentId && !(await projects.service.listAssignments(input.projectId!)).some(a => a.id === input.assignmentId)) throw BadRequest("назначение не принадлежит проекту");
     if (input.contractorId && !(await projects.service.listContractorItems(input.projectId!)).some(item => item.contractorId === input.contractorId)) throw BadRequest("подрядчик не имеет позиций в проекте");
-  }, authorizeFinanceProject);
+  }, authorizeFinanceProject, async (projectId, transactions, hiddenRefs) => {
+    const project = await projects.service.getProject(projectId);
+    if(!project || !hiddenRefs.length) throw BadRequest("No hidden underlying obligations");
+    const [roles,assignments,contractorItems] = await Promise.all([projects.service.listProjectRoles(projectId),projects.service.listAssignments(projectId),projects.service.listContractorItems(projectId)]);
+    const active=assignments.filter(a=>a.status==="added" || a.status==="accepted");
+    const settled=(a: typeof active[number]) => {
+      const ledger=transactions.filter(t=>t.assignmentId===a.id&&t.kind==="expense");
+      return (ledger.length?ledger.filter(t=>!t.voidedAt).reduce((s,t)=>s+t.amountEUR,0):a.paidEUR)+0.005>=(a.rateEUR??0);
+    };
+    const days=project.rentalDays ?? projectRentalDays(project.startsAt,project.endsAt);
+    for(const ref of hiddenRefs){
+      if(ref.source==="labor"){
+        const role=roles.find(r=>r.id===ref.source_ref_id);
+        const workers=active.filter(a=>role ? a.roleId===role.id : a.id===ref.source_ref_id);
+        if(!workers.length || (role && workers.length<role.requiredCount) || workers.some(a=>!settled(a))) throw BadRequest("Hidden crew costs are not settled");
+      } else {
+        const item=contractorItems.find(c=>c.id===ref.source_ref_id);
+        if(!item) throw BadRequest("Underlying contractor row no longer exists");
+        const ledger=transactions.filter(t=>t.contractorId===item.contractorId&&t.kind==="expense");
+        const owed=contractorItems.filter(c=>c.contractorId===item.contractorId).reduce((s,c)=>s+(ledger.length||!c.paidAt?c.costEUR*c.qty*(c.pricingMode==="per_day"?days:1):0),0);
+        if(ledger.filter(t=>!t.voidedAt).reduce((s,t)=>s+t.amountEUR,0)+0.005<owed) throw BadRequest("Hidden contractor costs are not settled");
+      }
+    }
+  });
   bus.on("reservation.deleted", async (event) => {
     await finance.service.removeProjectEstimateLinesBySourceRef(event.reservationId);
   });
@@ -155,9 +178,9 @@ export function createModules(bus: EventBus = new EventBus()) {
       if (returnsClosed) {
         if (!project.financeTracked) target = "completed";
         else {
-          const [invoice, assignments, transactions] = await Promise.all([
+          const [invoice, assignments, transactions, costLines] = await Promise.all([
             billing.projectInvoice(projectId), projects.service.listAssignments(projectId),
-            finance.service.listTransactions({ projectId, includeVoided: true }),
+            finance.service.listTransactions({ projectId, includeVoided: true }), finance.service.listProjectEstimateLines(projectId),
           ]);
           const active = assignments.filter(a => a.status === "added" || a.status === "accepted");
           const payrollSettled = active.every(a => {
@@ -174,7 +197,8 @@ export function createModules(bus: EventBus = new EventBus()) {
             const paid = ledger.filter(tx => !tx.voidedAt).reduce((sum, tx) => sum + tx.amountEUR, 0);
             return paid + 0.005 >= owed;
           });
-          if (invoice.dueEUR <= 0.005) target = payrollSettled && contractorSettled ? "completed" : "awaiting_payouts";
+          const manualSettled=costLines.every(l=>!l.manualCost || !["pending","partial"].includes(l.manualCost.status));
+          if (invoice.dueEUR <= 0.005) target = payrollSettled && contractorSettled && manualSettled ? "completed" : "awaiting_payouts";
         }
       }
       if (target !== project.status) await projects.service.setSettlementStatus(projectId, project.status, target, actorId, silent);
@@ -206,7 +230,14 @@ export function createModules(bus: EventBus = new EventBus()) {
   bus.on("project.assignment.payment.updated", event => completeProjectWhenSettled(event.projectId));
   bus.on("project.contractor_items.changed", event => completeProjectWhenSettled(event.projectId));
   bus.on("project.settlement_terms.changed", event => completeProjectWhenSettled(event.projectId));
-  bus.on("finance.project_estimate.changed", event => completeProjectWhenSettled(event.projectId));
+  bus.on("finance.project_estimate.changed", async event => {
+    // Historical closed rows are exempt; actively adding a new unresolved manual cost
+    // to an already closed project only then reopens its financial settlement.
+    const needsManual=(await finance.service.listProjectEstimateLines(event.projectId))
+      .some(l=>l.manualCost && ["pending","partial"].includes(l.manualCost.status));
+    await completeProjectWhenSettled(event.projectId,null,false,needsManual);
+  });
+  bus.on("finance.manual_cost.changed", event => completeProjectWhenSettled(event.projectId,null,false,true));
   for (const type of ["project.role.updated", "project.assigned", "project.unassigned", "project.invite.responded"] as const) {
     bus.on(type, event => completeProjectWhenSettled(event.projectId));
   }

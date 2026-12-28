@@ -49,6 +49,8 @@ export interface TransactionDTO {
   id: ID;
   /** Cash expense already represented in the project estimate. */
   includedInEstimate?: boolean;
+  /** Explicit linkage to the manual estimate row, never inferred. */
+  estimateLineId?: ID | null;
   canRelinkProject?: boolean;
   /** Original operation replaced by this correction; null for ordinary entries. */
   replacesTransactionId?: ID | null;
@@ -161,10 +163,28 @@ export function amountAfterDiscountEUR(amountEUR: number, type: DiscountType, va
 
 /** Editable project economics. This is the source of truth for both the € tab
  * and client-facing estimate; invoice versions are read-only snapshots. */
+export interface ManualCostDTO {
+  status: "legacy" | "pending" | "partial" | "confirmed" | "no_cost" | "covered";
+  actualEUR: number;
+  actualCount: number;
+  version: number;
+  /** Planned until reconciliation is final; never add linked cash to it. */
+  effectiveEUR: number;
+  canCover?: boolean;
+}
+export type ManualCostAction =
+  | { action: "post"; accountId: ID; currency: Currency; amount: number; final: boolean; note?: string }
+  | { action: "link"; transactionId: ID; final: boolean }
+  | { action: "unlink"; transactionId: ID; note: string }
+  | { action: "finish" | "no_cost" | "reopen"; note?: string }
+  | { action: "covered"; note: string };
+export type ManualCostInput = ManualCostAction & { requestKey: ID; expectedVersion: number; expectedUpdatedAt: ISODateTime };
+
 export interface ProjectEstimateLineDTO {
   id: ID;
   projectId: ID;
   source: ProjectEstimateLineSource;
+  manualCost?: ManualCostDTO;
   sourceRefId: ID | null;
   section: string;
   zone?: string | null;
@@ -475,8 +495,8 @@ export interface FinanceService {
   listTransactionsPage(filter: TransactionPageFilter): Promise<TransactionPageDTO>;
   createTransaction(input: CreateTransactionInput): Promise<TransactionDTO>;
   linkTransactionProject(id: ID, input: ProjectLinkInput, actorId: ID): Promise<TransactionDTO>;
-  updateTransaction(id: ID, input: UpdateTransactionInput, actorId: ID): Promise<TransactionDTO>;
-  voidTransaction(id: ID, actorId: ID): Promise<TransactionDTO>;
+  updateTransaction(id: ID, input: UpdateTransactionInput, actorId: ID, allowReconciled?: boolean): Promise<TransactionDTO>;
+  voidTransaction(id: ID, actorId: ID, allowReconciled?: boolean): Promise<TransactionDTO>;
   projectWriteoffEUR(projectId: ID): Promise<number>;
   writeoffProjectDebt(projectId: ID, amountEUR: number, actorId: ID): Promise<number>;
 
@@ -488,6 +508,7 @@ export interface FinanceService {
 
   // Editable project economics (€ tab is the only writer).
   listProjectEstimateLines(projectId: ID): Promise<ProjectEstimateLineDTO[]>;
+  reconcileManualCost(projectId: ID, lineId: ID, input: ManualCostInput, actorId: ID): Promise<ManualCostDTO>;
   /** `expectedLines` is the set of rows (id + updatedAt) the caller edited from; when given and the
    * stored set differs, the replacement is rejected with a conflict instead of overwriting others' edits. */
   replaceProjectEstimateLines(projectId: ID, lines: SaveProjectEstimateLineInput[], settings?: SaveProjectEstimateSettingsInput, expectedLines?: ExpectedEstimateLine[]): Promise<ProjectEstimateLineDTO[]>;
@@ -537,7 +558,8 @@ export interface TransactionChangedEvent {
 }
 
 export interface ProjectEstimateChangedEvent { type: "finance.project_estimate.changed"; projectId: ID; at: ISODateTime; }
-export type FinanceEvent = TransactionCreatedEvent | TransactionChangedEvent | ProjectEstimateChangedEvent;
+export interface ManualCostChangedEvent { type: "finance.manual_cost.changed"; projectId: ID; at: ISODateTime }
+export type FinanceEvent = TransactionCreatedEvent | TransactionChangedEvent | ProjectEstimateChangedEvent | ManualCostChangedEvent;
 
 export interface TransactionPageFilter {
   limit: number;

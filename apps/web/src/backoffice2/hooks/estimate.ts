@@ -60,7 +60,11 @@ export function useEstimateEditor(projectId: string, enabled: boolean) {
   }, [rows, lines.data, settings.data, invoice.data, lines.isFetching, invoice.isFetching]);
 
   const dirty = !!rows && (JSON.stringify([rows, total.type, total.value]) !== baseline || rows.some(row => !row.id));
-  const totals = useMemo(() => estimateTotals(rows ?? [], total, rsdRate), [rows, total, rsdRate]);
+  const costOf=(row:EstimateDraftRow)=>{
+    const state=lines.data?.find(l=>l.id===row.id)?.manualCost;
+    return state&&(state.status==="confirmed"||state.status==="no_cost")?state.actualEUR:Math.max(row.costEUR,state?.actualEUR??0);
+  };
+  const totals = useMemo(() => estimateTotals((rows??[]).map(row=>({...row,costEUR:costOf(row)})), total, rsdRate), [rows,total,rsdRate,lines.data]);
   const invalid = !!rows && rows.some(row => rowIssue(row)) || (total.type === "percent" && total.value > 100);
 
   const update = (key: string, patch: Partial<EstimateDraftRow>) => setRows(current => current?.map(row => row.key === key ? { ...row, ...patch } : row) ?? current);
@@ -90,6 +94,7 @@ export function useEstimateEditor(projectId: string, enabled: boolean) {
     rows, loading: !rows && !(lines.isError || settings.isError || invoice.isError), failed: lines.isError || settings.isError || invoice.isError,
     totals, total, setTotal, dirty, invalid, saving: replace.isPending, saveError: replace.error, savedAt,
     update, setAmount, addManual, addRow, removeManual, save, reload, rsdRate,
+    storedLines: lines.data ?? [], costOf,
     amountOf: (row: EstimateDraftRow) => lineAmount(row, rsdRate),
     unitOf: (row: EstimateDraftRow) => unitPrice(lineAmount(row, rsdRate), row.qty),
   };

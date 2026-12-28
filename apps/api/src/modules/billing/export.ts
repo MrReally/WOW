@@ -75,6 +75,7 @@ const COLUMNS = [
   "Счёт ID", "Счёт", "Категория транзакции", "Исходная сумма", "Исходная валюта", "Курс к EUR", "Исправляет операцию ID",
   "Автор операции ID", "Автор операции", "Изменил операцию ID", "Изменил операцию", "Аннулировал операцию ID", "Аннулировал операцию",
   "Создано", "Обновлено", "Аннулировано", "Финансы проекта учитываются (да/нет)", "Серия проекта ID",
+  "Плановый ручной расход, EUR", "Статус сверки ручного расхода", "Связанная строка ручного расхода ID",
 ] as const;
 
 function csvCell(value: Cell): string {
@@ -404,7 +405,7 @@ export async function createFullExportCsv(deps: ExportDeps, canViewProjectNotes:
 
     for (const line of estimateLines.filter((item) => item.source === "manual")) {
       const rawEconomics = estimateEconomics(line.priceEUR, line.costEUR, line, rsdRateToEUR);
-      const economics = line.hidden ? { ...rawEconomics, revenue: 0, cost: 0 } : rawEconomics;
+      const economics = line.hidden ? { ...rawEconomics, revenue: 0, cost: 0 } : { ...rawEconomics, cost: line.manualCost?.effectiveEUR ?? rawEconomics.cost };
       positions.push({
         revenueBeforeProjectDiscount: line.hidden ? 0 : economics.revenue,
         eligibleForProjectDiscount: !line.hidden,
@@ -426,6 +427,9 @@ export async function createFullExportCsv(deps: ExportDeps, canViewProjectNotes:
           "Периодов": 1,
           "Цена за единицу, EUR": line.qty ? round2(line.priceEUR / line.qty) : line.priceEUR,
           "Траты записи, EUR": economics.cost,
+          "Плановый ручной расход, EUR": line.costEUR,
+          "Статус сверки ручного расхода": line.manualCost?.status,
+          "Сколько оплачено реально, EUR": line.manualCost?.actualEUR,
           "Скидка": line.discountValue > 0 ? `${line.discountValue} ${DISCOUNT_TYPE[line.discountType]}` : "",
           "Тип скидки": DISCOUNT_TYPE[line.discountType],
           "Размер скидки": line.discountValue,
@@ -497,7 +501,7 @@ export async function createFullExportCsv(deps: ExportDeps, canViewProjectNotes:
     }
 
     for (const transaction of transactions) {
-      const linkedToPlannedCost = transaction.kind === "expense" && Boolean(transaction.assignmentId || transaction.contractorId);
+      const linkedToPlannedCost = transaction.kind === "expense" && Boolean(transaction.assignmentId || transaction.contractorId || transaction.estimateLineId);
       const standaloneCost = transaction.kind === "expense" && !linkedToPlannedCost && !transaction.voidedAt ? transaction.amountEUR : 0;
       const actualPaid = !transaction.voidedAt && (transaction.kind === "expense" || transaction.category === "prepayment" || transaction.category === "debt_settlement") ? transaction.amountEUR : 0;
       const transactionUnit = transaction.unitId ? unitById.get(transaction.unitId) : undefined;
@@ -508,6 +512,7 @@ export async function createFullExportCsv(deps: ExportDeps, canViewProjectNotes:
         "Тип записи": transaction.kind === "expense" ? "трата" : "платёж",
         "Подтип записи": "финансовая операция",
         "Запись ID": transaction.id,
+        "Связанная строка ручного расхода ID": transaction.estimateLineId,
         "Раздел": transaction.kind === "expense" ? "Фактические траты" : "Поступления",
         "Позиция": transaction.transferId ? "Перевод" : transaction.categoryName ?? TRANSACTION_CATEGORY[transaction.category],
         "Комментарий позиции": transaction.note,

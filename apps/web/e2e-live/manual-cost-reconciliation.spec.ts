@@ -1,0 +1,74 @@
+import {expect,test} from "@playwright/test";
+import {randomUUID} from "node:crypto";
+
+test("manual expenses through real legacy/V2 estimate screens, ledger and payout status",async({page,request,baseURL},testInfo)=>{
+  test.skip(process.env.SEVER_DISPOSABLE_DB!=="1" || new URL(baseURL!).hostname!=="127.0.0.1","Disposable local only");
+  const id=randomUUID().slice(0,8),name="Delivery "+id;
+  const call=async(method:"post"|"patch"|"put"|"get",url:string,data?:unknown)=>{
+    const r=await request[method](url,data===undefined?{}:{data});expect(r.ok(),url+" "+await r.text()).toBeTruthy();return r.json();
+  };
+  const client=await call("post","/api/clients",{name:"QA "+id});
+  const p=await call("post","/api/projects",{name:"QA "+id,clientId:client.id});
+  const account=await call("post","/api/finance/accounts",{name:"QA cash "+id,currency:"EUR"});
+  const [line]=await call("put",`/api/projects/${p.id}/estimate-lines`,{lines:[{section:"Delivery",name,qty:1,priceEUR:100,costEUR:40}]});
+  await call("post","/api/finance/transactions",{accountId:account.id,projectId:p.id,kind:"income",category:"prepayment",amount:100,currency:"EUR"});
+  await call("patch",`/api/projects/${p.id}/operation-stage`,{stage:"return"});
+  expect((await call("post",`/api/projects/${p.id}/warehouse-turnover/complete`,{})).status).toBe("awaiting_payouts");
+  const legacy=testInfo.project.name==="desktop-1440";
+  if(legacy)await page.setViewportSize({width:390,height:844});
+  await page.goto(legacy?`/projects/${p.id}?tab=finance`:`/backoffice-v2/projects/${p.id}?tab=estimate`);
+  const control=page.getByRole("button",{name:`Сверить расход: ${name}`,exact:true});
+  await expect(control).toBeVisible();await control.click();
+  const sheet=page.getByRole("dialog",{name:`Расход: ${name}`});
+  await expect(sheet).toBeVisible();
+  await sheet.getByLabel("Счёт и валюта").selectOption(account.id);
+  await sheet.getByLabel("Фактически оплачено").fill("25");
+  await sheet.getByRole("checkbox",{name:"Это окончательная сумма"}).uncheck();
+  await page.screenshot({path:testInfo.outputPath("manual-cost-partial-confirm.png")});
+  await sheet.getByRole("button",{name:"Провести и подтвердить",exact:true}).click();
+  await expect(sheet).toHaveCount(0);
+  await expect.poll(async()=> (await call("get",`/api/projects/${p.id}/invoice`)).costEUR).toBe(40);
+  expect((await call("get",`/api/projects/${p.id}`)).status).toBe("awaiting_payouts");
+  expect((await call("get","/api/finance/accounts")).find((x:any)=>x.id===account.id).balance).toBe(75);
+  await expect(page.getByText(/Факт:.*25.*Частично/)).toBeVisible();
+  await control.click();
+  await sheet.getByLabel("Действие").selectOption("finish");
+  await sheet.getByRole("button",{name:"Подтвердить",exact:true}).click();
+  await expect(sheet).toHaveCount(0);
+  await expect.poll(async()=> (await call("get",`/api/projects/${p.id}/invoice`)).costEUR).toBe(25);
+  expect((await call("get",`/api/projects/${p.id}`)).status).toBe("completed");
+  const invoices=await call("get",`/api/projects/${p.id}/invoice`);
+  expect(invoices.invoiceEUR).toBe(100);
+  expect(invoices.profitEUR).toBe(75);
+  const txs=await call("get",`/api/finance/transactions?projectId=${p.id}`);
+  expect(txs.filter((t:any)=>t.estimateLineId===line.id)).toHaveLength(1);
+  await expect(page.getByText(/Факт:.*25.*Подтверждено/)).toBeVisible();
+  await page.screenshot({path:testInfo.outputPath("manual-cost-confirmed.png")});
+});
+
+test("finance manager without new permission cannot reconcile, even with estimate access",async({page,request,baseURL},testInfo)=>{
+  test.skip(process.env.SEVER_DISPOSABLE_DB!=="1" || new URL(baseURL!).hostname!=="127.0.0.1","Disposable local only");
+  const id=randomUUID().slice(0,8),email=`qa-${id}@example.invalid`,name="Restricted delivery "+id;
+  const call=async(method:"post"|"put"|"get",url:string,data?:unknown,token?:string)=>{
+    const r=await request[method](url,{...(data===undefined?{}:{data}),...(token?{headers:{Authorization:"Bearer "+token}}:{})});
+    expect(r.ok(),url+" status "+r.status()).toBeTruthy();return r.json();
+  };
+  const client=await call("post","/api/clients",{name:"QA "+id});
+  const p=await call("post","/api/projects",{name:"QA restricted "+id,clientId:client.id});
+  const [line]=await call("put",`/api/projects/${p.id}/estimate-lines`,{lines:[{section:"Delivery",name,qty:1,priceEUR:100,costEUR:40}]});
+  const role=await call("post","/api/roles",{name:"QA Finance without reconcile "+id,permissions:["apex.view","projects.view","finance.view","finance.manage"]});
+  const created=await call("post","/api/people",{displayName:"QA "+id,roleId:role.id,email});
+  const login=await call("post","/api/auth/login",{email,password:created.temporaryPassword});
+  const password="QaFresh-"+randomUUID();
+  await call("post","/api/auth/change-password",{currentPassword:created.temporaryPassword,newPassword:password},login.token);
+  const session=await call("post","/api/auth/login",{email,password});
+  const me=await call("get","/api/people/me",undefined,session.token);
+  expect(me.permissions).not.toContain("finance.manual_cost.reconcile");
+  const denied=await request.post(`/api/projects/${p.id}/estimate-lines/${line.id}/cost-reconciliation`,{headers:{Authorization:"Bearer "+session.token},data:{expectedUpdatedAt:line.updatedAt,expectedVersion:0,requestKey:randomUUID(),operation:{action:"no_cost"}}});
+  expect(denied.status()).toBe(403);
+  await page.addInitScript(token=>localStorage.setItem("sever.token",token),session.token);
+  await page.goto(`/backoffice-v2/projects/${p.id}?tab=estimate`);
+  await expect(page.getByText(/Не сверено/)).toBeVisible();
+  await expect(page.getByRole("button",{name:`Сверить расход: ${name}`,exact:true})).toHaveCount(0);
+  await page.screenshot({path:testInfo.outputPath("manual-cost-restricted.png")});
+});

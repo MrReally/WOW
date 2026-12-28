@@ -58,6 +58,7 @@ import { RoleEngagementPicker } from "./components/RoleEngagementPicker.tsx";
 import { ContractorEquipment } from "./components/ContractorEquipment.tsx";
 import { ProjectStageProgress } from "./components/ProjectStageProgress.tsx";
 import { useAccounts } from "../finance/hooks.ts";
+import { ManualCostControl } from "../finance/components/ManualCostControl.tsx";
 import { toLocalInput, isoFromLocal } from "../../lib/datetime.ts";
 import { ConfiguredDateTimeInput } from "../../app/ConfiguredDateTimeInput.tsx";
 import { configuredDate } from "../../lib/dateFormat.ts";
@@ -1225,6 +1226,7 @@ export function ProjectDetailPage({ projectId, embedded = false }: { projectId?:
                       />
                     </Field>
                     <Input disabled={!canManageFinance} value={line.comment} onChange={(e) => setEstimateDrafts((rows) => rows.map((row, i) => i === index ? { ...row, comment: e.target.value } : row))} placeholder="Комментарий" />
+                    {estimateLines.data?.find(saved=>saved.id===line.id)?.manualCost && <ManualCostControl line={estimateLines.data.find(saved=>saved.id===line.id)!} disabled={JSON.stringify(estimateDrafts)!==JSON.stringify(lastEstimate.current)} />}
                   </div>
                 ))}
               </div>
@@ -1243,7 +1245,10 @@ export function ProjectDetailPage({ projectId, embedded = false }: { projectId?:
                   ...(line.id.startsWith("manual-") ? {} : { id: line.id }), source: line.source, sourceRefId: line.sourceRefId, section: line.section.trim(), name: line.name.trim(), qty: Number(line.qty), priceEUR: Number(line.priceEUR) || 0, costEUR: Number(line.costEUR) || 0, discountType: line.discountType, discountValue: Math.max(0, Number(line.discountValue) || 0), comment: line.comment, hidden: line.hidden,
                 })),
                 settings: { totalDiscountType, totalDiscountValue: Math.max(0, Number(totalDiscountValue) || 0) },
-              })}>Сохранить €</Button>}
+              },{onSuccess:saved=>{
+                const next:FinanceDraftLine[]=saved.map(line=>({id:line.id,source:line.source,sourceRefId:line.sourceRefId,section:line.section,name:line.name,qty:String(line.qty),priceEUR:String(line.priceEUR),costEUR:String(line.costEUR),discountType:line.discountType,discountValue:String(line.discountValue),comment:line.comment,hidden:line.hidden}));
+                lastEstimate.current=next;setEstimateDrafts(next);
+              }})}>Сохранить €</Button>}
             </Card>
             <Card>
               <p className="card__title">Деньги по проекту</p>

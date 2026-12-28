@@ -176,6 +176,8 @@ function invalidate(qc: ReturnType<typeof useQueryClient>) {
   qc.invalidateQueries({ queryKey: ["projects", "contractor-items"] });
   qc.invalidateQueries({ queryKey: ["projects", "contractor-debts"] });
   qc.invalidateQueries({ queryKey: ["projects", "invoice"] });
+  qc.invalidateQueries({ queryKey: ["projects", "estimate-lines"] });
+  qc.invalidateQueries({ queryKey: ["projects"] });
 }
 
 export function useCreateAccount() {

@@ -10,9 +10,10 @@ export function createFinanceModule(
   db: Sql,
   bus: EventBus,
   validateReferences?: (input: Finance.CreateTransactionInput) => Promise<void>,
-  authorizeProject?: (auth: AuthContext, projectId: string) => Promise<void>
+  authorizeProject?: (auth: AuthContext, projectId: string) => Promise<void>,
+  validateCovered?: (projectId: string, transactions: Finance.TransactionDTO[], hiddenRefs: {source: string; source_ref_id: string | null}[]) => Promise<void>
 ): SeverModule<Finance.FinanceService> {
-  const service = createFinanceService(db, bus, validateReferences);
+  const service = createFinanceService(db, bus, validateReferences, validateCovered);
   return {
     name: "finance",
     migration: financeMigration,

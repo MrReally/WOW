@@ -192,6 +192,38 @@ ALTER TABLE finance.invoice_versions ADD COLUMN IF NOT EXISTS total_discount_val
 ALTER TABLE finance.invoice_versions DROP CONSTRAINT IF EXISTS invoice_versions_total_discount_type_check;
 ALTER TABLE finance.invoice_versions ADD CONSTRAINT invoice_versions_total_discount_type_check CHECK (total_discount_type IN ('percent','fixed_rsd','fixed_eur'));
 
+-- Keep old closed projects as-is: only the first rollout snapshots their current manual rows.
+ALTER TABLE finance.transactions ADD COLUMN IF NOT EXISTS estimate_line_id uuid;
+ALTER TABLE finance.transactions ADD COLUMN IF NOT EXISTS estimate_original_included boolean;
+CREATE INDEX IF NOT EXISTS tx_estimate_line_idx ON finance.transactions(estimate_line_id) WHERE estimate_line_id IS NOT NULL;
+CREATE TABLE IF NOT EXISTS finance.manual_cost_states (
+  line_id uuid PRIMARY KEY,
+  project_id uuid NOT NULL,
+  resolution text NOT NULL DEFAULT 'pending' CHECK (resolution IN ('pending','final','covered')),
+  legacy_exempt boolean NOT NULL DEFAULT false,
+  version integer NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS manual_cost_states_project_idx ON finance.manual_cost_states(project_id);
+CREATE TABLE IF NOT EXISTS finance.manual_cost_events (
+  request_key uuid PRIMARY KEY,
+  project_id uuid NOT NULL,
+  line_id uuid NOT NULL,
+  actor_id uuid NOT NULL,
+  input jsonb NOT NULL,
+  at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS finance.manual_cost_rollout (id integer PRIMARY KEY CHECK (id=1));
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM finance.manual_cost_rollout WHERE id=1) THEN
+    INSERT INTO finance.manual_cost_states(line_id,project_id,legacy_exempt)
+    SELECT l.id,l.project_id,true FROM finance.project_estimate_lines l
+      WHERE l.source='manual' AND EXISTS (SELECT 1 FROM projects.projects p WHERE p.id=l.project_id AND p.status='completed')
+    ON CONFLICT DO NOTHING;
+    INSERT INTO finance.manual_cost_rollout(id) VALUES(1);
+  END IF;
+END $$;
+
 -- EUR is the base currency; its rate is always 1.
 INSERT INTO finance.fx_rates (currency, rate_to_eur) VALUES ('EUR', 1)
   ON CONFLICT (currency) DO NOTHING;

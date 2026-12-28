@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import type { Projects } from "@sever/contracts";
 import { useI18n } from "../../app/i18n.tsx";
 import { useSession } from "../../app/session.ts";
+import { ManualCostControl } from "../../features/finance/components/ManualCostControl.tsx";
 import { DeliveryCalculator } from "../../features/projects/ProjectDetailPage.tsx";
 import { useAssignments, usePeople, useContractorItems, useContractors } from "../../features/projects/hooks.ts";
 import { ApiError } from "../../lib/api.ts";
@@ -67,15 +68,16 @@ export function ProjectEstimateTab({ project }: { project: Projects.ProjectDTO }
         {groups.length === 0 && <tr><td colSpan={11} className="bo2-estimate-empty">{t("bo2.est.empty")}</td></tr>}
         {groups.map(group => {
           const sum = group.rows.reduce((total, row) => total + editor.amountOf(row), 0);
-          const cost = group.rows.reduce((total, row) => total + row.costEUR, 0);
+          const cost = group.rows.reduce((total, row) => total + editor.costOf(row), 0);
           return [<tr key={`g-${group.key}`} className="bo2-estimate-group"><td colSpan={7}><strong>{groupLabel(group.key)}</strong> <span>{group.rows.length} {t("bo2.est.pos")}</span></td><td className="num"><strong>{money(sum)}</strong></td><td /><td className="num">{money(cost)}</td><td className="num">{sum > 0 ? `${Math.round((sum - cost) / sum * 100)}%` : "—"}</td></tr>,
             ...group.rows.map(row => {
               counter += 1;
               const amount = editor.amountOf(row);
               const unit = editor.unitOf(row);
               const issue = rowIssue(row);
-              const margin = amount > 0 ? Math.round((amount - row.costEUR) / amount * 100) : null;
+              const margin = amount > 0 ? Math.round((amount - editor.costOf(row)) / amount * 100) : null;
               const days = row.dayKeys?.length ? row.dayKeys : null;
+              const saved=editor.storedLines.find(l=>l.id===row.id);
               return <tr key={`${group.key}-${row.key}`} className={issue ? "has-issue" : ""}>
                 <td className="muted">{counter}</td>
                 <td><div className="bo2-estimate-name">{canManage ? <input aria-label={t("bo2.est.col.name")} value={row.name} onChange={event => editor.update(row.key, { name: event.target.value })} /> : row.name}</div></td>
@@ -86,7 +88,7 @@ export function ProjectEstimateTab({ project }: { project: Projects.ProjectDTO }
                 <td className="num muted">{unit == null ? "—" : money2(unit)}</td>
                 <td className="num">{canManage ? <input className="num strong" inputMode="decimal" aria-label={t("bo2.est.col.sum")} defaultValue={amount} key={`a-${row.key}-${amount}`} onBlur={event => { const next = parse(event.target.value); if (Number.isFinite(next) && Math.abs(next - amount) > 0.004) editor.setAmount(row.key, next); }} /> : <strong>{money2(amount)}</strong>}</td>
                 <td>{canManage ? <div className="bo2-estimate-discount"><input className="num" inputMode="decimal" aria-label={t("bo2.est.discount")} defaultValue={row.discountValue} key={`discount-${row.key}-${row.discountType}-${row.discountValue}`} onBlur={event => editor.update(row.key, { discountValue: Math.max(0, parse(event.target.value) || 0) })} /><select aria-label={t("bo2.est.discount")} value={row.discountType} onChange={event => editor.update(row.key, { discountType: event.target.value as EstimateDraftRow["discountType"] })}><option value="percent">%</option><option value="fixed_eur">€</option><option value="fixed_rsd">RSD</option></select></div> : row.discountValue > 0 ? `${row.discountValue}${row.discountType === "percent" ? "%" : row.discountType === "fixed_rsd" ? " RSD" : " €"}` : "—"}</td>
-                <td className="num">{canManage ? <input className="num" inputMode="decimal" aria-label={t("bo2.est.col.cost")} defaultValue={row.costEUR} key={`c-${row.key}-${row.costEUR}`} onBlur={event => editor.update(row.key, { costEUR: Math.max(0, parse(event.target.value) || 0) })} /> : money2(row.costEUR)}</td>
+                <td className="num">{canManage ? <input className="num" inputMode="decimal" aria-label={t("bo2.est.col.cost")} defaultValue={row.costEUR} key={`c-${row.key}-${row.costEUR}`} onBlur={event => editor.update(row.key, { costEUR: Math.max(0, parse(event.target.value) || 0) })} /> : money2(row.costEUR)}{saved?.manualCost&&<ManualCostControl line={saved} disabled={editor.dirty}/>}</td>
                 <td className={`num${margin != null && margin < 30 ? " is-low" : ""}`}>{margin == null ? "—" : `${margin}%`}{canManage && row.source === "manual" && <button type="button" className="bo2-estimate-remove" aria-label={t("bo2.est.remove")} onClick={() => editor.removeManual(row.key)}>×</button>}</td>
               </tr>;
             })];
