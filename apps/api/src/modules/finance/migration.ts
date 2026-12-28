@@ -204,6 +204,15 @@ CREATE TABLE IF NOT EXISTS finance.manual_cost_states (
   version integer NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS manual_cost_states_project_idx ON finance.manual_cost_states(project_id);
+CREATE TABLE IF NOT EXISTS finance.manual_cost_coverage (
+  source_line_id uuid PRIMARY KEY,
+  source_ref_id uuid NOT NULL,
+  project_id uuid NOT NULL,
+  manual_line_id uuid NOT NULL,
+  cost_eur numeric(14,2) NOT NULL CHECK(cost_eur>0),
+  UNIQUE(project_id,source_ref_id)
+);
+CREATE INDEX IF NOT EXISTS manual_cost_coverage_manual_idx ON finance.manual_cost_coverage(manual_line_id);
 CREATE TABLE IF NOT EXISTS finance.manual_cost_events (
   request_key uuid PRIMARY KEY,
   project_id uuid NOT NULL,
@@ -218,7 +227,7 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM finance.manual_cost_rollout WHERE id=1) THEN
     INSERT INTO finance.manual_cost_states(line_id,project_id,legacy_exempt)
     SELECT l.id,l.project_id,true FROM finance.project_estimate_lines l
-      WHERE l.source='manual' AND EXISTS (SELECT 1 FROM projects.projects p WHERE p.id=l.project_id AND p.status='completed')
+      WHERE l.source='manual' AND l.source_ref_id IS NULL AND NOT l.is_hidden AND l.cost_eur>0 AND EXISTS (SELECT 1 FROM projects.projects p WHERE p.id=l.project_id AND p.status='completed')
     ON CONFLICT DO NOTHING;
     INSERT INTO finance.manual_cost_rollout(id) VALUES(1);
   END IF;

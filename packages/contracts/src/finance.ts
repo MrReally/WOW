@@ -171,13 +171,14 @@ export interface ManualCostDTO {
   /** Planned until reconciliation is final; never add linked cash to it. */
   effectiveEUR: number;
   canCover?: boolean;
+  coverageCandidates?: {id:ID;name:string;costEUR:number}[];
 }
 export type ManualCostAction =
   | { action: "post"; accountId: ID; currency: Currency; amount: number; final: boolean; note?: string }
   | { action: "link"; transactionId: ID; final: boolean }
   | { action: "unlink"; transactionId: ID; note: string }
   | { action: "finish" | "no_cost" | "reopen"; note?: string }
-  | { action: "covered"; note: string };
+  | { action: "covered"; sourceLineIds: ID[]; note: string };
 export type ManualCostInput = ManualCostAction & { requestKey: ID; expectedVersion: number; expectedUpdatedAt: ISODateTime };
 
 export interface ProjectEstimateLineDTO {

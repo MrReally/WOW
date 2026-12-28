@@ -21,7 +21,7 @@ test("manual expenses through real legacy/V2 estimate screens, ledger and payout
   await expect(control).toBeVisible();await control.click();
   const sheet=page.getByRole("dialog",{name:`Расход: ${name}`});
   await expect(sheet).toBeVisible();
-  await sheet.getByLabel("Счёт и валюта").selectOption(account.id);
+  await sheet.getByRole("combobox",{name:"Счёт и валюта",exact:true}).selectOption(account.id);
   await sheet.getByLabel("Фактически оплачено").fill("25");
   await sheet.getByRole("checkbox",{name:"Это окончательная сумма"}).uncheck();
   await page.screenshot({path:testInfo.outputPath("manual-cost-partial-confirm.png")});
@@ -32,7 +32,7 @@ test("manual expenses through real legacy/V2 estimate screens, ledger and payout
   expect((await call("get","/api/finance/accounts")).find((x:any)=>x.id===account.id).balance).toBe(75);
   await expect(page.getByText(/Факт:.*25.*Частично/)).toBeVisible();
   await control.click();
-  await sheet.getByLabel("Действие").selectOption("finish");
+  await sheet.getByRole("combobox",{name:"Действие",exact:true}).selectOption("finish");
   await sheet.getByRole("button",{name:"Подтвердить",exact:true}).click();
   await expect(sheet).toHaveCount(0);
   await expect.poll(async()=> (await call("get",`/api/projects/${p.id}/invoice`)).costEUR).toBe(25);
@@ -56,7 +56,7 @@ test("finance manager without new permission cannot reconcile, even with estimat
   const client=await call("post","/api/clients",{name:"QA "+id});
   const p=await call("post","/api/projects",{name:"QA restricted "+id,clientId:client.id});
   const [line]=await call("put",`/api/projects/${p.id}/estimate-lines`,{lines:[{section:"Delivery",name,qty:1,priceEUR:100,costEUR:40}]});
-  const role=await call("post","/api/roles",{name:"QA Finance without reconcile "+id,permissions:["apex.view","projects.view","finance.view","finance.manage"]});
+  const role=await call("post","/api/roles",{name:"QA Finance without reconcile "+id,permissions:["apex.view","backoffice.access","projects.view","projects.manage","finance.view","finance.manage","supplies.view","warehouse.view","operations.view","people.view"]});
   const created=await call("post","/api/people",{displayName:"QA "+id,roleId:role.id,email});
   const login=await call("post","/api/auth/login",{email,password:created.temporaryPassword});
   const password="QaFresh-"+randomUUID();

@@ -69,7 +69,7 @@ const manualCostActionSchema = z.discriminatedUnion("action",[
   z.object({action:z.literal("finish"),note:z.string().trim().max(500).optional()}).strict(),
   z.object({action:z.literal("no_cost"),note:z.string().trim().max(500).optional()}).strict(),
   z.object({action:z.literal("reopen"),note:z.string().trim().max(500).optional()}).strict(),
-  z.object({action:z.literal("covered"),note:z.string().trim().min(1).max(500)}).strict(),
+  z.object({action:z.literal("covered"),sourceLineIds:z.array(z.string().uuid()).min(1).max(100),note:z.string().trim().min(1).max(500)}).strict(),
 ]);
 const manualCostRequestSchema=z.object({ requestKey:z.string().uuid(),expectedVersion:z.number().int().nonnegative(),expectedUpdatedAt:z.string().datetime(),operation:manualCostActionSchema }).strict();
 const txUpdateSchema = z.object({ accountId: z.string().uuid(), amount: z.number().positive(), note: z.string().nullable().optional() });

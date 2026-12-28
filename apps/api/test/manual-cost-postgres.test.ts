@@ -143,16 +143,14 @@ describe("manual expense reconciliation",()=>{
     const hidden=lines[0]!,combined=lines[1]!,delivery=lines[2]!;
     expect(hidden.hidden).toBe(true);
     await income(p.id,account.id,100);await close(p.id);
-    expect((await post(p.id,combined.id,body(combined,{action:"covered",note:"Crew role"}))).statusCode).toBe(400);
+    expect((await post(p.id,combined.id,body(combined,{action:"covered",sourceLineIds:[hidden.id],note:"Crew role"}))).statusCode).toBe(400);
     await finance.service.createTransaction({accountId:account.id,projectId:p.id,assignmentId:a.id,kind:"expense",category:"salary",amount:30,currency:"EUR"});
-    expect(await reconciled(p.id,combined.id,{action:"covered",note:"Hidden Crew fully paid"})).toMatchObject({status:"covered",effectiveEUR:30,actualEUR:0});
+    expect(await reconciled(p.id,combined.id,{action:"covered",sourceLineIds:[hidden.id],note:"Hidden Crew fully paid"})).toMatchObject({status:"covered",effectiveEUR:30,actualEUR:0});
     expect(await status(p.id)).toBe("awaiting_payouts");
+    expect((await post(p.id,delivery.id,body(await getLine(p.id,delivery.id),{action:"covered",sourceLineIds:[hidden.id],note:"Duplicate claim"}))).statusCode).toBe(400);
     await reconciled(p.id,delivery.id,{action:"post",accountId:account.id,currency:"EUR",amount:15,final:true});
     expect(await billing.projectInvoice(p.id)).toMatchObject({invoiceEUR:100,costEUR:45,profitEUR:55});
     expect(await balance(account.id)).toBe(55);
     expect(await status(p.id)).toBe("completed");
   });
 });
-
-
-

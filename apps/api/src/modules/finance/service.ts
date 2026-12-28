@@ -203,7 +203,7 @@ interface ManualCostRow extends ProjectEstimateLineRow {
   version: number | null;
   actual_eur: string;
   actual_count: string;
-  cover_candidate: boolean;
+  coverage_candidates: {id:string;name:string;costEUR:number}[];
 }
 const manualCostDTO = (r: ManualCostRow): Finance.ManualCostDTO => {
   const actualEUR = Number(r.actual_eur ?? 0), actualCount = Number(r.actual_count ?? 0);
@@ -213,11 +213,13 @@ const manualCostDTO = (r: ManualCostRow): Finance.ManualCostDTO => {
     : actualCount ? "partial" : "pending";
   return { status, actualEUR, actualCount, version: r.version ?? 0,
     effectiveEUR: r.resolution === "final" ? actualEUR : Math.max(Number(r.cost_eur), actualEUR),
-    canCover: r.cover_candidate };
+    canCover: r.coverage_candidates.length>0, coverageCandidates:r.coverage_candidates };
 };
 const manualCostSelect = `SELECT l.*,s.resolution,s.legacy_exempt,s.version,
   COALESCE(t.actual_eur,0)::text AS actual_eur,COALESCE(t.actual_count,0)::text AS actual_count,
-  EXISTS (SELECT 1 FROM finance.project_estimate_lines h WHERE h.project_id=l.project_id AND h.is_hidden AND h.source IN ('labor','contractor') AND h.cost_eur>0) AS cover_candidate
+  COALESCE((SELECT jsonb_agg(jsonb_build_object('id',h.id,'name',h.name,'costEUR',h.cost_eur) ORDER BY h.sort_order,h.id)
+    FROM finance.project_estimate_lines h WHERE h.project_id=l.project_id AND h.is_hidden AND h.source IN ('labor','contractor')
+    AND h.source_ref_id IS NOT NULL AND h.cost_eur>0 AND NOT EXISTS(SELECT 1 FROM finance.manual_cost_coverage c WHERE c.project_id=h.project_id AND c.source_ref_id=h.source_ref_id)), '[]'::jsonb) AS coverage_candidates
   FROM finance.project_estimate_lines l
   LEFT JOIN finance.manual_cost_states s ON s.line_id=l.id AND s.project_id=l.project_id
   LEFT JOIN LATERAL (SELECT SUM(amount_eur) AS actual_eur, COUNT(*) AS actual_count FROM finance.transactions
@@ -752,11 +754,17 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
           if(Number(line.actual_count)>0) throw BadRequest("У строки уже есть фактические расходы");
           resolution="final";
         } else if(input.action==="covered") {
-          if(Number(line.actual_count)>0 || !line.cover_candidate || !input.note.trim() || !validateCovered) throw BadRequest("Укажите оплаченные исходные позиции объединённой строки");
+          if(Number(line.actual_count)>0 || !input.sourceLineIds.length || new Set(input.sourceLineIds).size!==input.sourceLineIds.length || !input.note.trim() || !validateCovered) throw BadRequest("Укажите оплаченные исходные позиции объединённой строки");
           const posted=(await query<TxRow>(client,"SELECT * FROM finance.transactions WHERE project_id=$1",[projectId])).map(txDTO);
-          const hiddenRefs=await query<{source:string;source_ref_id:string|null}>(client,"SELECT source,source_ref_id FROM finance.project_estimate_lines WHERE project_id=$1 AND is_hidden AND source IN ('labor','contractor') AND cost_eur>0",[projectId]);
+          const hiddenRefs=await query<{id:string;source:string;source_ref_id:string;cost_eur:string}>(client,
+            "SELECT h.id,h.source,h.source_ref_id,h.cost_eur FROM finance.project_estimate_lines h WHERE h.project_id=$1 AND h.id=ANY($2::uuid[]) AND h.is_hidden AND h.source IN ('labor','contractor') AND h.cost_eur>0 AND h.source_ref_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM finance.manual_cost_coverage c WHERE c.project_id=h.project_id AND c.source_ref_id=h.source_ref_id)",[projectId,input.sourceLineIds]);
+          const total=hiddenRefs.reduce((sum,r)=>sum+Number(r.cost_eur),0);
+          if(hiddenRefs.length!==input.sourceLineIds.length || Math.abs(total-Number(line.cost_eur))>0.005) throw BadRequest("Сумма выбранных исходных позиций, не связанных с другой строкой, должна равняться плану строки");
           await validateCovered(projectId,posted,hiddenRefs);
+          for(const hidden of hiddenRefs)await query(client,"INSERT INTO finance.manual_cost_coverage(source_line_id,source_ref_id,project_id,manual_line_id,cost_eur) VALUES($1,$2,$3,$4,$5)",[hidden.id,hidden.source_ref_id,projectId,lineId,hidden.cost_eur]);
           resolution="covered";
+        } else if(input.action==="reopen") {
+          await query(client,"DELETE FROM finance.manual_cost_coverage WHERE manual_line_id=$1 AND project_id=$2",[lineId,projectId]);
         }
         await query(client,`INSERT INTO finance.manual_cost_states(line_id,project_id,resolution,legacy_exempt,version) VALUES($1,$2,$3,false,1)
           ON CONFLICT(line_id) DO UPDATE SET resolution=$3,legacy_exempt=false,version=finance.manual_cost_states.version+1`,[lineId,projectId,resolution]);
@@ -788,9 +796,13 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
         for(const line of lines) if(line.id&&!previousById.has(line.id)&&await one(client,"SELECT 1 FROM finance.manual_cost_events WHERE line_id=$1",[line.id])) throw BadRequest("Нельзя повторно использовать ID удалённой строки расхода");
         const knownStates = await query<{line_id:string;resolution:string;legacy_exempt:boolean;actual_count:string}>(client,
           `SELECT s.line_id,s.resolution,s.legacy_exempt,(SELECT COUNT(*)::text FROM finance.transactions t WHERE t.estimate_line_id=s.line_id AND t.voided_at IS NULL) AS actual_count FROM finance.manual_cost_states s WHERE s.project_id=$1`,[projectId]);
-        const beforeHidden=existing.filter(l=>l.is_hidden&&["labor","contractor"].includes(l.source)&&Number(l.cost_eur)>0).map(l=>[l.id,l.source,l.source_ref_id,Number(l.cost_eur)]).sort();
-        const afterHidden=lines.filter(l=>l.hidden&&["labor","contractor"].includes(l.source??"manual")&&l.costEUR>0).map(l=>[l.id,l.source,l.sourceRefId,l.costEUR]).sort();
-        if(knownStates.some(s=>s.resolution==="covered")&&JSON.stringify(beforeHidden)!==JSON.stringify(afterHidden)) throw BadRequest("Сначала откройте сверку объединённых расходов перед изменением скрытых исходных позиций");
+        const claims=await query<{source_line_id:string;source_ref_id:string;manual_line_id:string;cost_eur:string}>(client,"SELECT * FROM finance.manual_cost_coverage WHERE project_id=$1",[projectId]);
+        for(const claim of claims){
+          const previous=previousById.get(claim.source_line_id),next=lines.find(l=>l.id===claim.source_line_id);
+          const beforeCombined=previousById.get(claim.manual_line_id),afterCombined=lines.find(l=>l.id===claim.manual_line_id);
+          if(!next||!previous||!next.hidden||next.source!==previous.source||next.sourceRefId!==claim.source_ref_id||next.costEUR!==Number(claim.cost_eur)||!afterCombined||!beforeCombined||afterCombined.costEUR!==Number(beforeCombined.cost_eur))
+            throw BadRequest("Сначала откройте сверку объединённой строки перед изменением связанных исходных позиций");
+        }
         for(const state of knownStates) {
           const next=lines.find(l=>l.id===state.line_id);
           const protectedRow=state.resolution!=="pending" || Number(state.actual_count)>0;

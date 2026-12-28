@@ -24,6 +24,7 @@ export function ManualCostControl({line, disabled=false}:{line:Finance.ProjectEs
   const [transactionId,setTransactionId]=useState("");
   const [amount,setAmount]=useState("");
   const [note,setNote]=useState("");
+  const [sources,setSources]=useState<string[]>([]);
   const [final,setFinal]=useState(true);
   const [busy,setBusy]=useState(false);
   const sending=useRef(false);
@@ -35,9 +36,10 @@ export function ManualCostControl({line, disabled=false}:{line:Finance.ProjectEs
   const account=(accounts.data??[]).find(a=>a.id===accountId);
   if(!cost) return null;
   const locked=["confirmed","no_cost","covered"].includes(cost.status);
+  const coverageTotal=(cost.coverageCandidates??[]).filter(c=>sources.includes(c.id)).reduce((sum,c)=>sum+c.costEUR,0);
   const confirmable=!disabled&&allowed;
   const start=()=>{
-    setError("");setNote("");setAmount("");setAccountId("");setTransactionId("");setFinal(true);
+    setError("");setNote("");setSources([]);setAmount("");setAccountId("");setTransactionId("");setFinal(true);
     setMode(locked?"reopen":"post");setOpen(true);
   };
   const submit=async()=>{
@@ -54,7 +56,7 @@ export function ManualCostControl({line, disabled=false}:{line:Finance.ProjectEs
       operation={action:"unlink",transactionId,note:note.trim()};
     }else if(mode==="covered"){
       if(!note.trim())return;
-      operation={action:"covered",note:note.trim()};
+      operation={action:"covered",sourceLineIds:sources,note:note.trim()};
     }else operation={action:mode,note:note.trim()};
     const body={operation,expectedUpdatedAt:line.updatedAt,expectedVersion:cost.version};
     const fingerprint=JSON.stringify(body);
@@ -94,12 +96,14 @@ export function ManualCostControl({line, disabled=false}:{line:Finance.ProjectEs
         {mode==="link"&&<Field label="Существующая транзакция"><Select disabled={busy} value={transactionId} onChange={e=>setTransactionId(e.target.value)} options={[{value:"",label:"Выберите расход"},...candidates.map(t=>({value:t.id,label:`${t.amount} ${t.currency} · ${t.note??"Без комментария"}`}))]}/></Field>}
         {mode==="unlink"&&<Field label="Связанная транзакция"><Select disabled={busy} value={transactionId} onChange={e=>setTransactionId(e.target.value)} options={[{value:"",label:"Выберите расход"},...linked.map(t=>({value:t.id,label:`${t.amount} ${t.currency} · ${t.note??"Расход"}`}))]}/></Field>}
         {(mode==="post"||mode==="link")&&<label className="row"><input type="checkbox" checked={final} onChange={e=>setFinal(e.target.checked)} disabled={busy}/> Это окончательная сумма</label>}
-        {mode==="covered"&&<p className="card__subtitle">Только для объединённой позиции, чья себестоимость уже представлена выплаченными скрытыми ролями или подрядчиками. Новая транзакция не создаётся; план остаётся в расчёте.</p>}
+        {mode==="covered"&&<><p className="card__subtitle">Выберите скрытые исходные позиции, которые действительно объединены в эту строку. Их сумма должна равняться плану. Новая транзакция не создаётся.</p>
+          {(cost.coverageCandidates??[]).map(c=><label key={c.id} className="row"><input type="checkbox" checked={sources.includes(c.id)} disabled={busy} onChange={e=>setSources(previous=>e.target.checked?[...previous,c.id]:previous.filter(id=>id!==c.id))}/>{c.name} · {money(c.costEUR)}</label>)}
+          <p className="card__subtitle">Выбрано: {money(coverageTotal)} из {money(line.costEUR)}</p></>}
         {mode!=="link"&&<Field label={mode==="covered"?"Какие выплаты входят в строку (обязательно)":"Комментарий"}><Input value={note} onChange={e=>setNote(e.target.value)} disabled={busy}/></Field>}
         {mode==="no_cost"&&<p className="card__subtitle">Фактическая себестоимость станет 0 €. С кассы ничего не спишется.</p>}
         {mode==="link"&&<p className="card__subtitle">Деньги уже проведены. Связь не меняет остаток кассы.</p>}
         {error&&<p role="alert">{error}</p>}
-        <Button block disabled={busy||!confirmable||(mode==="post"&&(!account||!(Number(amount)>0)))||(mode==="link"&&!transactionId)||((mode==="covered"||mode==="unlink")&&!note.trim())||(mode==="unlink"&&!transactionId)} onClick={()=>void submit()}>{busy?"Сохраняем…":mode==="post"?"Провести и подтвердить":mode==="link"?"Связать и подтвердить":"Подтвердить"}</Button>
+        <Button block disabled={busy||!confirmable||(mode==="post"&&(!account||!(Number(amount)>0)))||(mode==="link"&&!transactionId)||((mode==="covered"||mode==="unlink")&&!note.trim())||(mode==="covered"&&(!sources.length||Math.abs(coverageTotal-line.costEUR)>0.005))||(mode==="unlink"&&!transactionId)} onClick={()=>void submit()}>{busy?"Сохраняем…":mode==="post"?"Провести и подтвердить":mode==="link"?"Связать и подтвердить":"Подтвердить"}</Button>
       </div>
     </Sheet>
   </div>;
