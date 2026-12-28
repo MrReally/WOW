@@ -1,4 +1,5 @@
 import type { AppSettings, Equipment, Projects } from "@sever/contracts";
+import type { EquipmentTransactionService } from "../equipment/index.js";
 import type { Sql } from "../../core/db.js";
 import type { EventBus } from "../../core/eventBus.js";
 import type { SeverModule } from "../../core/module.js";
@@ -16,10 +17,10 @@ export function createProjectsModule(
   appSettings: AppSettings.AppSettingsService,
   loadVenueName: (venueId: string | null) => Promise<string | null>,
   loadContractorCatalogItems: (ids: string[]) => Promise<{id:string;maxQty:number|null;note:string|null}[]>,
-  equipment: Equipment.EquipmentService,
+  equipment: EquipmentTransactionService,
   syncEstimate: NonNullable<Parameters<typeof createProjectsService>[8]>,
 ): SeverModule<Projects.ProjectsService> {
-  const service = createProjectsService(db, bus, loadEquipmentUnits, loadEquipmentModels, loadEquipmentKit, appSettings, loadVenueName, loadContractorCatalogItems, syncEstimate);
+  const service = createProjectsService(db, bus, loadEquipmentUnits, loadEquipmentModels, loadEquipmentKit, appSettings, loadVenueName, loadContractorCatalogItems, syncEstimate, equipment);
   return {
     name: "projects",
     migration: projectsMigration,
@@ -27,3 +28,5 @@ export function createProjectsModule(
     registerRoutes: (app, ctx) => registerProjectsRoutes(app, ctx, service, stockBreakdownLoader(equipment)),
   };
 }
+
+export { assertOperationsProjectScope } from "./projectScope.js";

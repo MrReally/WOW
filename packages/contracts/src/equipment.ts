@@ -225,7 +225,8 @@ export type JournalAction =
   | "transferred"
   | "installed"
   | "uninstalled"
-  | "status_changed";
+  | "status_changed"
+  | "stock_corrected";
 
 export interface JournalEntryDTO {
   id: ID;
@@ -298,6 +299,7 @@ export interface ProjectTurnoverReviewLineDTO {
 // ── Quantity (cable) operations — no serials, counted per model ──────────────
 
 export interface QuantityMoveInput {
+  requestId?: string;
   projectId: ID;
   modelId: ID;
   warehouseId?: ID | null;

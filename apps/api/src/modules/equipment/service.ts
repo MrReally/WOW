@@ -297,7 +297,196 @@ const handoverDTO = (r: HandoverRow): Equipment.HandoverDTO => ({
 export function createEquipmentService(
   db: Sql,
   bus: EventBus
-): Equipment.EquipmentService {
+): Equipment.EquipmentService & {
+  ensurePlaceWarehouseInTransaction(client:Sql,input:Parameters<Equipment.EquipmentService["ensurePlaceWarehouse"]>[0]):Promise<Equipment.WarehouseDTO>;
+  quantityStockInTransaction(client:Sql,modelId:string,warehouseId:string):Promise<Equipment.ModelStockDTO>;
+  reconcileAndIssueQuantityInTransaction(client:Sql,input:Equipment.QuantityMoveInput & {expectedTotal:number;expectedAvailable:number;reason:string;requestId:string},warehouseId:string):Promise<Equipment.ModelStockDTO>;
+  issueQuantityInTransaction(client:Sql,input:Equipment.QuantityMoveInput,warehouseId:string):Promise<Equipment.ModelStockDTO>;
+  returnQuantityInTransaction(client:Sql,input:Equipment.QuantityMoveInput,warehouseId:string):Promise<Equipment.ModelStockDTO>;
+  issueUnitsInTransaction(client: Sql, input: Equipment.IssueUnitsInput): Promise<{ issued: Equipment.EquipmentUnitDTO[]; newlyIssued: Equipment.EquipmentUnitDTO[] }>;
+  publishIssuedUnits(input: Equipment.IssueUnitsInput, newlyIssued: Equipment.EquipmentUnitDTO[]): Promise<void>;
+  reversePickupInTransaction(client: Sql, input: { projectId: string; unitId: string; actorId: string | null }): Promise<{warehouseId:string|null}|null>;
+} {
+  async function ensurePlaceWarehouseInTransaction(client:Sql,input:Parameters<Equipment.EquipmentService["ensurePlaceWarehouse"]>[0]) {
+        // A place is an opaque venues id here. The lock makes two simultaneous
+        // returns to a new venue converge on the same warehouse row.
+        await query(client, `SELECT pg_advisory_xact_lock(hashtext($1))`, [input.placeId]);
+        const existing = await one<WarehouseRow>(client, `SELECT * FROM equipment.warehouses WHERE place_id=$1 LIMIT 1`, [input.placeId]);
+        if (existing) {
+          const row = await one<WarehouseRow>(
+            client,
+            `UPDATE equipment.warehouses SET name=$2,address=$3 WHERE id=$1 RETURNING *`,
+            [existing.id, input.name, input.address ?? null]
+          );
+          return warehouseDTO(row!);
+        }
+        const row = await one<WarehouseRow>(
+          client,
+          `INSERT INTO equipment.warehouses (name,address,place_id,is_temporary) VALUES ($1,$2,$3,true) RETURNING *`,
+          [input.name, input.address ?? null, input.placeId]
+        );
+        return warehouseDTO(row!);
+  }
+  async function issueUnitsInTransaction(client: Sql, input: Equipment.IssueUnitsInput) {
+    if (!input.unitIds.length) throw BadRequest("no units to issue");
+        const results: Equipment.EquipmentUnitDTO[] = [];
+        const changed: Equipment.EquipmentUnitDTO[] = [];
+        for (const unitId of input.unitIds) {
+          const unit = await one<UnitRow>(
+            client,
+            `SELECT * FROM equipment.units WHERE id=$1 FOR UPDATE`,
+            [unitId]
+          );
+          if (!unit) throw NotFound("unit", unitId);
+          // Already on this project → idempotent no-op (don't double-journal).
+          if (unit.status === "on_project" && unit.current_project_id === input.projectId) {
+            results.push(unitDTO(unit));
+            continue;
+          }
+          // On a different project → block with a clear message, not silently.
+          if ((unit.current_project_id !== null || unit.status === "on_project") && unit.current_project_id !== input.projectId) {
+            throw BadRequest(unit.asset_tag + ": сначала оформите возврат с другого проекта, затем выдайте оборудование.");
+          }
+          if (unit.status === "lost" || unit.status === "in_repair" || unit.status === "at_contractor") {
+            throw BadRequest(`${unit.asset_tag}: статус «${unit.status}», нельзя выдать`);
+          }
+          const updated = await one<UnitRow>(
+            client,
+            `UPDATE equipment.units SET status='on_project', current_project_id=$2 WHERE id=$1 RETURNING *`,
+            [unitId, input.projectId]
+          );
+          await appendJournal(client, {
+            unitId,
+            action: "issued",
+            fromStatus: unit.status,
+            toStatus: "on_project",
+            projectId: input.projectId,
+            actorId: input.actorId,
+            warehouseId: unit.warehouse_id,
+            fromWarehouseId: unit.warehouse_id,
+            note: input.note ?? null,
+          });
+          results.push(unitDTO(updated!));
+          changed.push(unitDTO(updated!));
+        }
+
+        await syncProjectKitProblems(client,input.projectId);
+        return { issued: results, newlyIssued: changed };
+  }
+  async function publishIssuedUnits(input: Equipment.IssueUnitsInput, newlyIssued: Equipment.EquipmentUnitDTO[]) {
+      for (const u of newlyIssued) {
+        await bus.publish({
+          type: "equipment.unit.issued",
+          unitId: u.id,
+          modelId: u.modelId,
+          projectId: input.projectId,
+          actorId: input.actorId,
+          at: new Date().toISOString(),
+        });
+      }
+      // One batch event for notifications (avoids per-unit spam). Only count
+      // units that actually changed (idempotent re-issues stay quiet enough).
+      if (newlyIssued.length > 0) {
+        await bus.publish({
+          type: "equipment.units.issued",
+          projectId: input.projectId,
+          unitIds: newlyIssued.map((unit) => unit.id),
+          warehouseIds: [...new Set(newlyIssued.map((unit) => unit.warehouseId).filter((id): id is string => id !== null))],
+          count: newlyIssued.length,
+          actorId: input.actorId,
+          at: new Date().toISOString(),
+        });
+      }
+
+  }
+  async function reversePickupInTransaction(client: Sql, input: { projectId: string; unitId: string; actorId: string | null }) {
+    const unit = await one<UnitRow>(client, "SELECT * FROM equipment.units WHERE id=$1 FOR UPDATE", [input.unitId]);
+    if (!unit) throw NotFound("unit", input.unitId);
+    if (unit.current_project_id !== input.projectId) return null;
+    if (unit.status !== "on_project") throw BadRequest("Проверьте состояние прибора перед отменой выдачи");
+    const latest = await one<JournalRow>(client, "SELECT * FROM equipment.journal WHERE unit_id=$1 ORDER BY at DESC,id DESC LIMIT 1", [input.unitId]);
+    if (!latest || latest.action !== "issued" || latest.project_id !== input.projectId || !latest.from_status || !["in_stock","installed"].includes(latest.from_status)) throw BadRequest("Отменить выдачу нельзя: в журнале уже есть другое движение прибора.");
+    await query(client,"UPDATE equipment.units SET status=$2,current_project_id=NULL WHERE id=$1",[input.unitId,latest.from_status]);
+    await appendJournal(client,{unitId:input.unitId,action:"returned",fromStatus:"on_project",toStatus:latest.from_status,projectId:input.projectId,warehouseId:unit.warehouse_id,fromWarehouseId:unit.warehouse_id,toWarehouseId:unit.warehouse_id,actorId:input.actorId,note:"Отмена отметки выдачи"});
+    await syncProjectKitProblems(client,input.projectId);
+    return {warehouseId:unit.warehouse_id};
+  }
+  async function beginQuantityMove(client:Sql,input:Equipment.QuantityMoveInput,warehouseId:string,action:"issued"|"returned") {
+    if (!input.requestId) return true;
+    const fingerprint=JSON.stringify({action,projectId:input.projectId,modelId:input.modelId,warehouseId,qty:input.qty,actorId:input.actorId});
+    const inserted=await one(client,"INSERT INTO equipment.quantity_move_requests(request_id,fingerprint) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING request_id",[input.requestId,fingerprint]);
+    if (inserted) return true;
+    const existing=await one<{same:boolean}>(client,"SELECT fingerprint=$2::jsonb AS same FROM equipment.quantity_move_requests WHERE request_id=$1",[input.requestId,fingerprint]);
+    if (!existing?.same) throw BadRequest("Этот запрос уже использован для другого движения оборудования.");
+    return false;
+  }
+  async function reconcileAndIssueQuantityInTransaction(client:Sql,input:Equipment.QuantityMoveInput & {expectedTotal:number;expectedAvailable:number;reason:string;requestId:string},warehouseId:string) {
+    await lockQuantityModel(client,input.modelId);
+    const stock=await quantityStock(client,input.modelId,warehouseId);
+    if (stock.total!==input.expectedTotal || stock.inStock!==input.expectedAvailable) throw BadRequest("Остаток изменился. Повторите сверку.");
+    const deficit=input.qty-stock.inStock;
+    if (!Number.isSafeInteger(input.qty)||input.qty<1||stock.inStock<0||deficit<=0) throw BadRequest("Сверка допустима только при подтверждённой недостаче выдаваемого количества.");
+    if (!input.reason.trim()) throw BadRequest("Укажите причину сверки");
+    const note="Сверка и выдача "+input.requestId+": всего "+stock.total+" → "+(stock.total+deficit)+", доступно "+stock.inStock+", добавлено "+deficit+". "+input.reason.trim();
+    await query(client,"INSERT INTO equipment.model_stock(model_id,warehouse_id,total_qty) VALUES($1,$2,$3) ON CONFLICT (model_id,warehouse_id) DO UPDATE SET total_qty=equipment.model_stock.total_qty+EXCLUDED.total_qty",[input.modelId,warehouseId,deficit]);
+    await appendJournal(client,{modelId:input.modelId,qty:deficit,action:"stock_corrected",projectId:input.projectId,warehouseId,actorId:input.actorId,note});
+    return issueQuantityInTransaction(client,{...input,requestId:undefined,note},warehouseId);
+  }
+  async function issueQuantityInTransaction(client:Sql,input:Equipment.QuantityMoveInput,warehouseId:string) {
+    if (!Number.isSafeInteger(input.qty) || input.qty <= 0) throw BadRequest("qty must be positive");
+
+        await lockQuantityModel(client,input.modelId);
+        if (!await beginQuantityMove(client,input,warehouseId,"issued")) return quantityStock(client,input.modelId,warehouseId);
+        const stock = await quantityStock(client,input.modelId,warehouseId);
+        if (input.qty > stock.inStock) throw BadRequest("На складе доступно: " + stock.inStock);
+        await appendJournal(client,{modelId:input.modelId,qty:input.qty,action:"issued",projectId:input.projectId,warehouseId,fromWarehouseId:warehouseId,actorId:input.actorId,note:input.note??null});
+        await syncProjectKitProblems(client,input.projectId);
+        return quantityStock(client,input.modelId,warehouseId);
+  }
+  async function returnQuantityInTransaction(client:Sql,input:Equipment.QuantityMoveInput,warehouseId:string) {
+    if (!Number.isSafeInteger(input.qty) || input.qty <= 0) throw BadRequest("qty must be positive");
+
+        await lockQuantityModel(client,input.modelId);
+        if (!await beginQuantityMove(client,input,warehouseId,"returned")) return quantityStock(client,input.modelId,warehouseId);
+        const rows = await outstandingByWarehouse(client,input.modelId,input.projectId);
+        const outstanding = rows.reduce((n,row)=>n+Number(row.out),0);
+        if (input.qty > outstanding) throw BadRequest("На проект выдано: "+Math.max(0,outstanding));
+        if (rows.some(row=>Number(row.out)<0 || !row.source_id)) throw BadRequest("В журнале есть старый возврат с неизвестным складом выдачи. Сначала сверьте остатки.");
+        rows.sort((a,b)=> Number(b.source_id===warehouseId)-Number(a.source_id===warehouseId) || a.source_id.localeCompare(b.source_id));
+        let remaining = input.qty;
+        for (const row of rows) {
+          const qty = Math.min(remaining,Number(row.out));
+          if (qty <= 0) continue;
+          await moveQuantityOwnership(client,input.modelId,row.source_id,warehouseId,qty);
+          await appendJournal(client,{modelId:input.modelId,qty,action:"returned",projectId:input.projectId,warehouseId,fromWarehouseId:row.source_id,toWarehouseId:warehouseId,actorId:input.actorId,note:input.note??null});
+          remaining-=qty;
+        }
+        if (remaining) throw BadRequest("Не найден склад выдачи. Сначала сверьте остатки.");
+        await syncProjectKitProblems(client,input.projectId);
+        return quantityStock(client,input.modelId,warehouseId);
+  }
+  async function lockQuantityModel(client: Sql, modelId: string) {
+    const model = await one<{tracking_mode:string}>(client,"SELECT t.tracking_mode FROM equipment.models m JOIN equipment.types t ON t.id=m.type_id WHERE m.id=$1 AND m.archived_at IS NULL FOR UPDATE OF m",[modelId]);
+    if (!model || !["quantity","cable"].includes(model.tracking_mode)) throw BadRequest("Модель не учитывается по количеству");
+  }
+  async function quantityStock(client:Sql,modelId:string,warehouseId?:string|null):Promise<Equipment.ModelStockDTO> {
+    const row=await one<{total:string;out:string;zone_id:string|null}>(client,`
+      SELECT (SELECT COALESCE(SUM(total_qty),0)::text FROM equipment.model_stock WHERE model_id=$1 AND ($2::uuid IS NULL OR warehouse_id=$2)) AS total,
+      (SELECT COALESCE(SUM(CASE WHEN action IN ('issued','sent_to_repair','sent_to_contractor') THEN qty WHEN action IN ('returned','return_incomplete','back_from_repair','back_from_contractor') THEN -qty ELSE 0 END),0)::text FROM equipment.journal WHERE model_id=$1 AND qty IS NOT NULL AND ($2::uuid IS NULL OR (CASE WHEN action IN ('returned','return_incomplete') THEN COALESCE(from_warehouse_id,warehouse_id) ELSE warehouse_id END)=$2)) AS out,
+      (SELECT zone_id FROM equipment.model_stock WHERE model_id=$1 AND warehouse_id=$2) AS zone_id
+    `,[modelId,warehouseId??null]);
+    const total=Number(row?.total??0),onProjects=Math.max(0,Number(row?.out??0));
+    return {modelId,warehouseId:warehouseId??null,zoneId:row?.zone_id??null,total,inStock:total-onProjects,onProjects,inRepair:0};
+  }
+  async function moveQuantityOwnership(client:Sql,modelId:string,source:string,destination:string,qty:number) {
+    if (source === destination) return;
+    const changed = await one(client,"UPDATE equipment.model_stock SET total_qty=total_qty-$3 WHERE model_id=$1 AND warehouse_id=$2 AND total_qty >= $3 RETURNING model_id",[modelId,source,qty]);
+    if (!changed) throw BadRequest("Количество на складе выдачи не совпадает с журналом. Нужна сверка остатков.");
+    await query(client,"INSERT INTO equipment.model_stock(model_id,warehouse_id,total_qty) VALUES($1,$2,$3) ON CONFLICT (model_id,warehouse_id) DO UPDATE SET total_qty=equipment.model_stock.total_qty+EXCLUDED.total_qty",[modelId,destination,qty]);
+  }
+  async function outstandingByWarehouse(client:Sql,modelId:string,projectId:string) {
+    return query<{source_id:string;out:string}>(client,"SELECT CASE WHEN action IN ('returned','return_incomplete') THEN COALESCE(from_warehouse_id,warehouse_id) ELSE warehouse_id END AS source_id, SUM(CASE WHEN action='issued' THEN qty ELSE -qty END)::text AS out FROM equipment.journal WHERE model_id=$1 AND project_id=$2 AND qty IS NOT NULL AND action IN ('issued','returned','return_incomplete') GROUP BY 1 ORDER BY 1",[modelId,projectId]);
+  }
   async function appendJournal(
     client: Sql,
     entry: {
@@ -467,13 +656,13 @@ export function createEquipmentService(
             SELECT 1 FROM equipment.model_stock ms
             WHERE ms.warehouse_id=w.id AND ms.total_qty-COALESCE((
               SELECT SUM(CASE WHEN j.action IN ('issued','sent_to_repair','sent_to_contractor') THEN j.qty WHEN j.action IN ('returned','return_incomplete','back_from_repair','back_from_contractor') THEN -j.qty ELSE 0 END)
-              FROM equipment.journal j WHERE j.model_id=ms.model_id AND j.warehouse_id=w.id
+              FROM equipment.journal j WHERE j.model_id=ms.model_id AND (CASE WHEN j.action IN ('returned','return_incomplete') THEN COALESCE(j.from_warehouse_id,j.warehouse_id) ELSE j.warehouse_id END)=w.id
             ),0)>0
           )
           OR EXISTS (
             SELECT 1 FROM equipment.journal source
             WHERE source.warehouse_id=w.id AND source.action='issued' AND source.project_id IS NOT NULL AND source.model_id IS NOT NULL
-              AND (SELECT COALESCE(SUM(CASE WHEN j.action='issued' THEN j.qty WHEN j.action IN ('returned','return_incomplete') THEN -j.qty ELSE 0 END),0) FROM equipment.journal j WHERE j.project_id=source.project_id AND j.model_id=source.model_id)>0
+              AND (SELECT COALESCE(SUM(CASE WHEN j.action='issued' THEN j.qty WHEN j.action IN ('returned','return_incomplete') THEN -j.qty ELSE 0 END),0) FROM equipment.journal j WHERE j.project_id=source.project_id AND j.model_id=source.model_id AND (CASE WHEN j.action IN ('returned','return_incomplete') THEN COALESCE(j.from_warehouse_id,j.warehouse_id) ELSE j.warehouse_id END)=w.id)>0
           )
         ORDER BY w.is_default DESC, w.name`);
       return rows.map(warehouseDTO);
@@ -486,27 +675,9 @@ export function createEquipmentService(
       );
       return warehouseDTO(row!);
     },
+    ensurePlaceWarehouseInTransaction,
     async ensurePlaceWarehouse(input) {
-      return tx(async (client) => {
-        // A place is an opaque venues id here. The lock makes two simultaneous
-        // returns to a new venue converge on the same warehouse row.
-        await query(client, `SELECT pg_advisory_xact_lock(hashtext($1))`, [input.placeId]);
-        const existing = await one<WarehouseRow>(client, `SELECT * FROM equipment.warehouses WHERE place_id=$1 LIMIT 1`, [input.placeId]);
-        if (existing) {
-          const row = await one<WarehouseRow>(
-            client,
-            `UPDATE equipment.warehouses SET name=$2,address=$3 WHERE id=$1 RETURNING *`,
-            [existing.id, input.name, input.address ?? null]
-          );
-          return warehouseDTO(row!);
-        }
-        const row = await one<WarehouseRow>(
-          client,
-          `INSERT INTO equipment.warehouses (name,address,place_id,is_temporary) VALUES ($1,$2,$3,true) RETURNING *`,
-          [input.name, input.address ?? null, input.placeId]
-        );
-        return warehouseDTO(row!);
-      });
+      return tx(client=>ensurePlaceWarehouseInTransaction(client,input));
     },
     async updateWarehouse(id, input) {
       return tx(async (client) => {
@@ -986,30 +1157,7 @@ export function createEquipmentService(
       if (warehouseId) await assertWarehouse(warehouseId);
 
       if (model.trackingMode === "quantity" || model.trackingMode === "cable") {
-        const stock = warehouseId
-          ? await one<{ total_qty: number; zone_id: string | null }>(
-              db,
-              `SELECT total_qty, zone_id FROM equipment.model_stock WHERE model_id=$1 AND warehouse_id=$2`,
-              [modelId, warehouseId]
-            )
-          : await one<{ total_qty: string }>(
-              db,
-              `SELECT COALESCE(SUM(total_qty),0)::text AS total_qty FROM equipment.model_stock WHERE model_id=$1`,
-              [modelId]
-            );
-        const total = Number(stock?.total_qty ?? 0);
-        const moved = await one<{ out: string }>(
-          db,
-          `SELECT COALESCE(SUM(CASE WHEN action='issued' THEN qty
-                                    WHEN action IN ('sent_to_repair','sent_to_contractor') THEN qty
-                                    WHEN action IN ('returned','return_incomplete') THEN -qty
-                                    WHEN action IN ('back_from_repair','back_from_contractor') THEN -qty
-                                    ELSE 0 END),0)::text AS out
-           FROM equipment.journal WHERE model_id=$1 AND qty IS NOT NULL ${warehouseId ? "AND warehouse_id=$2" : ""}`,
-          warehouseId ? [modelId, warehouseId] : [modelId]
-        );
-        const onProjects = Math.max(0, Number(moved?.out ?? 0));
-        return { modelId, warehouseId: warehouseId ?? null, zoneId: warehouseId ? (stock as { zone_id?: string | null } | null)?.zone_id ?? null : null, total, inStock: total - onProjects, onProjects, inRepair: 0 };
+        return quantityStock(db,modelId,warehouseId);
       }
 
       const rows = await query<{ status: Equipment.UnitStatus; count: string }>(
@@ -1119,76 +1267,41 @@ export function createEquipmentService(
       const warehouseId = warehouseIdInput ?? await defaultWarehouseId();
       await assertWarehouse(warehouseId);
       await assertZone(zoneId, warehouseId);
-      await query(
-        db,
+      return tx(async client => {
+        await lockQuantityModel(client,modelId);
+        await query(
+        client,
         `INSERT INTO equipment.model_stock (model_id, warehouse_id, total_qty, zone_id) VALUES ($1,$2,$3,$4)
          ON CONFLICT (model_id, warehouse_id) DO UPDATE SET total_qty=$3, zone_id=$4`,
         [modelId, warehouseId, Math.max(0, Math.trunc(total)), zoneId ?? null]
       );
-      return this.modelStock(modelId, warehouseId);
+        return quantityStock(client,modelId,warehouseId);
+      });
     },
 
+    quantityStockInTransaction: quantityStock,
+    reconcileAndIssueQuantityInTransaction,
+    issueQuantityInTransaction,
     async issueQuantity(input) {
-      if (input.qty <= 0) throw BadRequest("qty must be positive");
       const warehouseId = input.warehouseId ?? await defaultWarehouseId();
-      const stock = await this.modelStock(input.modelId, warehouseId);
-      if (input.qty > stock.inStock) {
-        throw BadRequest(`only ${stock.inStock} available on stock`);
-      }
-      await tx(async (client) => {
-        await appendJournal(client, {
-          modelId: input.modelId,
-          qty: input.qty,
-          action: "issued",
-          projectId: input.projectId,
-          warehouseId,
-          actorId: input.actorId,
-          note: input.note ?? null,
-        });
-        await syncProjectKitProblems(client,input.projectId);
-      });
-      return this.modelStock(input.modelId, warehouseId);
+      await assertWarehouse(warehouseId);
+      return tx(client=>issueQuantityInTransaction(client,input,warehouseId));
     },
-
+    returnQuantityInTransaction,
     async returnQuantity(input) {
-      if (input.qty <= 0) throw BadRequest("qty must be positive");
       const warehouseId = input.warehouseId ?? await defaultWarehouseId();
-      const issuedOnProject = await one<{ out: string }>(
-        db,
-        `SELECT COALESCE(SUM(CASE WHEN action='issued' THEN qty
-                                  WHEN action IN ('returned','return_incomplete') THEN -qty
-                                  ELSE 0 END),0)::text AS out
-         FROM equipment.journal
-         WHERE model_id=$1 AND project_id=$2 AND qty IS NOT NULL`,
-        [input.modelId, input.projectId]
-      );
-      const outstanding = Math.max(0, Number(issuedOnProject?.out ?? 0));
-      if (input.qty > outstanding) {
-        throw BadRequest(`only ${outstanding} issued to this project`);
-      }
-      await tx(async (client) => {
-        await appendJournal(client, {
-           modelId: input.modelId,
-          qty: input.qty,
-          action: "returned",
-          projectId: input.projectId,
-          warehouseId,
-          actorId: input.actorId,
-          note: input.note ?? null,
-        });
-        await syncProjectKitProblems(client,input.projectId);
-      });
-      return this.modelStock(input.modelId, warehouseId);
+      await assertWarehouse(warehouseId);
+      return tx(client=>returnQuantityInTransaction(client,input,warehouseId));
     },
-
     async transferQuantity(input) {
       if (input.qty <= 0) throw BadRequest("qty must be positive");
       if (input.fromWarehouseId === input.toWarehouseId) throw BadRequest("выберите разные склады");
       await assertWarehouse(input.fromWarehouseId);
       await assertWarehouse(input.toWarehouseId);
-      const stock = await this.modelStock(input.modelId, input.fromWarehouseId);
-      if (input.qty > stock.inStock) throw BadRequest(`only ${stock.inStock} available on stock`);
       await tx(async (client) => {
+        await lockQuantityModel(client,input.modelId);
+        const stock = await quantityStock(client,input.modelId,input.fromWarehouseId);
+        if (input.qty > stock.inStock) throw BadRequest(`only ${stock.inStock} available on stock`);
         await query(
           client,
           `INSERT INTO equipment.model_stock (model_id, warehouse_id, total_qty) VALUES ($1,$2,0)
@@ -1228,9 +1341,12 @@ export function createEquipmentService(
     async sendQuantityToRepair(input) {
       if (input.qty <= 0) throw BadRequest("qty must be positive");
       const warehouseId = input.warehouseId ?? await defaultWarehouseId();
-      const stock = await this.modelStock(input.modelId, warehouseId);
+      await assertWarehouse(warehouseId);
+      return tx(async client=>{
+      await lockQuantityModel(client,input.modelId);
+      const stock = await quantityStock(client,input.modelId, warehouseId);
       if (input.qty > stock.inStock) throw BadRequest(`only ${stock.inStock} available on stock`);
-      await appendJournal(db, {
+      await appendJournal(client, {
         modelId: input.modelId,
         qty: input.qty,
         action: "sent_to_repair",
@@ -1238,15 +1354,19 @@ export function createEquipmentService(
         actorId: input.actorId,
         note: [input.note ?? "ремонт", input.costEUR != null ? `cost ${input.costEUR} EUR` : ""].filter(Boolean).join(" · "),
       });
-      return this.modelStock(input.modelId, warehouseId);
+      return quantityStock(client,input.modelId,warehouseId);
+      });
     },
 
     async sendQuantityToContractor(input) {
       if (input.qty <= 0) throw BadRequest("qty must be positive");
       const warehouseId = input.warehouseId ?? await defaultWarehouseId();
-      const stock = await this.modelStock(input.modelId, warehouseId);
+      await assertWarehouse(warehouseId);
+      return tx(async client=>{
+      await lockQuantityModel(client,input.modelId);
+      const stock = await quantityStock(client,input.modelId, warehouseId);
       if (input.qty > stock.inStock) throw BadRequest(`only ${stock.inStock} available on stock`);
-      await appendJournal(db, {
+      await appendJournal(client, {
         modelId: input.modelId,
         qty: input.qty,
         action: "sent_to_contractor",
@@ -1254,7 +1374,8 @@ export function createEquipmentService(
         actorId: input.actorId,
         note: [input.note ?? "сервис", input.costEUR != null ? `cost ${input.costEUR} EUR` : ""].filter(Boolean).join(" · "),
       });
-      return this.modelStock(input.modelId, warehouseId);
+      return quantityStock(client,input.modelId,warehouseId);
+      });
     },
 
     // ── CSV import ──
@@ -1383,80 +1504,12 @@ export function createEquipmentService(
     },
 
     // ── Operations ──
+    issueUnitsInTransaction, publishIssuedUnits, reversePickupInTransaction,
     async issueUnits(input) {
-      if (input.unitIds.length === 0) throw BadRequest("no units to issue");
-      const { issued, newlyIssued } = await tx(async (client) => {
-        const results: Equipment.EquipmentUnitDTO[] = [];
-        const changed: Equipment.EquipmentUnitDTO[] = [];
-        for (const unitId of input.unitIds) {
-          const unit = await one<UnitRow>(
-            client,
-            `SELECT * FROM equipment.units WHERE id=$1 FOR UPDATE`,
-            [unitId]
-          );
-          if (!unit) throw NotFound("unit", unitId);
-          // Already on this project → idempotent no-op (don't double-journal).
-          if (unit.status === "on_project" && unit.current_project_id === input.projectId) {
-            results.push(unitDTO(unit));
-            continue;
-          }
-          // On a different project → block with a clear message, not silently.
-          if (unit.status === "on_project" && unit.current_project_id !== input.projectId) {
-            throw BadRequest(`${unit.asset_tag} уже выдан на другой проект`);
-          }
-          if (unit.status === "lost" || unit.status === "in_repair" || unit.status === "at_contractor") {
-            throw BadRequest(`${unit.asset_tag}: статус «${unit.status}», нельзя выдать`);
-          }
-          const updated = await one<UnitRow>(
-            client,
-            `UPDATE equipment.units SET status='on_project', current_project_id=$2 WHERE id=$1 RETURNING *`,
-            [unitId, input.projectId]
-          );
-          await appendJournal(client, {
-            unitId,
-            action: "issued",
-            fromStatus: unit.status,
-            toStatus: "on_project",
-            projectId: input.projectId,
-            actorId: input.actorId,
-            warehouseId: unit.warehouse_id,
-            fromWarehouseId: unit.warehouse_id,
-            note: input.note ?? null,
-          });
-          results.push(unitDTO(updated!));
-          changed.push(unitDTO(updated!));
-        }
-
-        await syncProjectKitProblems(client,input.projectId);
-        return { issued: results, newlyIssued: changed };
-      });
-
-      for (const u of newlyIssued) {
-        await bus.publish({
-          type: "equipment.unit.issued",
-          unitId: u.id,
-          modelId: u.modelId,
-          projectId: input.projectId,
-          actorId: input.actorId,
-          at: new Date().toISOString(),
-        });
-      }
-      // One batch event for notifications (avoids per-unit spam). Only count
-      // units that actually changed (idempotent re-issues stay quiet enough).
-      if (newlyIssued.length > 0) {
-        await bus.publish({
-          type: "equipment.units.issued",
-          projectId: input.projectId,
-          unitIds: newlyIssued.map((unit) => unit.id),
-          warehouseIds: [...new Set(newlyIssued.map((unit) => unit.warehouseId).filter((id): id is string => id !== null))],
-          count: newlyIssued.length,
-          actorId: input.actorId,
-          at: new Date().toISOString(),
-        });
-      }
+      const { issued, newlyIssued } = await tx(client => issueUnitsInTransaction(client,input));
+      await publishIssuedUnits(input,newlyIssued);
       return issued;
     },
-
     async returnUnits(input) {
       const targetWarehouseId = input.warehouseId ?? await defaultWarehouseId();
       await assertWarehouse(targetWarehouseId);
@@ -1471,6 +1524,7 @@ export function createEquipmentService(
             [unitId]
           );
           if (!unit) throw NotFound("unit", unitId);
+          if (unit.current_project_id && unit.current_project_id!==input.projectId) throw BadRequest(unit.asset_tag + ": прибор находится на другом проекте, оформите возврат с него.");
           await query(
             client,
             `UPDATE equipment.units SET status='in_stock', current_project_id=NULL, warehouse_id=$2, zone_id=NULL WHERE id=$1`,

@@ -1,4 +1,3 @@
-import type { Equipment } from "@sever/contracts";
 import type { Sql } from "../../core/db.js";
 import type { EventBus } from "../../core/eventBus.js";
 import type { SeverModule } from "../../core/module.js";
@@ -6,10 +5,12 @@ import { equipmentMigration } from "./migration.js";
 import { createEquipmentService } from "./service.js";
 import { registerEquipmentRoutes } from "./routes.js";
 
+export type EquipmentTransactionService = ReturnType<typeof createEquipmentService>;
+
 export function createEquipmentModule(
   db: Sql,
   bus: EventBus
-): SeverModule<Equipment.EquipmentService> {
+): SeverModule<ReturnType<typeof createEquipmentService>> {
   const service = createEquipmentService(db, bus);
   return {
     name: "equipment",

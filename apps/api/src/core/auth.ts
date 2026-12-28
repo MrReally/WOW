@@ -101,3 +101,8 @@ export function requirePermission(ctx: AuthContext, ...perms: Permission[]): voi
     throw Forbidden(`нет прав: ${perms.join(" / ")}`);
   }
 }
+
+/** Operations global project access mirrors the project list / warehouse managers. */
+export function canSeeAllOperationsProjects(auth: AuthContext): boolean {
+  return (auth.isOwner && auth.operationsShowAllProjects) || auth.permissions.includes("projects.manage") || auth.permissions.includes("projects.reservation.manage");
+}

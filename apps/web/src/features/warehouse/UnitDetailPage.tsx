@@ -17,7 +17,7 @@ import { useVenues } from "../plans/hooks.ts";
 import { RepairContractorPanel } from "./components/RepairContractor.tsx";
 import { cableAttrs } from "./cables.ts";
 
-const journalActionLabel: Record<Equipment.JournalAction, string> = {
+const journalActionLabel: Record<Equipment.JournalAction, string> = { stock_corrected: "Сверка остатка",
   created: "Создано",
   reserved: "Зарезервировано",
   issued: "Выдано на проект",
