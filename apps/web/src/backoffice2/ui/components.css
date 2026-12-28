@@ -27,3 +27,6 @@
 .bo2-stage > div { display: flex; gap: 3px; }
 .bo2-stage > div > span { width: 14px; height: 3px; border-radius: 2px; background: var(--line-strong); }
 .bo2-stage .is-done { background: var(--ok); } .bo2-stage .is-current { background: var(--accent); }
+
+/* Dedicated financial workflow tone, not a successful completion. */
+.bo2 .bo2-pill--payout { color: #d6a5fa; background: #3d2452; }

@@ -69,7 +69,7 @@ export function ProjectsPage() {
   const list = search.filteredProjects;
   const mobileProjects = splitMobileProjects(list);
   const journalProjects = archiveMode === "archive" ? mobileProjects.archived : mobileProjects.active;
-  const filters: Projects.ProjectStatus[] = ["draft", "confirmed", "in_progress", "awaiting_payment"];
+  const filters: Projects.ProjectStatus[] = ["draft", "confirmed", "in_progress", "awaiting_payment", "awaiting_payouts"];
   const toggleStatusFilter = (status: Projects.ProjectStatus) => {
     setStatusFilters((current) => current.includes(status)
       ? current.filter((selected) => selected !== status)

@@ -20,6 +20,7 @@ const PROJECT_STATUS: Record<Projects.ProjectStatus, string> = {
   confirmed: "Подтверждён",
   in_progress: "В работе",
   awaiting_payment: "Ждёт оплаты",
+  awaiting_payouts: "Ожидает выплат",
   completed: "Завершён",
   cancelled: "Отменён",
 };

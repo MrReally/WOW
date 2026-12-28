@@ -8,7 +8,7 @@ export function Button({ variant = "default", small = false, className = "", typ
   return <button type={type} className={`bo2-button bo2-button--${variant}${small ? " bo2-button--small" : ""} ${className}`} {...props} />;
 }
 
-type PillProps = HTMLAttributes<HTMLSpanElement> & { tone?: "ok" | "risk" | "info" | "mute" | "warn" };
+type PillProps = HTMLAttributes<HTMLSpanElement> & { tone?: "ok" | "risk" | "info" | "mute" | "warn" | "payout" };
 export function Pill({ tone = "mute", className = "", ...props }: PillProps) {
   return <span className={`bo2-pill bo2-pill--${tone} ${className}`} {...props} />;
 }

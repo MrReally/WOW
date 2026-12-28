@@ -3269,3 +3269,10 @@ textarea.input:focus {
   .desktop-workspace-id { display: flex; }
   .profile-trigger { display: inline-flex; padding: 0; border: 0; background: transparent; cursor: pointer; }
 }
+
+/* Awaiting payouts is neither customer debt nor project completion. */
+.chip--payout { --chip-c: #b77ae3; }
+.chip--payout, .badge--payout { color: #d6a5fa; background: #3d2452; }
+.planning-event--payout { --event-c: #b77ae3; }
+
+.project-status-chips [data-project-status="awaiting_payouts"].is-active { opacity: 1; color: #d6a5fa; background: #3d2452; border-color: #b77ae3; }

@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS projects.projects (
   name       text NOT NULL,
   client_id  uuid NOT NULL REFERENCES projects.clients(id),
   status     text NOT NULL DEFAULT 'draft'
-             CHECK (status IN ('draft','confirmed','in_progress','awaiting_payment','completed','cancelled')),
+             CHECK (status IN ('draft','confirmed','in_progress','awaiting_payment','awaiting_payouts','completed','cancelled')),
   venue_id   uuid,                  -- opaque id (venues module, later phase)
   operation_stage text NOT NULL DEFAULT 'prep'
              CHECK (operation_stage IN ('prep','pickup','delivery','mount','show','dismantle','return')),
@@ -58,7 +58,7 @@ ALTER TABLE projects.projects ALTER COLUMN rental_days SET NOT NULL;
 ALTER TABLE projects.projects DROP CONSTRAINT IF EXISTS projects_rental_days_check;
 ALTER TABLE projects.projects ADD CONSTRAINT projects_rental_days_check CHECK (rental_days > 0);
 ALTER TABLE projects.projects DROP CONSTRAINT IF EXISTS projects_status_check;
-ALTER TABLE projects.projects ADD CONSTRAINT projects_status_check CHECK (status IN ('draft','confirmed','in_progress','awaiting_payment','completed','cancelled'));
+ALTER TABLE projects.projects ADD CONSTRAINT projects_status_check CHECK (status IN ('draft','confirmed','in_progress','awaiting_payment','awaiting_payouts','completed','cancelled'));
 ALTER TABLE projects.projects DROP CONSTRAINT IF EXISTS projects_operation_stage_check;
 ALTER TABLE projects.projects ADD CONSTRAINT projects_operation_stage_check CHECK (operation_stage IN ('prep','pickup','delivery','mount','show','dismantle','return'));
 

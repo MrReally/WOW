@@ -8,3 +8,5 @@
 .bo2-overview-completion span { color: var(--text-4); font-size: 12px; }
 .bo2-overview-completion label { display: flex; flex-direction: column; gap: 4px; color: var(--text-4); font-size: 12px; }
 .bo2-overview-completion select { height: 32px; background: var(--bg); color: var(--text); border: 1px solid var(--line-strong); border-radius: 7px; }
+
+.bo2-overview-status [data-project-status="awaiting_payouts"][aria-pressed="true"] { opacity: 1; color: #d6a5fa; background: #3d2452; border-color: #b77ae3; }

@@ -1124,12 +1124,12 @@ export function startTelegramBot(deps: BotDeps): () => void {
   const projectDate = (value: string | null) => value ? value.slice(0, 10).split("-").reverse().join(".") : "без даты";
   const statusLabel = (status: Projects.ProjectStatus) => ({
     draft: "Черновик", confirmed: "Подтверждён", in_progress: "В работе",
-    awaiting_payment: "Ждёт оплаты", completed: "Завершён", cancelled: "Отменён",
+    awaiting_payment: "Ждёт оплаты", awaiting_payouts: "Ожидает выплат", completed: "Завершён", cancelled: "Отменён",
   }[status]);
   // Telegram does not support custom text colours on inline buttons; these
   // muted circle markers render consistently in its native clients.
   const statusMarker = (status: Projects.ProjectStatus) => ({
-    draft: "⚪", confirmed: "🔵", in_progress: "🟡", awaiting_payment: "🟣", completed: "🟢", cancelled: "🔴",
+    draft: "⚪", confirmed: "🔵", in_progress: "🟡", awaiting_payment: "🟣", awaiting_payouts: "🟠", completed: "🟢", cancelled: "🔴",
   }[status]);
   const projectPanelMenu = async (chatId: string, telegramUsername?: string | null) => {
     // Entering the root discards every ephemeral flow, including stale callback

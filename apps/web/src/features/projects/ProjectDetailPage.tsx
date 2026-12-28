@@ -503,14 +503,14 @@ export function ProjectDetailPage({ projectId, embedded = false }: { projectId?:
         {p.serviceMode === "dry_rental_delivery" && <p className="card__subtitle" style={{ marginTop: 4 }}>Сухая аренда с доставкой · без монтажа и демонтажа</p>}
         {(p.dressCodeLabel || p.dressCodeUniform) && <p className="card__subtitle" style={{ marginTop: 4 }}>👔 {[p.dressCodeLabel, p.dressCodeUniform ? "форма SEVER" : null].filter(Boolean).join(" · ")}</p>}
         {canViewNote && p.note && <p className="project-note" style={{ marginTop: "var(--space-3)" }}>📝 {p.note}</p>}
-        {canManage && <div className="project-status-chips" aria-label="Статус проекта">{PROJECT_STATUSES.map((status) => <button key={status} className={p.status === status ? "is-active" : ""} onClick={() => {
+        {canManage && <div className="project-status-chips" aria-label="Статус проекта">{PROJECT_STATUSES.map((status) => <button key={status} className={p.status === status ? "is-active" : ""} data-project-status={status} title={status === "awaiting_payouts" ? "Автоматический статус после закрытия оборота и оплаты клиента" : undefined} onClick={() => {
           if (status !== "completed") { setStatus.mutate({ id: p.id, status }); return; }
           setCompletionLoading(true);
           void api.get<ProjectCompletionCheck>(`/api/projects/${p.id}/completion-check`).then(check => {
             if (check.canComplete) void api.post(`/api/projects/${p.id}/complete-manually`, {}).then(() => void project.refetch());
             else setCompletionCheck(check);
           }).catch(error => toast("error", error instanceof Error ? error.message : "Не удалось проверить завершение")).finally(() => setCompletionLoading(false));
-        }} disabled={completionLoading}>{projectStatusLabel[status]}</button>)}</div>}
+        }} disabled={completionLoading || status === "awaiting_payouts"}>{projectStatusLabel[status]}</button>)}</div>}
         <div className="project-hero-actions">
           {canManage && <button onClick={() => setEditOpen(true)}><ProjectGlyph type="edit" /><span>Изменить</span></button>}
           {canManage && <button onClick={() => setDuplicateOpen(true)}><ProjectGlyph type="copy" /><span>Дублировать</span></button>}

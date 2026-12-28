@@ -64,6 +64,7 @@ const dictionaries = {
     "bo2.fleet": "Автопарк",
     "bo2.archive": "Архив",
     "bo2.allProjects": "Все",
+    "bo2.activeProjects": "Активные",
     "bo2.confirmedProjects": "Подтверждены",
     "bo2.drafts": "Черновики",
     "bo2.awaitingPayment": "К оплате",
@@ -655,6 +656,7 @@ const dictionaries = {
     "bo2.fleet": "Автопарк",
     "bo2.archive": "Архив",
     "bo2.allProjects": "All",
+    "bo2.activeProjects": "Active",
     "bo2.confirmedProjects": "Confirmed",
     "bo2.drafts": "Drafts",
     "bo2.awaitingPayment": "Awaiting payment",
@@ -1246,6 +1248,7 @@ const dictionaries = {
     "bo2.fleet": "Автопарк",
     "bo2.archive": "Архив",
     "bo2.allProjects": "Svi",
+    "bo2.activeProjects": "Aktivni",
     "bo2.confirmedProjects": "Potvrđeni",
     "bo2.drafts": "Nacrti",
     "bo2.awaitingPayment": "Za plaćanje",
@@ -1798,9 +1801,9 @@ const unitStatus: Record<Locale, Record<Equipment.UnitStatus, string>> = {
 };
 
 const projectStatus: Record<Locale, Record<Projects.ProjectStatus, string>> = {
-  ru: { draft: "Черновик", confirmed: "Подтверждён", in_progress: "В работе", awaiting_payment: "Ждёт оплаты", completed: "Завершён", cancelled: "Отменён" },
-  en: { draft: "Draft", confirmed: "Confirmed", in_progress: "In progress", awaiting_payment: "Awaiting payment", completed: "Completed", cancelled: "Cancelled" },
-  sr: { draft: "Nacrt", confirmed: "Potvrđeno", in_progress: "U toku", awaiting_payment: "Čeka uplatu", completed: "Završeno", cancelled: "Otkazano" },
+  ru: { draft: "Черновик", confirmed: "Подтверждён", in_progress: "В работе", awaiting_payment: "Ждёт оплаты", awaiting_payouts: "Ожидает выплат", completed: "Завершён", cancelled: "Отменён" },
+  en: { draft: "Draft", confirmed: "Confirmed", in_progress: "In progress", awaiting_payment: "Awaiting payment", awaiting_payouts: "Awaiting payouts", completed: "Completed", cancelled: "Cancelled" },
+  sr: { draft: "Nacrt", confirmed: "Potvrđeno", in_progress: "U toku", awaiting_payment: "Čeka uplatu", awaiting_payouts: "Čeka isplate", completed: "Završeno", cancelled: "Otkazano" },
 };
 
 const role: Record<Locale, Record<Role, string>> = {

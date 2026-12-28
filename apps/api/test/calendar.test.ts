@@ -51,7 +51,7 @@ describe("calendar subscriptions", () => {
         expect(cancelled.body).not.toContain("Concert");
       }
 
-      for (const status of ["draft", "confirmed", "in_progress", "awaiting_payment", "completed"] as const) {
+      for (const status of ["draft", "confirmed", "in_progress", "awaiting_payment", "awaiting_payouts", "completed"] as const) {
         project.status = status;
         for (const path of ["/calendar/token.ics", "/calendar/all/token.ics"]) {
           const restored = await app.inject(path);

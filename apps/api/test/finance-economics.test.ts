@@ -57,7 +57,7 @@ describe("one project financial model", () => {
   it("restores the full payable after cancellation even if a paid marker is stale", async () => {
     expect(await fixture({ items: [{ contractorId: "vendor", qty: 1, costEUR: 100, paidAt: "2026-01-01" }], transactions: [{ kind: "expense", contractorId: "vendor", amountEUR: 100, voidedAt: "2026-01-02" }] }).contractorDebts()).toEqual([{ contractorId: "vendor", debtEUR: 100 }]);
   });
-  it.each(["awaiting_payment", "completed"])("shows debt for %s", async status => {
+  it.each(["awaiting_payment", "awaiting_payouts", "completed"])("shows debt for %s", async status => {
     expect(await fixture({ status }).outstandingClientDebts()).toEqual([expect.objectContaining({ debtEUR: 250 })]);
   });
   it.each(["draft", "cancelled"])("does not label %s as a collectible debt", async status => {

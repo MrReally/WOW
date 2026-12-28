@@ -136,28 +136,51 @@ export function createModules(bus: EventBus = new EventBus()) {
     const invoice = await billing.projectInvoice(projectId);
     return { projectId, revenueEUR: invoice.invoiceEUR, prepaidEUR: invoice.paidEUR, costEUR: invoice.costEUR, debtEUR: invoice.dueEUR };
   };
-  const completeProjectWhenSettled = async (projectId: string, actorId: string | null = null) => {
-    const project = await projects.service.getProject(projectId);
-    if (!project?.warehouseTurnoverCompletedAt || project.status === "completed") return;
-    const contractorOrders = await projects.service.listContractorOrders(projectId);
-    if (contractorOrders.some(order => !order.returnCompletedAt)) return;
-    if (!project.financeTracked) {
-      await projects.service.setStatus(projectId, "completed", actorId);
-      return;
-    }
-    const [invoice, assignments, contractorItems] = await Promise.all([
-      billing.projectInvoice(projectId),
-      projects.service.listAssignments(projectId),
-      projects.service.listContractorItems(projectId),
-    ]);
-    const active = assignments.filter(a => a.status === "added" || a.status === "accepted");
-    const payrollSettled = active.every(a => a.paidEUR + 0.005 >= (a.rateEUR ?? 0));
-    const contractorSettled = contractorItems.every(item =>
-      !!item.paidAt && (item.kind !== "equipment" || !item.receivedAt || !!item.returnedAt)
-    );
-    if (invoice.dueEUR <= 0.005 && payrollSettled && contractorSettled) {
-      await projects.service.setStatus(projectId, "completed", actorId);
-    }
+  // Re-read the current facts on each event, serializing overlapping reconciliation
+  // of the same project. A conditional status update protects manual cancellation.
+  const settlementQueue = new Map<string, Promise<void>>();
+  const completeProjectWhenSettled = (projectId: string, actorId: string | null = null, silent = false, allowCompleted = false): Promise<void> => {
+    const before = settlementQueue.get(projectId) ?? Promise.resolve();
+    const current = before.catch(() => undefined).then(async () => {
+      const project = await projects.service.getProject(projectId);
+      if (!project?.warehouseTurnoverCompletedAt ||
+          (project.status !== "awaiting_payment" && project.status !== "awaiting_payouts" && !(allowCompleted && project.status === "completed"))) return;
+      const [contractorOrders, contractorItems] = await Promise.all([
+        projects.service.listContractorOrders(projectId), projects.service.listContractorItems(projectId),
+      ]);
+      // Closing our own stock does not imply the supplier's equipment was returned.
+      const returnsClosed = contractorOrders.every(order => !!order.returnCompletedAt) &&
+        contractorItems.every(item => item.kind !== "equipment" || !item.receivedAt || !!item.returnedAt);
+      let target: "awaiting_payment" | "awaiting_payouts" | "completed" = "awaiting_payment";
+      if (returnsClosed) {
+        if (!project.financeTracked) target = "completed";
+        else {
+          const [invoice, assignments, transactions] = await Promise.all([
+            billing.projectInvoice(projectId), projects.service.listAssignments(projectId),
+            finance.service.listTransactions({ projectId, includeVoided: true }),
+          ]);
+          const active = assignments.filter(a => a.status === "added" || a.status === "accepted");
+          const payrollSettled = active.every(a => {
+            const ledger = transactions.filter(tx => tx.assignmentId === a.id && tx.kind === "expense");
+            const paid = ledger.length ? ledger.filter(tx => !tx.voidedAt).reduce((sum, tx) => sum + tx.amountEUR, 0) : a.paidEUR;
+            return paid + 0.005 >= (a.rateEUR ?? 0);
+          });
+          // Same ledger/legacy precedence and rental-day arithmetic as contractor debts.
+          const days = project.rentalDays ?? projectRentalDays(project.startsAt, project.endsAt);
+          const contractorSettled = [...new Set(contractorItems.map(item => item.contractorId))].every(contractorId => {
+            const items = contractorItems.filter(item => item.contractorId === contractorId);
+            const ledger = transactions.filter(tx => tx.contractorId === contractorId && tx.kind === "expense");
+            const owed = items.reduce((sum, item) => sum + (ledger.length || !item.paidAt ? item.costEUR * item.qty * (item.pricingMode === "per_day" ? days : 1) : 0), 0);
+            const paid = ledger.filter(tx => !tx.voidedAt).reduce((sum, tx) => sum + tx.amountEUR, 0);
+            return paid + 0.005 >= owed;
+          });
+          if (invoice.dueEUR <= 0.005) target = payrollSettled && contractorSettled ? "completed" : "awaiting_payouts";
+        }
+      }
+      if (target !== project.status) await projects.service.setSettlementStatus(projectId, project.status, target, actorId, silent);
+    });
+    settlementQueue.set(projectId, current);
+    return current.finally(() => { if (settlementQueue.get(projectId) === current) settlementQueue.delete(projectId); });
   };
   const syncProjectPayment = async (event: { projectId: string | null; assignmentId: string | null; contractorId: string | null }) => {
     if (!event.projectId) return;
@@ -182,12 +205,20 @@ export function createModules(bus: EventBus = new EventBus()) {
   bus.on("project.warehouse_turnover.completed", event => completeProjectWhenSettled(event.projectId, event.actorId));
   bus.on("project.assignment.payment.updated", event => completeProjectWhenSettled(event.projectId));
   bus.on("project.contractor_items.changed", event => completeProjectWhenSettled(event.projectId));
+  bus.on("project.settlement_terms.changed", event => completeProjectWhenSettled(event.projectId));
+  bus.on("finance.project_estimate.changed", event => completeProjectWhenSettled(event.projectId));
+  for (const type of ["project.role.updated", "project.assigned", "project.unassigned", "project.invite.responded"] as const) {
+    bus.on(type, event => completeProjectWhenSettled(event.projectId));
+  }
   const reconcileProjectTransaction = async (event: { projectId: string | null; assignmentId: string | null; contractorId: string | null }) => {
     await syncProjectPayment(event);
     if (event.projectId) await completeProjectWhenSettled(event.projectId);
   };
   bus.on("finance.transaction.created", reconcileProjectTransaction);
-  bus.on("finance.transaction.changed", reconcileProjectTransaction);
+  bus.on("finance.transaction.changed", async event => {
+    await syncProjectPayment(event);
+    if (event.projectId) await completeProjectWhenSettled(event.projectId, null, false, true);
+  });
 
   // ── Notifications: react to domain events, deliver in-app + Telegram ──
   // This is the canonical cross-module reaction, wired here (never inside a
@@ -252,6 +283,7 @@ export function createModules(bus: EventBus = new EventBus()) {
     confirmed: "Подтверждён",
     in_progress: "В работе",
     awaiting_payment: "Ждёт оплаты",
+    awaiting_payouts: "Ожидает выплат",
     completed: "Завершён",
     cancelled: "Отменён",
   };
@@ -930,9 +962,9 @@ export function createModules(bus: EventBus = new EventBus()) {
 
   async function reconcileSettledProjects() {
     const awaiting = (await projects.service.listProjects()).filter(project =>
-      project.status === "awaiting_payment" && project.warehouseTurnoverCompletedAt
+      (project.status === "awaiting_payment" || project.status === "awaiting_payouts") && project.warehouseTurnoverCompletedAt
     );
-    const results = await Promise.allSettled(awaiting.map(project => completeProjectWhenSettled(project.id)));
+    const results = await Promise.allSettled(awaiting.map(project => completeProjectWhenSettled(project.id, null, true)));
     for (const [index, result] of results.entries()) {
       if (result.status === "rejected") {
         // A malformed legacy project must not prevent the API from starting;

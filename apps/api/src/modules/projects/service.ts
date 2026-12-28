@@ -1258,6 +1258,10 @@ export function createProjectsService(
           at: new Date().toISOString(),
         });
       }
+      if (rentalDays !== existing.rentalDays || existing.financeTracked !== updated.financeTracked) {
+        await bus.publish({ type: "project.settlement_terms.changed", projectId: id, at: new Date().toISOString() });
+        return (await this.getProject(id)) ?? updated;
+      }
       return updated;
     },
     async setStatus(id, status, actorId) {
@@ -1298,6 +1302,15 @@ export function createProjectsService(
       }
       await bus.publish({ type: "project.status.changed", projectId: id, fromStatus: existing.status, toStatus: status, actorId: actorId ?? null, at: new Date().toISOString() });
       return projectDTO(row);
+    },
+    // Recheck the expected status and stock closure; never revive a concurrently cancelled project.
+    async setSettlementStatus(id, expected, status, actorId, silent = false) {
+      if (status === expected || !["awaiting_payment", "awaiting_payouts", "completed"].includes(expected)) return false;
+      const row = await one<ProjectRow>(db, `UPDATE projects.projects SET status=$3
+        WHERE id=$1 AND status=$2 AND warehouse_turnover_completed_at IS NOT NULL RETURNING *`, [id, expected, status]);
+      if (!row) return false;
+      if (!silent) await bus.publish({ type: "project.status.changed", projectId: id, fromStatus: expected, toStatus: status, actorId: actorId ?? null, at: new Date().toISOString() });
+      return true;
     },
     async announceStatusToPersonnel(id, actorId) {
       const project = await this.getProject(id);

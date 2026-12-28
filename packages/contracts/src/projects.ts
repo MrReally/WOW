@@ -21,6 +21,7 @@ export type ProjectStatus =
   | "confirmed"
   | "in_progress"
   | "awaiting_payment"
+  | "awaiting_payouts"
   | "completed"
   | "cancelled";
 
@@ -29,6 +30,7 @@ export const PROJECT_STATUSES: ProjectStatus[] = [
   "confirmed",
   "in_progress",
   "awaiting_payment",
+  "awaiting_payouts",
   "completed",
   "cancelled",
 ];
@@ -40,6 +42,7 @@ export const PROJECT_WORKFLOW_STATUSES: ProjectStatus[] = [
   "confirmed",
   "in_progress",
   "awaiting_payment",
+  "awaiting_payouts",
 ];
 
 export type ProjectServiceMode = "full_service" | "dry_rental_pickup" | "dry_rental_delivery";
@@ -784,6 +787,7 @@ export interface ProjectsService {
   detachProjectFromSeries(projectId: ID): Promise<ProjectDTO>;
   updateProject(id: ID, input: UpdateProjectInput): Promise<ProjectDTO>;
   setStatus(id: ID, status: ProjectStatus, actorId?: ID | null): Promise<ProjectDTO>;
+  setSettlementStatus(id: ID, expected: ProjectStatus, status: "awaiting_payment" | "awaiting_payouts" | "completed", actorId?: ID | null, silent?: boolean): Promise<boolean>;
   announceStatusToPersonnel(id: ID, actorId?: ID | null): Promise<ProjectDTO>;
   setOperationStage(id: ID, stage: ProjectChecklistGroup, actorId?: ID | null): Promise<ProjectDTO>;
   completeWarehouseTurnover(id: ID, actorId?: ID | null): Promise<ProjectDTO>;
@@ -1063,7 +1067,10 @@ export interface ProjectRoleUpdatedEvent {
   at: ISODateTime;
 }
 
+export interface ProjectSettlementTermsChangedEvent { type: "project.settlement_terms.changed"; projectId: ID; at: ISODateTime; }
+
 export type ProjectsEvent =
+  | ProjectSettlementTermsChangedEvent
   | ProjectDressCodeChangedEvent
   | ProjectRoleUpdatedEvent
   | ProjectConfirmedEvent

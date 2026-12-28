@@ -35,6 +35,7 @@ export const projectStatusLabel: Record<Projects.ProjectStatus, string> = {
   confirmed: "Подтверждён",
   in_progress: "В работе",
   awaiting_payment: "Ждёт оплаты",
+  awaiting_payouts: "Ожидает выплат",
   completed: "Завершён",
   cancelled: "Отменён",
 };
@@ -44,6 +45,7 @@ export const projectStatusTone: Record<Projects.ProjectStatus, BadgeTone> = {
   confirmed: "info",
   in_progress: "warn",
   awaiting_payment: "danger",
+  awaiting_payouts: "payout",
   completed: "ok",
   cancelled: "danger",
 };

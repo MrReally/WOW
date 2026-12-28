@@ -533,11 +533,11 @@ test("project groups include completed, exclude cancelled by default and combine
   await page.goto("/backoffice-v2/projects?fixture=demo");
   const filters = page.locator(".bo2-project-filters");
   const rows = page.locator(".bo2-project-row");
-  await expect(filters.locator("button")).toHaveText(["Все", "Подтверждены", "Черновики", "К оплате", "Архив"]);
+  await expect(filters.locator("button")).toHaveText(["Все", "Активные", "Подтверждены", "Черновики", "К оплате", "Архив"]);
   await expect(rows).toHaveCount(9);
   await expect(rows.filter({ hasText: "Завершённый" })).toHaveCount(1);
   await expect(rows.filter({ hasText: "Отменённый" })).toHaveCount(0);
-  for (const [label, count] of [["Подтверждены", 6], ["Черновики", 1], ["К оплате", 1], ["Архив", 2]] as const) {
+  for (const [label, count] of [["Активные", 8], ["Подтверждены", 6], ["Черновики", 1], ["К оплате", 1], ["Архив", 2]] as const) {
     await filters.getByRole("button", { name: label }).click();
     await expect(rows).toHaveCount(count);
   }

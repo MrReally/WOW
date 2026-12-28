@@ -33,3 +33,5 @@
 .bo2-project-tab th, .bo2-project-tab td { padding: 10px; border-bottom: 1px solid var(--line); text-align: left; }
 .bo2-project-tab th { color: var(--text-4); background: var(--surface-3); font-size: 11px; text-transform: uppercase; }
 .bo2-project-links { display: flex; gap: 14px; flex-wrap: wrap; margin: 0; }
+
+.bo2-project-detail-head > .bo2-project-chip--payout, .bo2-project-status--payout strong { color: #d6a5fa; background: #3d2452; border-color: #b77ae3; }

@@ -55,7 +55,7 @@ export function ProjectOverviewActions({ project }: { project: Projects.ProjectD
     catch (error) { toast("error", error instanceof Error ? error.message : "Не удалось завершить проект"); } finally { setBusy(false); }
   };
   return <section className="bo2-overview-actions" aria-label="Действия с проектом">
-    <div className="bo2-overview-status" role="group" aria-label="Статус проекта">{PROJECT_STATUSES.map(status => <button type="button" key={status} aria-pressed={project.status === status} disabled={busy || setStatus.isPending} onClick={() => void choose(status)}>{projectStatusLabel[status]}</button>)}</div>
+    <div className="bo2-overview-status" role="group" aria-label="Статус проекта">{PROJECT_STATUSES.map(status => <button type="button" key={status} aria-pressed={project.status === status} data-project-status={status} disabled={busy || setStatus.isPending || status === "awaiting_payouts"} title={status === "awaiting_payouts" ? "Автоматический статус после закрытия оборота и оплаты клиента" : undefined} onClick={() => void choose(status)}>{projectStatusLabel[status]}</button>)}</div>
     <div className="bo2-overview-buttons">
       <Button onClick={() => setEdit(true)}>Изменить</Button>
       <Button onClick={() => setDuplicate(true)}>Дублировать</Button>

@@ -668,7 +668,7 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
       if (new Set(refs).size !== refs.length) throw BadRequest("источник не может повторяться в смете");
       if (lines.some(line => line.priceEUR < 0 || line.costEUR < 0)) throw BadRequest("цена и себестоимость не могут быть отрицательными");
       if (lines.some(line => line.discountType === "fixed_rsd" && (line.discountValue ?? 0) > 0) || (settings?.totalDiscountType === "fixed_rsd" && settings.totalDiscountValue > 0)) await currentRate("RSD");
-      return tx(async (client) => {
+      const savedLines = await tx(async (client) => {
         // Serialize complete replacements of the same project's economics.
         await query(client, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [projectId]);
         const existing = await query<ProjectEstimateLineRow>(client, `SELECT * FROM finance.project_estimate_lines WHERE project_id=$1`, [projectId]);
@@ -697,6 +697,8 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
           [projectId, settings.totalDiscountType, settings.totalDiscountValue]);
         return saved.map(estimateLineDTO);
       });
+      await bus.publish({ type: "finance.project_estimate.changed", projectId, at: new Date().toISOString() });
+      return savedLines;
     },
 
     async updateProjectEstimateLineSchedule(projectId, lineId, input) {

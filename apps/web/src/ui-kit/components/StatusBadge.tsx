@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export type BadgeTone = "ok" | "warn" | "danger" | "info" | "neutral";
+export type BadgeTone = "ok" | "warn" | "danger" | "info" | "neutral" | "payout";
 
 export function StatusBadge({ tone, children }: { tone: BadgeTone; children: ReactNode }) {
   return (

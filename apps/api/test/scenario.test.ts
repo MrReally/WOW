@@ -845,6 +845,51 @@ describe("Tech pickup/return → некомплект", () => {
     expect((await projects.service.getProject(project.id))?.status).toBe("completed");
   });
 
+  it("keeps fully paid projects with unpaid crew or contractor obligations active until the final payout", async () => {
+    const { projects, equipment, finance, billing } = wiring;
+    const client = await projects.service.createClient({ name: "Payout workflow client " + randomUUID() });
+    const project = await projects.service.createProject({ name: "Payout workflow", clientId: client.id });
+    const tech = await makeTech("Payout worker");
+    const role = await projects.service.createProjectRole({ projectId: project.id, title: "Crew", requiredCount: 1, rateEUR: 30 });
+    const assignment = await projects.service.addAssignment({ projectId: project.id, roleId: role.id, userId: tech.id });
+    const contractor = await equipment.service.createContractor({ name: "Payout supplier " + randomUUID() });
+    await projects.service.addContractorItem({ projectId: project.id, contractorId: contractor.id, kind: "setup", name: "Supplier service", qty: 1, priceEUR: 20, costEUR: 20 });
+    await finance.service.replaceProjectEstimateLines(project.id, [{ source: "manual", section: "Service", name: "Agreed price", qty: 1, priceEUR: 50, costEUR: 0 }]);
+    expect((await billing.projectInvoice(project.id)).invoiceEUR).toBe(100);
+    const account = await finance.service.createAccount({ name: "Payout EUR " + randomUUID(), currency: "EUR" });
+    const status = async () => (await projects.service.getProject(project.id))?.status;
+    const income = (amount: number) => finance.service.createTransaction({ accountId: account.id, projectId: project.id, kind: "income", category: "prepayment", amount, currency: "EUR" });
+    await income(60);
+    expect(await status()).toBe("draft"); // Prepayment does not close stock.
+    await projects.service.setOperationStage(project.id, "return");
+    expect((await projects.service.completeWarehouseTurnover(project.id)).status).toBe("awaiting_payment");
+    expect((await billing.projectInvoice(project.id)).dueEUR).toBe(40);
+    const finalClientPayment = await income(40);
+    expect(await status()).toBe("awaiting_payouts");
+    expect((await billing.outstandingClientDebts()).some(debt => debt.projectId === project.id)).toBe(false);
+    const crewPayment = await finance.service.createTransaction({ accountId: account.id, projectId: project.id, assignmentId: assignment.id, kind: "expense", category: "salary", amount: 30, currency: "EUR" });
+    expect(await status()).toBe("awaiting_payouts");
+    await finance.service.createTransaction({ accountId: account.id, projectId: project.id, contractorId: contractor.id, kind: "expense", category: "other", amount: 10, currency: "EUR" });
+    expect(await status()).toBe("awaiting_payouts"); // Partial supplier payment.
+    await finance.service.createTransaction({ accountId: account.id, projectId: project.id, contractorId: contractor.id, kind: "expense", category: "other", amount: 10, currency: "EUR" });
+    expect(await status()).toBe("completed");
+    // A genuine payment reversal reopens finance, without reopening stock.
+    await finance.service.voidTransaction(crewPayment.id, tech.id);
+    expect(await status()).toBe("awaiting_payouts");
+    expect((await projects.service.getProject(project.id))?.warehouseTurnoverCompletedAt).toBeTruthy();
+    await finance.service.voidTransaction(finalClientPayment.id, tech.id);
+    expect(await status()).toBe("awaiting_payment");
+    await income(40);
+    expect(await status()).toBe("awaiting_payouts");
+    await wiring.reconcileSettledProjects();
+    expect(await status()).toBe("awaiting_payouts");
+    // Never let reconciliation revive an explicitly cancelled project.
+    await projects.service.setStatus(project.id, "cancelled");
+    expect(await projects.service.setSettlementStatus(project.id, "awaiting_payouts", "completed")).toBe(false);
+    await wiring.reconcileSettledProjects();
+    expect(await status()).toBe("cancelled");
+  });
+
   it("reconciles projects that were already settled before startup", async () => {
     const { projects } = wiring;
     const client = await projects.service.createClient({ name: `Stale settlement ${Date.now()}` });

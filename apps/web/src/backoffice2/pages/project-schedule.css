@@ -40,3 +40,5 @@
 .bo2-schedule-bar--in_progress { background: #3b3a78; border-color: var(--accent-deep); box-shadow: 0 0 14px #6a5bd160; }
 .bo2-schedule-bar--confirmed { background: #343b57; }
 .bo2-schedule-row:hover { background: var(--surface-2, #12131a); }
+
+.bo2-schedule-bar--awaiting_payouts { background: #3d2452; border-color: #b77ae3; }

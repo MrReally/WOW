@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export type Tone = "ok" | "alert" | "danger" | "warn" | "info" | "purple" | "accent" | "neutral";
+export type Tone = "ok" | "alert" | "danger" | "warn" | "info" | "purple" | "accent" | "neutral" | "payout";
 
 /* ── Workspace glyph — geometric marks only (from the v2 design) ────── */
 export type Glyph = "radar" | "box" | "grid" | "rows" | "coin" | "shield" | "pin" | "person" | "doc";
@@ -47,6 +47,7 @@ const toneVar: Record<Tone, string> = {
   purple: "var(--accent)",
   accent: "var(--accent)",
   neutral: "var(--text2)",
+  payout: "#b77ae3",
 };
 
 /* Workspace "app icon" tinted by its hue. */

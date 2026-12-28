@@ -201,7 +201,7 @@ export function createBillingService(deps: BillingDeps): BillingService {
       const projects = await deps.projects.listProjects();
       const rows = await Promise.all(
         projects
-          .filter((p) => (p.status === "completed" || p.status === "awaiting_payment") && p.financeTracked)
+          .filter((p) => (p.status === "completed" || p.status === "awaiting_payment" || p.status === "awaiting_payouts") && p.financeTracked)
           .map(async (p) => ({ project: p, invoice: await projectInvoice(p.id) }))
       );
       return rows

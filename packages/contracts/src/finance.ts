@@ -536,7 +536,8 @@ export interface TransactionChangedEvent {
   at: ISODateTime;
 }
 
-export type FinanceEvent = TransactionCreatedEvent | TransactionChangedEvent;
+export interface ProjectEstimateChangedEvent { type: "finance.project_estimate.changed"; projectId: ID; at: ISODateTime; }
+export type FinanceEvent = TransactionCreatedEvent | TransactionChangedEvent | ProjectEstimateChangedEvent;
 
 export interface TransactionPageFilter {
   limit: number;
