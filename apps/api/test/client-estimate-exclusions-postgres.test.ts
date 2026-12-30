@@ -26,6 +26,7 @@ const toInput = (line: Finance.ProjectEstimateLineDTO): Finance.SaveProjectEstim
   comment: line.comment, hidden: line.hidden, clientExcluded: line.clientExcluded,
 });
 const fingerprint = (lines: Finance.ProjectEstimateLineDTO[]) => lines.map(({id,updatedAt}) => ({id,updatedAt}));
+const csvCells=(line:string)=>Array.from(line.matchAll(/(?:^|;)(?:"((?:[^"]|"")*)"|([^;]*))/g),match=>(match[1]??match[2]??"").replace(/""/g,'"'));
 const buildVersion = (lines: Finance.ProjectEstimateLineDTO[], form: Pick<Finance.CreateInvoiceVersionInput,"number"|"documentTitle"|"date"|"place"|"clientName"|"note"|"lang"|"currency">, company: Finance.InvoiceCompanySettingsDTO): Omit<Finance.CreateInvoiceVersionInput,"projectId"> => {
   const rendered=lines.filter(line=>clientEstimateLineVisible(line,0)).map(line=>({id:line.id,section:line.section,name:line.name,count:String(line.qty),priceEUR:amountAfterDiscountEUR(line.priceEUR,line.discountType,line.discountValue,0),costEUR:line.costEUR,comment:line.comment}));
   return {...form,company,rateToEUR:1,lines:rendered,totalEUR:rendered.reduce((sum,line)=>sum+line.priceEUR,0),totalDiscountType:"percent",totalDiscountValue:0,rentalPeriodDays:1,templateId:"sever_a4",templateVersion:1};
@@ -109,6 +110,11 @@ describe("client exclusions through estimate/invoice routes", () => {
     expect(refreshed.rentalLines.find(line=>line.refId===discounted.id)).toMatchObject({clientExcluded:true,costEUR:35});
     expect(refreshed.invoiceEUR).toBe(140);
     expect(refreshed.costEUR).toBe(90);
+    const [csvHeader,...csvRows]=(await billing.fullExportCsv(false)).replace(/^\uFEFF/,"").split("\r\n");
+    const headers=csvCells(csvHeader!);
+    const regeneratedRole=csvRows.map(csvCells).find(cells=>cells[headers.indexOf("Запись ID")]===discounted.id)!;
+    expect(regeneratedRole[headers.indexOf("Прибыль записи, EUR")]).toBe("0");
+    expect(regeneratedRole[headers.indexOf("Траты записи, EUR")]).toBe("35");
     const current=await finance.service.listProjectEstimateLines(p.id);
     const restoreRows:Finance.SaveProjectEstimateLineInput[] = [...current.map(toInput),{source:"equipment",sourceRefId:a.id,section:"Equipment",name:"Removed free cable",qty:1,priceEUR:0,costEUR:0,clientExcluded:false}];
     expect((await save(p.id,restoreRows,fingerprint(current))).statusCode).toBe(200);
