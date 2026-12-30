@@ -641,6 +641,7 @@ export function createModules(bus: EventBus = new EventBus()) {
           : `На роль ${role} в проекте «${project?.name ?? ""}» уже найдено нужное количество людей. Это приглашение отменено.`;
     const manuallyRemoved = e.reason === "assignment_removed" || e.reason === "role_removed";
     const deliverCancellation = manuallyRemoved && await notifications.service.isEnabled(e.userId, "assigned");
+    let newCancellation = false;
     if (deliverCancellation) {
       // Keep one inbox entry for the invitation rather than leaving a live-
       // looking invite alongside a misleading removal notice.
@@ -654,11 +655,17 @@ export function createModules(bus: EventBus = new EventBus()) {
       };
       const inbox = await notifications.service.listForUser(e.userId, { limit: 100 });
       const legacy = inbox.filter(item => !item.sourceKey && item.title === "Приглашение на проект" && item.link === cancellation.link && item.body.startsWith(`${project?.name ?? ""} · ${roleNote ?? "роль не указана"} · `));
-      if (!inbox.some(item => item.sourceKey === cancellation.sourceKey) && legacy.length === 1) await notifications.service.update(legacy[0]!.id, cancellation);
-      else await notifications.service.create(cancellation);
+      if (!inbox.some(item => item.sourceKey === cancellation.sourceKey) && legacy.length === 1) {
+        await notifications.service.update(legacy[0]!.id, cancellation);
+        newCancellation = true;
+      } else {
+        // Make replay of the same cancellation a no-op for the app inbox and
+        // the fallback send, even after that notification has been read.
+        newCancellation = Boolean(await notifications.service.createOrRetitle(cancellation));
+      }
     }
     const edited = await editTelegramMessage(assignment?.telegramChatId ?? e.telegramChatId ?? null, assignment?.telegramMessageId ?? e.telegramMessageId ?? null, escapeHtml(body), { inlineKeyboard: [] });
-    if (!edited && deliverCancellation) {
+    if (!edited && newCancellation) {
       const user = await people.service.getById(e.userId);
       await sendTelegramMessage(user?.telegramId ?? null, escapeHtml(body));
     }

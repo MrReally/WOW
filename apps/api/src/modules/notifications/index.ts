@@ -81,6 +81,14 @@ function createService(db: Sql): Notifications.NotificationsService {
       );
       return toDTO(row!);
     },
+    async createOrRetitle(input) {
+      const row = await one<Row>(db,
+        `INSERT INTO notifications.notifications (user_id, kind, title, body, link, source_key) VALUES ($1,$2,$3,$4,$5,$6)
+         ON CONFLICT (user_id, source_key) DO UPDATE SET title=EXCLUDED.title, body=EXCLUDED.body, link=EXCLUDED.link, read=false
+         WHERE notifications.notifications.title IS DISTINCT FROM EXCLUDED.title RETURNING *`,
+        [input.userId, input.kind, input.title, input.body, input.link ?? null, input.sourceKey]);
+      return row ? toDTO(row) : null;
+    },
     async update(id, input) {
       const row = await one<Row>(db, `UPDATE notifications.notifications SET title=$3, body=$4, link=$5, source_key=$6, read=false WHERE id=$1 AND user_id=$2 RETURNING *`, [id, input.userId, input.title, input.body, input.link ?? null, input.sourceKey ?? null]);
       if (!row) throw new Error("notification not found");

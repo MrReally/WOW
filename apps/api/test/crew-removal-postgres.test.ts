@@ -168,6 +168,16 @@ describe("crew removal notifications through the real project routes", () => {
     expect(send).toHaveBeenCalledOnce();
     expect(send).toHaveBeenCalledWith(member.telegramId, expect.stringContaining("Приглашение на роль"));
     expect(await removedNotices(member.id)).toHaveLength(0);
+    const cancelled = (await notices(member.id)).find(n => n.sourceKey === `invite:${pending.id}`)!;
+    await notifications.service.markRead(cancelled.id, member.id);
+    clearDelivery();
+    // A second DELETE is harmless; even replaying the original in-process
+    // event cannot send another fallback or reset the read flag.
+    expect((await remove(pending.id)).statusCode).toBe(404);
+    const event = cancellations(project.id)[0]!;
+    await Promise.all([bus.publish(event), bus.publish(event)]);
+    expect(send).not.toHaveBeenCalled();
+    expect((await notices(member.id)).filter(n => n.sourceKey === cancelled.sourceKey)).toEqual([expect.objectContaining({ id: cancelled.id, read: true })]);
   });
 
   it("treats deleting the entire role consistently across its added, accepted, pending and declined candidates", async () => {
@@ -218,6 +228,23 @@ describe("crew removal notifications through the real project routes", () => {
     expect(send).not.toHaveBeenCalled();
     expect((await remove(duplicate)).statusCode).toBe(200);
     expect(await removedNotices(member.id)).toEqual([expect.objectContaining({ title: "Вас сняли с проекта" })]);
+  });
+
+  it("distinguishes exact legacy free-text roles even with null role IDs", async () => {
+    const { project } = await fixture();
+    const member = await person("Legacy titles");
+    const first = await projects.service.addAssignment({ projectId: project.id, userId: member.id, roleNote: "Mount" });
+    // Historical rows can predate role IDs; seed fictitious duplicates directly.
+    const same = randomUUID();
+    const different = randomUUID();
+    await pool.query("INSERT INTO projects.assignments (id,project_id,user_id,role_note,status) VALUES ($1,$2,$3,'Mount','added'),($4,$2,$3,'Dismount','added')", [same, project.id, member.id, different]);
+    clearDelivery();
+    expect((await remove(first.id)).statusCode).toBe(200);
+    expect(removals(project.id)).toEqual([expect.objectContaining({ removalScope: "none" })]);
+    expect(send).not.toHaveBeenCalled();
+    expect((await remove(same)).statusCode).toBe(200);
+    expect(await removedNotices(member.id)).toEqual([expect.objectContaining({ title: "Вас сняли с должности на проекте", body: expect.stringContaining("Mount") })]);
+    expect(await projects.service.getAssignment(different)).toMatchObject({ roleNote: "Dismount", status: "added" });
   });
 
   it("does not mistake a pending invitation for an active role, or claim that invitation was cancelled", async () => {
