@@ -20,7 +20,7 @@ export { UNIT_STATUSES } from "./equipment.js";
 export { OPERATION_UNIT_MARK_STATUSES, PROJECT_CHECKLIST_GROUPS, PROJECT_STATUSES, PROJECT_WORKFLOW_STATUSES, PROJECT_TASK_STATUSES, projectRentalDays, projectServiceSkipsStage } from "./projects.js";
 export { PLAN_LAYERS } from "./plans.js";
 export { ADVANCED_NOTIFICATION_EVENTS, NOTIFICATION_KINDS } from "./notifications.js";
-export { amountAfterDiscountEUR, belgradeDate, belgradeDayStart, buildProfitSeries, discountAmountEUR } from "./finance.js";
+export { amountAfterDiscountEUR, belgradeDate, belgradeDayStart, buildProfitSeries, discountAmountEUR, clientInvoiceLineVisible, clientEstimateLineVisible } from "./finance.js";
 export { DATE_FORMATS, DEFAULT_DATE_TIME_SETTINGS, DEFAULT_PROJECT_NAME_TEMPLATE, SEVER_TIME_ZONE, formatDateValue, formatTimeValue, formatDateTimeValue, formatDateRangeValue, formatProjectName } from "./appSettings.js";
 
 // Apex is a read-only aggregator over other modules — its DTO lives here too.

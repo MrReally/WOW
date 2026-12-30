@@ -111,6 +111,7 @@ interface ProjectEstimateLineRow {
   discount_value: string;
   comment: string;
   is_hidden: boolean;
+  client_excluded?: boolean;
   sort_order: number;
   created_at: Date;
   updated_at: Date;
@@ -215,7 +216,7 @@ const manualCostDTO = (r: ManualCostRow): Finance.ManualCostDTO => {
     effectiveEUR: r.resolution === "final" ? actualEUR : Math.max(Number(r.cost_eur), actualEUR),
     canCover: r.coverage_candidates.length>0, coverageCandidates:r.coverage_candidates };
 };
-const manualCostSelect = `SELECT l.*,s.resolution,s.legacy_exempt,s.version,
+const manualCostSelect = `SELECT l.*,EXISTS(SELECT 1 FROM finance.project_estimate_exclusions e WHERE e.project_id=l.project_id AND (e.source='manual')=(l.source='manual') AND e.ref_id=COALESCE(l.source_ref_id,l.id)) AS client_excluded,s.resolution,s.legacy_exempt,s.version,
   COALESCE(t.actual_eur,0)::text AS actual_eur,COALESCE(t.actual_count,0)::text AS actual_count,
   COALESCE((SELECT jsonb_agg(jsonb_build_object('id',h.id,'name',h.name,'costEUR',h.cost_eur) ORDER BY h.sort_order,h.id)
     FROM finance.project_estimate_lines h WHERE h.project_id=l.project_id AND h.is_hidden AND h.source IN ('labor','contractor')
@@ -244,6 +245,7 @@ const estimateLineDTO = (r: ProjectEstimateLineRow): Finance.ProjectEstimateLine
   discountValue: Number(r.discount_value),
   comment: r.comment,
   hidden: r.is_hidden,
+  clientExcluded: r.client_excluded ?? false,
   sortOrder: r.sort_order,
   createdAt: r.created_at.toISOString(),
   updatedAt: r.updated_at.toISOString(),
@@ -702,6 +704,10 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
       const rows = await query<ManualCostRow>(db, manualCostSelect + " WHERE l.project_id=$1 ORDER BY l.sort_order, l.created_at", [projectId]);
       return rows.map(estimateLineDTO);
     },
+    async listProjectEstimateExclusions(projectId) {
+      const rows = await query<{source: Finance.ProjectEstimateLineSource; ref_id: string}>(db, "SELECT source,ref_id FROM finance.project_estimate_exclusions WHERE project_id=$1", [projectId]);
+      return rows.map(row => ({source: row.source, refId: row.ref_id}));
+    },
 
     async reconcileManualCost(projectId, lineId, input, actorId) {
       const result = await tx(async client => {
@@ -814,13 +820,22 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
         await query(client, `DELETE FROM finance.project_estimate_lines WHERE project_id=$1`, [projectId]);
         for (const [sortOrder, line] of lines.entries()) {
           const previous = line.id ? previousById.get(line.id) : undefined;
-          await one<ProjectEstimateLineRow>(client,
+          const inserted = await one<ProjectEstimateLineRow>(client,
             `INSERT INTO finance.project_estimate_lines
                (id, project_id, source, source_ref_id, section, name, qty, price_eur, cost_eur, discount_type, discount_value, comment, sort_order, is_hidden, zone, day_keys, is_shared)
              VALUES (COALESCE($1::uuid, gen_random_uuid()),$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING *`,
             [line.id ?? null, projectId, line.source ?? "manual", line.sourceRefId ?? null, line.section.trim() || "Прочее", line.name.trim(), line.qty, line.priceEUR, line.costEUR, line.discountType ?? "percent", line.discountValue ?? 0, line.comment?.trim() ?? "", sortOrder, line.hidden ?? false, line.zone === undefined ? previous?.zone ?? null : line.zone, line.dayKeys === undefined ? previous?.day_keys ?? null : line.dayKeys, line.isShared ?? previous?.is_shared ?? false]
           );
+          // Older clients omit the field; never implicitly restore an exclusion.
+          if (line.clientExcluded !== undefined && inserted) {
+            const key = [projectId, inserted.source, inserted.source_ref_id ?? inserted.id];
+            if (line.clientExcluded) await query(client, "INSERT INTO finance.project_estimate_exclusions (project_id,source,ref_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING", key);
+            else await query(client, "DELETE FROM finance.project_estimate_exclusions WHERE project_id=$1 AND (source='manual')=($2='manual') AND ref_id=$3", key);
+          }
         }
+        // A truly deleted manual row cannot be regenerated. Linked exclusion
+        // IDs remain to survive reservation/role snapshot refreshes.
+        await query(client, "DELETE FROM finance.project_estimate_exclusions e WHERE e.project_id=$1 AND e.source='manual' AND NOT EXISTS(SELECT 1 FROM finance.project_estimate_lines l WHERE l.project_id=e.project_id AND l.source='manual' AND COALESCE(l.source_ref_id,l.id)=e.ref_id)", [projectId]);
         if (settings) await query(client,
           `INSERT INTO finance.project_estimate_settings (project_id, total_discount_type, total_discount_value, updated_at)
            VALUES ($1,$2,$3,now()) ON CONFLICT (project_id) DO UPDATE SET total_discount_type=$2, total_discount_value=$3, updated_at=now()`,
@@ -843,7 +858,8 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
            WHERE project_id=$1 AND id=$2 RETURNING *`,
           [projectId, lineId, input.zone !== undefined, input.zone ?? null, input.dayKeys !== undefined, input.dayKeys ?? null, input.isShared !== undefined, input.isShared ?? false]);
         if (!row) throw NotFound("estimate line", lineId);
-        return estimateLineDTO(row);
+        const result = await one<ManualCostRow>(client, manualCostSelect + " WHERE l.project_id=$1 AND l.id=$2", [projectId,lineId]);
+        return estimateLineDTO(result!);
       });
     },
 
@@ -882,11 +898,19 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
         discountValue: line.discountValue,
         comment: line.comment,
         hidden: line.hidden,
+        clientExcluded: line.clientExcluded,
       })));
       await this.setProjectEstimateSettings(projectId, {
         totalDiscountType: settings.totalDiscountType,
         totalDiscountValue: settings.totalDiscountValue,
       });
+      // A linked estimate snapshot may have been regenerated away just before
+      // copying. The explicit presentation decision still follows its mapped
+      // operational source; never copy an unmapped or manual ID by accident.
+      for (const exclusion of await this.listProjectEstimateExclusions(sourceProjectId)) {
+        const mapped = exclusion.source === "manual" ? undefined : sourceRefMap[exclusion.refId];
+        if (mapped) await query(db,"INSERT INTO finance.project_estimate_exclusions (project_id,source,ref_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING",[projectId,exclusion.source,mapped]);
+      }
       return copied;
     },
 

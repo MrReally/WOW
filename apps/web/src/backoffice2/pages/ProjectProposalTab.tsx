@@ -10,6 +10,7 @@ import { InvoicePdfPreview } from "./InvoicePdfPreview.tsx";
 import { Button } from "../ui/index.tsx";
 import "./project-proposal.css";
 import { FIXTURE_MODE } from "../../lib/fixtureMode.ts";
+import { clientEstimateLineVisible } from "@sever/contracts";
 
 /** Read-only view of the stored invoice / commercial-proposal versions (snapshots). */
 export function ProjectProposalTab({ project, client = "", venue = "" }: { project: Projects.ProjectDTO; client?: string; venue?: string }) {
@@ -35,9 +36,9 @@ export function ProjectProposalTab({ project, client = "", venue = "" }: { proje
   const creator = can("finance.manage") ? <ProposalCreate project={project} client={client} venue={venue} count={list.length} onCreated={created => setPickedId(created.id)} /> : null;
   if (!version) return <div className="bo2-project-tab"><p>{t("bo2.prop.empty")}</p>{creator}</div>;
 
-  const visibleEstimateLines = (estimateLines.data ?? []).filter(line => !line.hidden);
-  const selectedLines = visibleEstimateLines.filter(line => selectedLineIds.includes(line.id));
   const rsdRate = fx.data?.find(rate => rate.currency === "RSD")?.rateToEUR ?? 0;
+  const visibleEstimateLines = (estimateLines.data ?? []).filter(line => clientEstimateLineVisible(line, rsdRate));
+  const selectedLines = visibleEstimateLines.filter(line => selectedLineIds.includes(line.id));
   const selectedPrice = selectedLines.reduce((sum, line) => sum + amountAfterDiscountEUR(line.priceEUR, line.discountType, line.discountValue, rsdRate), 0);
   const selectedCost = selectedLines.reduce((sum, line) => sum + line.costEUR, 0);
   const merge = () => {

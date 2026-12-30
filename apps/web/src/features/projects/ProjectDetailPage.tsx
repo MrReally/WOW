@@ -64,6 +64,7 @@ import { ConfiguredDateTimeInput } from "../../app/ConfiguredDateTimeInput.tsx";
 import { configuredDate } from "../../lib/dateFormat.ts";
 import { personName } from "../../lib/people.ts";
 import { useFxRates, useInvoiceVersions, useProjectEstimateLines, useProjectEstimateSettings, useReplaceProjectEstimateLines, useSetProjectEstimateSettings } from "../finance/hooks.ts";
+import { clientInvoiceLineVisible } from "@sever/contracts";
 import { useVenues } from "../plans/hooks.ts";
 import { useWarehouses } from "../warehouse/hooks.ts";
 import { useRouteQuote, useTransportConfig, useVehicles } from "../transport/hooks.ts";
@@ -142,6 +143,7 @@ interface FinanceDraftLine {
   discountValue: string;
   comment: string;
   hidden: boolean;
+  clientExcluded?: boolean;
 }
 
 function projectTabFrom(value: string | null): ProjectTab {
@@ -265,7 +267,10 @@ export function ProjectDetailPage({ projectId, embedded = false }: { projectId?:
   const [invoiceVersions, setInvoiceVersions] = useState<StoredInvoiceVersion[]>([]);
   const [estimateDrafts, setEstimateDrafts] = useState<FinanceDraftLine[]>([]);
   const lastEstimate = useRef<FinanceDraftLine[]>([]);
+  const expectedEstimate = useRef<Finance.ExpectedEstimateLine[]>([]);
   const [estimateSeeded, setEstimateSeeded] = useState(false);
+  const currentEstimateDrafts = useRef(estimateDrafts);
+  currentEstimateDrafts.current = estimateDrafts;
   const [totalDiscountType, setTotalDiscountType] = useState<Finance.DiscountType>("percent");
   const [totalDiscountValue, setTotalDiscountValue] = useState("0");
   const [invoiceMessageLang, setInvoiceMessageLang] = useState<InvoiceMessageLang>("SR");
@@ -275,6 +280,14 @@ export function ProjectDetailPage({ projectId, embedded = false }: { projectId?:
     ...(invoice.data?.laborLines ?? []).map((line) => line.section.trim()),
   ].filter(Boolean))], [estimateLines.data, invoice.data?.rentalLines, invoice.data?.laborLines]);
   const activeTab = projectTabFrom(searchParams.get("tab"));
+
+  useEffect(() => {
+    lastEstimate.current = [];
+    expectedEstimate.current = [];
+    currentEstimateDrafts.current = [];
+    setEstimateDrafts([]);
+    setEstimateSeeded(false);
+  }, [id]);
 
   useEffect(() => {
     try {
@@ -306,6 +319,7 @@ export function ProjectDetailPage({ projectId, embedded = false }: { projectId?:
       discountValue: 0,
       comment: line.detail,
       hidden: false,
+      clientExcluded: line.clientExcluded ?? false,
     }));
     const reconciledSaved = saved.map((line) => staleIds.has(line.id) ? { ...line, hidden: true } : line);
     const source = saved.length > 0 ? [...reconciledSaved, ...missingDerived] : invoice.data.rentalLines.map((line) => ({
@@ -321,14 +335,17 @@ export function ProjectDetailPage({ projectId, embedded = false }: { projectId?:
       discountValue: 0,
       comment: line.detail,
       hidden: false,
+      clientExcluded: line.clientExcluded ?? false,
     }));
-    const next: FinanceDraftLine[] = source.map((line) => ({ id: line.id, source: line.source, sourceRefId: line.sourceRefId, section: line.section, name: line.name, qty: String(line.qty), priceEUR: String(line.priceEUR), costEUR: String(line.costEUR), discountType: line.discountType ?? "percent", discountValue: String(line.discountValue ?? 0), comment: line.comment, hidden: line.hidden ?? false }));
+    const next: FinanceDraftLine[] = source.map((line) => ({ id: line.id, source: line.source, sourceRefId: line.sourceRefId, section: line.section, name: line.name, qty: String(line.qty), priceEUR: String(line.priceEUR), costEUR: String(line.costEUR), discountType: line.discountType ?? "percent", discountValue: String(line.discountValue ?? 0), comment: line.comment, hidden: line.hidden ?? false, clientExcluded: line.clientExcluded ?? false }));
     const previous = lastEstimate.current;
     lastEstimate.current = next;
     // This editor stays mounted while switching tabs. Refresh linked values
     // independently so a local edit to one field survives a source refresh.
-    if (!estimateSeeded) setEstimateDrafts(next);
-    else setEstimateDrafts(rows => rows.map(row => {
+    if (!estimateSeeded || JSON.stringify(currentEstimateDrafts.current) === JSON.stringify(previous)) {
+      expectedEstimate.current = saved.map(({id, updatedAt}) => ({id,updatedAt}));
+      setEstimateDrafts(next);
+    } else setEstimateDrafts(rows => rows.map(row => {
       const fresh = next.find(item => item.id === row.id && item.source === "contractor");
       const old = previous.find(item => item.id === row.id);
       if (!fresh || !old || row.hidden || row.source === "manual") return row;
@@ -1142,10 +1159,22 @@ export function ProjectDetailPage({ projectId, embedded = false }: { projectId?:
       {currentTab === "finance" && canFinance && invoice.data && (() => {
         const inv = invoice.data;
         const rsdRateToEUR = (fxRates.data ?? []).find((rate) => rate.currency === "RSD")?.rateToEUR ?? 0;
-        const visibleEstimateDrafts = estimateDrafts.filter((line) => !line.hidden);
+        const visibleEstimateDrafts = estimateDrafts.filter((line) => !line.hidden && !line.clientExcluded);
         const draftSubtotalEUR = visibleEstimateDrafts.reduce((sum, line) => sum + amountAfterDiscountEUR(Number(line.priceEUR) || 0, line.discountType, Number(line.discountValue) || 0, rsdRateToEUR), 0);
         const totalDraftDiscountEUR = discountAmountEUR(draftSubtotalEUR, totalDiscountType, Number(totalDiscountValue) || 0, rsdRateToEUR);
         const draftTotalEUR = Math.max(0, draftSubtotalEUR - totalDraftDiscountEUR);
+        const invalidDraft = estimateDrafts.some((line) => !line.name.trim() || !(Number(line.qty) > 0) || Number(line.priceEUR) < 0 || Number(line.costEUR) < 0 || (line.discountType === "percent" && Number(line.discountValue) > 100)) || (totalDiscountType === "percent" && Number(totalDiscountValue) > 100);
+        const dirtyDraft = JSON.stringify(estimateDrafts) !== JSON.stringify(lastEstimate.current) || totalDiscountType !== estimateSettings.data?.totalDiscountType || Number(totalDiscountValue) !== estimateSettings.data?.totalDiscountValue;
+        const saveEstimateDraft = (after?: () => void) => replaceEstimateLines.mutate({
+          lines: estimateDrafts.map((line) => ({
+            ...(line.id.startsWith("manual-") ? {} : { id: line.id }), source: line.source, sourceRefId: line.sourceRefId, section: line.section.trim(), name: line.name.trim(), qty: Number(line.qty), priceEUR: Number(line.priceEUR) || 0, costEUR: Number(line.costEUR) || 0, discountType: line.discountType, discountValue: Math.max(0, Number(line.discountValue) || 0), comment: line.comment, hidden: line.hidden, clientExcluded: line.clientExcluded ?? false,
+          })),
+          settings: { totalDiscountType, totalDiscountValue: Math.max(0, Number(totalDiscountValue) || 0) },
+          expectedLines: expectedEstimate.current,
+        }, { onSuccess: saved => {
+          const next: FinanceDraftLine[] = saved.map(line => ({id:line.id,source:line.source,sourceRefId:line.sourceRefId,section:line.section,name:line.name,qty:String(line.qty),priceEUR:String(line.priceEUR),costEUR:String(line.costEUR),discountType:line.discountType,discountValue:String(line.discountValue),comment:line.comment,hidden:line.hidden,clientExcluded:line.clientExcluded??false}));
+          expectedEstimate.current=saved.map(({id,updatedAt})=>({id,updatedAt}));lastEstimate.current=next;setEstimateDrafts(next);after?.();
+        }});
         const setLinePriceAfterDiscount = (index: number, value: string) => {
           const finalPriceEUR = Number(value);
           if (!Number.isFinite(finalPriceEUR) || finalPriceEUR < 0) return;
@@ -1195,11 +1224,11 @@ export function ProjectDetailPage({ projectId, embedded = false }: { projectId?:
                 {canManageFinance && <Button variant="secondary" onClick={() => setEstimateDrafts((lines) => [...lines, { id: `manual-${Date.now()}`, source: "manual", sourceRefId: null, section: "Прочее", name: "", qty: "1", priceEUR: "0", costEUR: "0", discountType: "percent", discountValue: "0", comment: "", hidden: false }])}>+ Позиция</Button>}
               </div>
               <div className="stack" style={{ marginTop: 10 }}>
-                {estimateDrafts.map((line, index) => !line.hidden && (
+                {estimateDrafts.map((line, index) => !line.hidden && !line.clientExcluded && (
                   <div className="invoice-line" key={line.id}>
                     <div className="row" style={{ gap: 6 }}>
                       <Input disabled={!canManageFinance} value={line.name} onChange={(e) => setEstimateDrafts((rows) => rows.map((row, i) => i === index ? { ...row, name: e.target.value } : row))} placeholder="Наименование" />
-                      {canManageFinance && <button className="icon-btn icon-btn--danger" onClick={() => setEstimateDrafts((rows) => rows.filter((_, i) => i !== index))} aria-label="Удалить позицию">×</button>}
+                      {canManageFinance && <button className="icon-btn icon-btn--danger" onClick={() => setEstimateDrafts((rows) => rows.flatMap((row, i) => i !== index ? [row] : row.source === "manual" && Number(row.costEUR) === 0 && !estimateLines.data?.find(saved => saved.id === row.id)?.manualCost ? [] : [{ ...row, clientExcluded: true }]))} aria-label="Удалить позицию">×</button>}
                     </div>
                     <div className="invoice-line-grid">
                       <Input disabled={!canManageFinance} value={line.section} list="project-estimate-sections" autoComplete="on" onChange={(e) => setEstimateDrafts((rows) => rows.map((row, i) => i === index ? { ...row, section: e.target.value } : row))} placeholder="Категория" />
@@ -1230,6 +1259,7 @@ export function ProjectDetailPage({ projectId, embedded = false }: { projectId?:
                   </div>
                 ))}
               </div>
+              {estimateDrafts.some(line => !line.hidden && line.clientExcluded) && <details><summary>Исключено из счёта ({estimateDrafts.filter(line => !line.hidden && line.clientExcluded).length})</summary>{estimateDrafts.filter(line => !line.hidden && line.clientExcluded).map(line => <div key={line.id}><div className="row row--between"><span>{line.name} · СС {eur(Number(line.costEUR) || 0)}</span>{canManageFinance && <Button variant="ghost" onClick={() => setEstimateDrafts(rows => rows.map(row => row.id === line.id ? { ...row, clientExcluded: false } : row))}>Вернуть в счёт</Button>}</div>{estimateLines.data?.find(saved=>saved.id===line.id)?.manualCost && <ManualCostControl line={estimateLines.data.find(saved=>saved.id===line.id)!} disabled={dirtyDraft}/>}</div>)}</details>}
               <datalist id="project-estimate-sections">{estimateSectionSuggestions.map((section) => <option key={section} value={section} />)}</datalist>
               <div className="project-estimate-total">
                 <div>
@@ -1240,15 +1270,8 @@ export function ProjectDetailPage({ projectId, embedded = false }: { projectId?:
                 <div className="row row--between"><span className="card__title">Итого клиенту</span><span className="card__title">{eur(draftTotalEUR)}</span></div>
               </div>
               {!rsdRateToEUR && (totalDiscountType === "fixed_rsd" || estimateDrafts.some((line) => line.discountType === "fixed_rsd")) && <p className="card__subtitle discount-rate-warning">Чтобы применить скидку в динарах, задайте курс RSD в настройках.</p>}
-              {canManageFinance && <Button block disabled={replaceEstimateLines.isPending || setEstimateSettings.isPending || estimateDrafts.some((line) => !line.name.trim() || !(Number(line.qty) > 0) || Number(line.priceEUR) < 0 || Number(line.costEUR) < 0 || (line.discountType === "percent" && Number(line.discountValue) > 100)) || (totalDiscountType === "percent" && Number(totalDiscountValue) > 100)} onClick={() => replaceEstimateLines.mutate({
-                lines: estimateDrafts.map((line) => ({
-                  ...(line.id.startsWith("manual-") ? {} : { id: line.id }), source: line.source, sourceRefId: line.sourceRefId, section: line.section.trim(), name: line.name.trim(), qty: Number(line.qty), priceEUR: Number(line.priceEUR) || 0, costEUR: Number(line.costEUR) || 0, discountType: line.discountType, discountValue: Math.max(0, Number(line.discountValue) || 0), comment: line.comment, hidden: line.hidden,
-                })),
-                settings: { totalDiscountType, totalDiscountValue: Math.max(0, Number(totalDiscountValue) || 0) },
-              },{onSuccess:saved=>{
-                const next:FinanceDraftLine[]=saved.map(line=>({id:line.id,source:line.source,sourceRefId:line.sourceRefId,section:line.section,name:line.name,qty:String(line.qty),priceEUR:String(line.priceEUR),costEUR:String(line.costEUR),discountType:line.discountType,discountValue:String(line.discountValue),comment:line.comment,hidden:line.hidden}));
-                lastEstimate.current=next;setEstimateDrafts(next);
-              }})}>Сохранить €</Button>}
+              {replaceEstimateLines.isError && <p role="alert" className="card__subtitle">{replaceEstimateLines.error?.message ?? "Не удалось сохранить смету"}. Счёт не обновлён.</p>}
+              {canManageFinance && <Button block disabled={replaceEstimateLines.isPending || setEstimateSettings.isPending || invalidDraft || !estimateSeeded} onClick={() => saveEstimateDraft()}>Сохранить €</Button>}
             </Card>
             <Card>
               <p className="card__title">Деньги по проекту</p>
@@ -1298,10 +1321,10 @@ export function ProjectDetailPage({ projectId, embedded = false }: { projectId?:
                   </button>
                 </div>
               </div>
-              {inv.rentalLines.length === 0 ? (
+              {inv.rentalLines.filter(clientInvoiceLineVisible).length === 0 ? (
                 <p className="card__subtitle" style={{ marginTop: 4 }}>Броней оборудования нет</p>
               ) : (
-                <div style={{ marginTop: 6 }}>{inv.rentalLines.map((l) => <Line key={l.refId} l={l} />)}</div>
+                <div style={{ marginTop: 6 }}>{inv.rentalLines.filter(clientInvoiceLineVisible).map((l) => <Line key={l.refId} l={l} />)}</div>
               )}
               {inv.discountEUR > 0 && <>
                 <div className="row row--between" style={{ padding: "4px 0", marginTop: 6 }}><span className="card__subtitle">До общей скидки</span><span>{eur(inv.subtotalEUR)}</span></div>
@@ -1338,7 +1361,10 @@ export function ProjectDetailPage({ projectId, embedded = false }: { projectId?:
               </div>
             </Card>
 
-            <Button block variant="secondary" onClick={() => navigate(`/projects/${p.id}/invoice`)}>
+            <Button block variant="secondary" disabled={replaceEstimateLines.isPending || (canManageFinance && (!estimateSeeded || !estimateSettings.data || (dirtyDraft && invalidDraft)))} onClick={() => {
+              const openInvoice = () => navigate(`/projects/${p.id}/invoice`);
+              if (canManageFinance && dirtyDraft) saveEstimateDraft(openInvoice); else openInvoice();
+            }}>
               Сформировать счёт
             </Button>
             {invoiceVersions.length > 0 && (

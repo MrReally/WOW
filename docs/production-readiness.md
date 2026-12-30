@@ -42,6 +42,25 @@ pnpm smoke -- https://your-host.example
 
 The smoke check verifies `/health`, SPA fallback routes, API JSON 404 behavior, `/api/people/me`, and a bad calendar token.
 
+## Client document exclusions (estimate editor)
+
+Finance keeps presentation-only exclusions in the additive
+`finance.project_estimate_exclusions` table. Unlike the existing `is_hidden`
+merge marker, excluding a position from the client document keeps its internal
+cost, staffing, warehouse reservations and ledger entries. The exclusion is
+keyed to the operational source (or the manual estimate row) and survives source
+snapshot regeneration. Older clients that omit `clientExcluded` do not clear it.
+Historical invoice versions remain their original snapshots.
+
+Deploy API and web together after a verified backup and prior-schema rehearsal.
+Rollback to an older app image is schema-safe: leave the additive table intact,
+and do not restore or delete operational records. The older code does not read
+this table, so regenerating a current document on that rollback can show omitted
+positions again (and may include their sale amount if it later changed). During
+such a rollback, use already saved document snapshots and pause regeneration
+until the corrected version is restored. Returning to the newer image honors the
+persisted decisions again; no historical snapshot is rewritten.
+
 ## Backup policy
 
 - Create a daily Postgres backup with retention appropriate for live operations.

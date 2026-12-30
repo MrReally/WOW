@@ -5,6 +5,7 @@ import { projectInvoiceDate } from "../../features/finance/invoiceDate.ts";
 import { useProjectInvoice } from "../../features/projects/hooks.ts";
 import { buildInvoiceVersionInput, proposalRate, type ProposalForm } from "../hooks/proposal.ts";
 import { Button } from "../ui/index.tsx";
+import { clientEstimateLineVisible } from "@sever/contracts";
 
 /** Creates a new invoice/КП version from the saved estimate. Versions are snapshots: nothing is edited in place. */
 export function ProposalCreate({ project, client, venue, count, onCreated }: { project: Projects.ProjectDTO; client: string; venue: string; count: number; onCreated: (version: Finance.InvoiceVersionDTO) => void }) {
@@ -23,7 +24,7 @@ export function ProposalCreate({ project, client, venue, count, onCreated }: { p
   const set = (patch: Partial<ProposalForm>) => setForm(current => ({ ...current, ...patch }));
   const ready = !!lines.data && !!settings.data && !!invoice.data;
   const rate = proposalRate(form.currency, fx.data ?? []);
-  const visible = (lines.data ?? []).filter(line => !line.hidden).length;
+  const visible = (lines.data ?? []).filter(line => clientEstimateLineVisible(line, (fx.data ?? []).find(item => item.currency === "RSD")?.rateToEUR ?? 0)).length;
   const problem = !form.number.trim() ? "Укажите номер" : visible === 0 ? "В смете нет строк — сохраните смету" : rate === null ? `Нет курса для ${form.currency}` : "";
   const submit = async () => {
     if (!ready || problem) return;

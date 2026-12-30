@@ -123,12 +123,15 @@ export function useReplaceProjectEstimateLines(projectId: string) {
     mutationFn: (input: Finance.SaveProjectEstimateLineInput[] | { lines: Finance.SaveProjectEstimateLineInput[]; settings?: Finance.SaveProjectEstimateSettingsInput; expectedLines?: Finance.ExpectedEstimateLine[] }) =>
       api.put<Finance.ProjectEstimateLineDTO[]>(`/api/projects/${projectId}/estimate-lines`, Array.isArray(input) ? { lines: input } : input),
     meta: { successMessage: "Экономика проекта сохранена" },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["projects", "estimate-settings", projectId] });
-      qc.invalidateQueries({ queryKey: ["projects", "estimate-lines", projectId] });
-      qc.invalidateQueries({ queryKey: ["projects", "invoice", projectId] });
-      qc.invalidateQueries({ queryKey: ["finance"] });
-      qc.invalidateQueries({ queryKey: ["apex"] });
+    onSuccess: async (saved) => {
+      qc.setQueryData(["projects", "estimate-lines", projectId], saved);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["projects", "estimate-settings", projectId] }),
+        qc.invalidateQueries({ queryKey: ["projects", "estimate-lines", projectId] }),
+        qc.invalidateQueries({ queryKey: ["projects", "invoice", projectId] }),
+        qc.invalidateQueries({ queryKey: ["finance"] }),
+        qc.invalidateQueries({ queryKey: ["apex"] }),
+      ]);
     },
   });
 }

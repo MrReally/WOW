@@ -159,6 +159,14 @@ CREATE TABLE IF NOT EXISTS finance.project_estimate_lines (
 );
 CREATE INDEX IF NOT EXISTS project_estimate_lines_project_idx ON finance.project_estimate_lines(project_id, sort_order);
 ALTER TABLE finance.project_estimate_lines ADD COLUMN IF NOT EXISTS is_hidden boolean NOT NULL DEFAULT false;
+-- Presentation exclusions outlive regeneration of linked estimate snapshots.
+-- They do not delete reservations, staffing, manual cost or merge bookkeeping.
+CREATE TABLE IF NOT EXISTS finance.project_estimate_exclusions (
+  project_id uuid NOT NULL,
+  source text NOT NULL CHECK (source IN ('equipment','contractor','labor','manual')),
+  ref_id uuid NOT NULL,
+  PRIMARY KEY (project_id, source, ref_id)
+);
 ALTER TABLE finance.project_estimate_lines ADD COLUMN IF NOT EXISTS zone text;
 ALTER TABLE finance.project_estimate_lines ADD COLUMN IF NOT EXISTS day_keys text[];
 ALTER TABLE finance.project_estimate_lines ADD COLUMN IF NOT EXISTS is_shared boolean NOT NULL DEFAULT false;

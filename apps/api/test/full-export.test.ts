@@ -56,7 +56,7 @@ describe("full project export", () => {
       finance: {
         listAccounts: async () => [{ id: "account", name: "Cash", currency: "EUR", balance: 0, createdAt }],
         listFxRates: async () => [{ currency: "RSD", rateToEUR: 0.01, updatedAt: createdAt }],
-        listProjectEstimateLines: async () => [],
+        listProjectEstimateExclusions: async () => [], listProjectEstimateLines: async () => [],
         getProjectEstimateSettings: async () => ({ projectId: "project", totalDiscountType: "percent", totalDiscountValue: 10 }),
         listTransactions: async () => [transaction],
         listInvoiceVersions: async () => [{ id: "invoice", number: "KP-7", date: "2026-10-01", currency: "EUR", totalEUR: 270, createdAt }],

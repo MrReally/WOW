@@ -13,6 +13,7 @@ import "./invoice.css";
 import { useDateFormatSettings } from "../../app/dateFormat.tsx";
 import { ConfiguredDateInput } from "../../app/ConfiguredDateTimeInput.tsx";
 import { isInvoiceDateRange, projectInvoiceDate } from "./invoiceDate.ts";
+import { clientInvoiceLineVisible } from "@sever/contracts";
 
 interface Line {
   id: string;
@@ -28,6 +29,7 @@ interface Line {
   cost: number;
   comment: string;
   hidden: boolean;
+  clientExcluded?: boolean;
 }
 
 interface Company { name: string; requisites: string; phone: string; email: string; telegram: string; website: string; logoDataUrl: string | null; }
@@ -135,6 +137,7 @@ export function InvoicePage() {
 
   useEffect(() => {
     setRestoredVersion(null);
+    setLines([]);
     setDateTouched(false);
     setSelectedLineIds([]);
     setMergeOpen(false);
@@ -174,7 +177,7 @@ export function InvoicePage() {
   }, [serverVersions.data]);
 
   useEffect(() => {
-    if (invoice.data && estimateLines.data && !restoredVersion) {
+    if (invoice.data && estimateLines.data && !invoice.isFetching && !estimateLines.isFetching && !restoredVersion) {
       const saved = estimateLines.data;
       const invoiceSource = invoice.data.rentalLines;
       const visible = invoiceSource.map((l) => {
@@ -182,7 +185,7 @@ export function InvoicePage() {
         return {
           id: stored?.id ?? l.refId,
           source: stored?.source ?? l.source ?? (l.section === "Crew" ? "labor" : "equipment"),
-          sourceRefId: stored?.sourceRefId ?? l.refId,
+          sourceRefId: stored ? stored.sourceRefId : l.refId,
           section: l.section,
           name: l.label,
           count: String(l.qty),
@@ -193,13 +196,14 @@ export function InvoicePage() {
           cost: l.costEUR,
           comment: l.detail,
           hidden: false,
+          clientExcluded: stored?.clientExcluded ?? l.clientExcluded ?? false,
         } satisfies Line;
       });
       const rsdRateToEUR = (fx.data ?? []).find((rate) => rate.currency === "RSD")?.rateToEUR ?? 0;
       const hidden = saved.filter((line) => line.hidden).map((line) => lineFromEstimate(line, rsdRateToEUR));
       setLines([...visible, ...hidden]);
     }
-  }, [invoice.data, estimateLines.data, fx.data, restoredVersion]);
+  }, [invoice.data, estimateLines.data, invoice.isFetching, estimateLines.isFetching, fx.data, restoredVersion]);
 
   useEffect(() => {
     if (project.data && !number) setNumber(`EST-${dateStr.replace(/-/g, "")}-${id.slice(0, 4).toUpperCase()}`);
@@ -224,11 +228,11 @@ export function InvoicePage() {
 
   const fxRateToEUR = currency === "EUR" ? 1 : restoredVersion?.currency === currency ? restoredVersion.rateToEUR ?? null : (fx.data ?? []).find((r) => r.currency === currency)?.rateToEUR ?? null;
   const convert = (valueEUR: number) => (fxRateToEUR ? round2(valueEUR / fxRateToEUR) : valueEUR);
-  const visibleLines = useMemo(() => lines.filter((line) => !line.hidden), [lines]);
+  const visibleLines = useMemo(() => lines.filter((line) => !line.hidden && (restoredVersion || clientInvoiceLineVisible({ source: line.source, section: line.section, amountEUR: line.price, clientExcluded: line.clientExcluded }))), [lines, restoredVersion]);
   const subtotal = useMemo(() => round2(visibleLines.reduce((s, l) => s + l.price, 0)), [visibleLines]);
   const totalDiscountEUR = Math.min(subtotal, restoredVersion ? Math.max(0, round2(restoredVersion.lines.reduce((sum, line) => sum + line.price, 0) - restoredVersion.totalEUR)) : invoice.data?.discountEUR ?? 0);
   const total = round2(subtotal - totalDiscountEUR);
-  const costTotal = useMemo(() => round2(visibleLines.reduce((s, l) => s + l.cost, 0)), [visibleLines]);
+  const costTotal = useMemo(() => round2(lines.filter(line => !line.hidden).reduce((s, l) => s + l.cost, 0)), [lines]);
   const margin = round2(total - costTotal);
   const normalizedLines = useMemo(() => visibleLines.map((l) => ({
     ...l,
@@ -239,7 +243,7 @@ export function InvoicePage() {
   })), [visibleLines]);
   const sections = useMemo(() => groupLines(normalizedLines), [normalizedLines]);
 
-  if (project.isLoading || invoice.isLoading) return <Loading />;
+  if (project.isLoading || invoice.isLoading || estimateLines.isLoading) return <Loading />;
   if (invoice.error) return <ErrorState error={invoice.error} onRetry={invoice.refetch} />;
 
   const saveCompany = (patch: Partial<Company>) => {
@@ -653,6 +657,7 @@ function lineFromEstimate(line: Finance.ProjectEstimateLineDTO, rsdRateToEUR: nu
     cost: line.costEUR,
     comment: line.comment,
     hidden: line.hidden,
+    clientExcluded: line.clientExcluded ?? false,
   };
 }
 
@@ -671,6 +676,7 @@ function lineToEstimateInput(line: Line): Finance.SaveProjectEstimateLineInput {
     discountValue: line.discountValue,
     comment: line.comment.trim(),
     hidden: line.hidden,
+    clientExcluded: line.clientExcluded ?? false,
   };
 }
 

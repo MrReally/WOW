@@ -1,5 +1,6 @@
 import type { Currency, Finance } from "@sever/contracts";
 import { estimateTotals, lineAmount } from "./estimateMath.ts";
+import { clientEstimateLineVisible } from "@sever/contracts";
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
@@ -19,7 +20,7 @@ export function buildInvoiceVersionInput(
   form: ProposalForm,
   context: { rsdRateToEUR: number; rateToEUR: number | null; days: number; company: Finance.InvoiceCompanySettingsDTO | null },
 ): Omit<Finance.CreateInvoiceVersionInput, "projectId"> {
-  const visible = lines.filter(line => !line.hidden);
+  const visible = lines.filter(line => clientEstimateLineVisible(line, context.rsdRateToEUR));
   const totals = estimateTotals(visible, { type: settings.totalDiscountType, value: settings.totalDiscountValue }, context.rsdRateToEUR);
   return {
     number: form.number.trim(), documentTitle: form.documentTitle.trim() || form.number.trim(), date: form.date, place: form.place.trim(), clientName: form.clientName.trim(),

@@ -1,4 +1,5 @@
 import type { Finance } from "@sever/contracts";
+import { clientInvoiceLineVisible } from "@sever/contracts";
 
 export type InvoiceMessageLang = "SR" | "EN" | "RU";
 
@@ -20,7 +21,7 @@ export function formatInvoiceMessage(
   lang: InvoiceMessageLang,
 ): string {
   const labels = COPY[lang];
-  const positions = invoice.rentalLines.map((line) => {
+  const positions = invoice.rentalLines.filter(clientInvoiceLineVisible).map((line) => {
     const quantity = line.qty > 1 ? ` × ${line.qty}` : "";
     return `• ${singleLine(line.label)}${quantity} — ${moneyEUR(line.amountEUR)}`;
   });

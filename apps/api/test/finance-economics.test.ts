@@ -9,7 +9,7 @@ function fixture(options: { transactions?: Partial<Finance.TransactionDTO>[]; it
       listProjectRoles: async () => [{ id: "role", title: "Engineer", requiredCount: 1, rateEUR: 50 }],
       listContractorItems: async () => options.items ?? [{ id: "item", contractorId: "vendor", qty: 1, priceEUR: 200, costEUR: 100, name: "Rental", paidAt: null }] },
     equipment: { listModels: async () => [], listTypes: async () => [] },
-    finance: { listTransactions: async () => options.transactions ?? [], listProjectEstimateLines: async () => [],
+    finance: { listTransactions: async () => options.transactions ?? [], listProjectEstimateExclusions: async () => [], listProjectEstimateLines: async () => [],
       getProjectEstimateSettings: async () => ({ totalDiscountType: "percent", totalDiscountValue: 0 }), listFxRates: async () => [], projectWriteoffEUR: async () => 0 },
     people: {},
   } as unknown as BillingDeps);
