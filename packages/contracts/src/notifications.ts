@@ -70,6 +70,8 @@ export interface NotificationsService {
   create(input: CreateNotificationInput): Promise<NotificationDTO>;
   /** Upsert a keyed notice, returning null when the same title is already stored. */
   createOrRetitle(input: CreateNotificationInput & { sourceKey: string }): Promise<NotificationDTO | null>;
+  /** Atomically adopt an unkeyed notice with the expected old title, or upsert the keyed notice. */
+  adoptOrRetitleLegacy(id: ID, oldTitle: string, input: CreateNotificationInput & { sourceKey: string }): Promise<NotificationDTO | null>;
   update(id: ID, input: CreateNotificationInput): Promise<NotificationDTO>;
   markRead(id: ID, userId: ID): Promise<void>;
   markAllRead(userId: ID): Promise<void>;

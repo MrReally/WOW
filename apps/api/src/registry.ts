@@ -656,8 +656,7 @@ export function createModules(bus: EventBus = new EventBus()) {
       const inbox = await notifications.service.listForUser(e.userId, { limit: 100 });
       const legacy = inbox.filter(item => !item.sourceKey && item.title === "Приглашение на проект" && item.link === cancellation.link && item.body.startsWith(`${project?.name ?? ""} · ${roleNote ?? "роль не указана"} · `));
       if (!inbox.some(item => item.sourceKey === cancellation.sourceKey) && legacy.length === 1) {
-        await notifications.service.update(legacy[0]!.id, cancellation);
-        newCancellation = true;
+        newCancellation = Boolean(await notifications.service.adoptOrRetitleLegacy(legacy[0]!.id, "Приглашение на проект", cancellation));
       } else {
         // Make replay of the same cancellation a no-op for the app inbox and
         // the fallback send, even after that notification has been read.

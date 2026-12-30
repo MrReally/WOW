@@ -180,6 +180,58 @@ describe("crew removal notifications through the real project routes", () => {
     expect((await notices(member.id)).filter(n => n.sourceKey === cancelled.sourceKey)).toEqual([expect.objectContaining({ id: cancelled.id, read: true })]);
   });
 
+  it("atomically adopts a legacy unkeyed invitation on concurrent cancellation replay", async () => {
+    const { project, role } = await fixture();
+    const member = await person("Old pending fallback");
+    const pending = await projects.service.addAssignment({ projectId: project.id, userId: member.id, roleId: role.id, invite: true });
+    const original = (await notices(member.id)).find(n => n.sourceKey === `invite:${pending.id}`)!;
+    await pool.query("UPDATE notifications.notifications SET source_key=NULL WHERE id=$1", [original.id]);
+    // Withdraw via the real route while notices are muted, then replay the
+    // actual cancellation with a legacy app inbox entry intact.
+    const prefs = await notifications.service.getPrefs(member.id);
+    await notifications.service.setPrefs(member.id, { ...prefs, assigned: false });
+    clearDelivery();
+    edit.mockResolvedValue(false);
+    expect((await remove(pending.id)).statusCode).toBe(200);
+    expect(send).not.toHaveBeenCalled();
+    await notifications.service.setPrefs(member.id, prefs);
+    const snapshot = await notices(member.id);
+    expect(snapshot).toContainEqual(expect.objectContaining({ id: original.id, title: "Приглашение на проект", sourceKey: null }));
+    const list = notifications.service.listForUser.bind(notifications.service);
+    let arrivals = 0;
+    let release!: () => void;
+    const barrier = new Promise<void>(resolve => { release = resolve; });
+    const listSpy = vi.spyOn(notifications.service, "listForUser").mockImplementation(async (id, opts) => {
+      if (id !== member.id || arrivals >= 2) return list(id, opts);
+      if (++arrivals === 2) release();
+      await barrier;
+      // Force both handlers to have observed precisely the same legacy row.
+      return snapshot;
+    });
+    clearDelivery();
+    const event = cancellations(project.id)[0]!;
+    await Promise.all([bus.publish(event), bus.publish(event)]);
+    listSpy.mockRestore();
+    expect(arrivals).toBe(2);
+    expect(send.mock.calls.filter(call => call[0] === member.telegramId)).toHaveLength(1);
+    const sourceKey = `invite:${pending.id}`;
+    expect((await notices(member.id)).filter(n => n.sourceKey === sourceKey)).toEqual([expect.objectContaining({ id: original.id, title: "Приглашение отменено", read: false })]);
+    await notifications.service.markRead(original.id, member.id);
+    clearDelivery();
+    await bus.publish(event);
+    expect(send).not.toHaveBeenCalled();
+    expect((await notices(member.id)).find(n => n.id === original.id)?.read).toBe(true);
+
+    // A stale legacy snapshot can also race with a keyed item that was
+    // inserted elsewhere. The unique-index conflict must resolve without a
+    // second fallback or altering either existing notice's read state.
+    const stale = await notifications.service.create({ userId: member.id, kind: "assigned", title: "Приглашение на проект", body: original.body, link: original.link });
+    const conflict = await notifications.service.adoptOrRetitleLegacy(stale.id, "Приглашение на проект", { userId: member.id, sourceKey, kind: "assigned", title: "Приглашение отменено", body: "cancelled", link: original.link });
+    expect(conflict).toBeNull();
+    expect((await notices(member.id)).find(n => n.id === original.id)?.read).toBe(true);
+    expect((await notices(member.id)).find(n => n.id === stale.id)).toMatchObject({ sourceKey: null, title: "Приглашение на проект" });
+  });
+
   it("treats deleting the entire role consistently across its added, accepted, pending and declined candidates", async () => {
     const { project, role, other } = await fixture();
     const m = await person("Multi");

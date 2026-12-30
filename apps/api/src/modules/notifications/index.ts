@@ -89,6 +89,21 @@ function createService(db: Sql): Notifications.NotificationsService {
         [input.userId, input.kind, input.title, input.body, input.link ?? null, input.sourceKey]);
       return row ? toDTO(row) : null;
     },
+    async adoptOrRetitleLegacy(id, oldTitle, input) {
+      try {
+        const row = await one<Row>(db,
+          `UPDATE notifications.notifications SET title=$3, body=$4, link=$5, source_key=$6, read=false
+           WHERE id=$1 AND user_id=$2 AND source_key IS NULL AND title=$7 RETURNING *`,
+          [id, input.userId, input.title, input.body, input.link ?? null, input.sourceKey, oldTitle]);
+        if (row) return toDTO(row);
+      } catch (error) {
+        // A concurrent keyed insert wins safely: only this exact unique-key
+        // conflict can be retried as the regular conditional keyed upsert.
+        const pgError = error as { code?: string; constraint?: string };
+        if (pgError.code !== "23505" || pgError.constraint !== "notif_source_idx") throw error;
+      }
+      return this.createOrRetitle(input);
+    },
     async update(id, input) {
       const row = await one<Row>(db, `UPDATE notifications.notifications SET title=$3, body=$4, link=$5, source_key=$6, read=false WHERE id=$1 AND user_id=$2 RETURNING *`, [id, input.userId, input.title, input.body, input.link ?? null, input.sourceKey ?? null]);
       if (!row) throw new Error("notification not found");
