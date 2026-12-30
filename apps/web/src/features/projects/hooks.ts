@@ -479,7 +479,7 @@ export function useRemoveAssignment() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.delete(`/api/assignments/${id}`),
-    meta: { successMessage: "Человек снят с проекта" },
+    meta: { successMessage: "Запись о назначении удалена" },
     onSuccess: () => invalidateProjects(qc),
   });
 }

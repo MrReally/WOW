@@ -326,8 +326,15 @@ export function createModules(bus: EventBus = new EventBus()) {
         return { title: "Назначение на проект", body: `${publicName(user)} · ${project?.name ?? event.projectId}`, link: `/projects/${event.projectId}` };
       }
       case "project.unassigned": {
+        if (event.removalScope === "none") return null;
         const [project, user] = await Promise.all([projects.service.getProject(event.projectId), people.service.getById(event.userId)]);
-        return { title: "Сняли с проекта", body: `${publicName(user)} · ${project?.name ?? event.projectId}`, link: `/projects/${event.projectId}` };
+        return event.removalScope === "role"
+          ? { title: "Сняли с должности на проекте", body: `${publicName(user)} · ${event.roleNote ?? "Роль не указана"} · ${project?.name ?? event.projectId}`, link: `/projects/${event.projectId}` }
+          : {
+              title: event.hasPendingInvites ? "Сняли с подтверждённого участия в проекте" : "Сняли с проекта",
+              body: `${publicName(user)} · ${project?.name ?? event.projectId}${event.hasPendingInvites ? " · Остальные приглашения остаются в силе" : ""}`,
+              link: `/projects/${event.projectId}`,
+            };
       }
       case "project.invited": {
         const [project, user] = await Promise.all([projects.service.getProject(event.projectId), people.service.getById(event.userId)]);
@@ -430,6 +437,9 @@ export function createModules(bus: EventBus = new EventBus()) {
       .filter((assignment) => assignment.status === "added" || assignment.status === "accepted")
       .map((assignment) => assignment.userId));
     for (const user of recipients) {
+      // A departing staff member who also subscribes to advanced notifications
+      // has already received the personal notice, so don't send a second copy.
+      if (event.type === "project.unassigned" && event.userId === user.id && await notifications.service.isEnabled(user.id, "info")) continue;
       if (projectId) {
         const permissions = await people.service.permissionsForUser(user.id);
         const eventPermission = event.type === "project.operation_stage.changed" ? "notifications.project.stage"
@@ -459,12 +469,18 @@ export function createModules(bus: EventBus = new EventBus()) {
   });
 
   bus.on("project.unassigned", async (e) => {
+    if (e.removalScope === "none") return;
     const project = await projects.service.getProject(e.projectId);
     if (!project) return;
     await notify(e.userId, {
       kind: "info",
-      title: "Вас сняли с проекта",
-      body: project.name,
+      sourceKey: `unassignment:${e.assignmentId}`,
+      title: e.removalScope === "role"
+        ? "Вас сняли с должности на проекте"
+        : e.hasPendingInvites ? "Вас сняли с подтверждённого участия в проекте" : "Вас сняли с проекта",
+      body: e.removalScope === "role"
+        ? `${e.roleNote ?? "Роль не указана"} · ${project.name}`
+        : `${project.name}${e.hasPendingInvites ? " · Остальные приглашения остаются в силе" : ""}`,
       link: `/projects/${e.projectId}`,
     });
   });
@@ -620,8 +636,32 @@ export function createModules(bus: EventBus = new EventBus()) {
       ? `Вы уже участвуете в проекте «${project?.name ?? ""}» в другой роли. Это приглашение отменено.`
       : e.reason === "role_removed"
         ? `Роль ${role} в проекте «${project?.name ?? ""}» удалена. Это приглашение отменено.`
-        : `На роль ${role} в проекте «${project?.name ?? ""}» уже найдено нужное количество людей. Это приглашение отменено.`;
-    await editTelegramMessage(assignment?.telegramChatId ?? e.telegramChatId ?? null, assignment?.telegramMessageId ?? e.telegramMessageId ?? null, body);
+        : e.reason === "assignment_removed"
+          ? `Приглашение на роль ${role} в проекте «${project?.name ?? ""}» отменено.`
+          : `На роль ${role} в проекте «${project?.name ?? ""}» уже найдено нужное количество людей. Это приглашение отменено.`;
+    const manuallyRemoved = e.reason === "assignment_removed" || e.reason === "role_removed";
+    const deliverCancellation = manuallyRemoved && await notifications.service.isEnabled(e.userId, "assigned");
+    if (deliverCancellation) {
+      // Keep one inbox entry for the invitation rather than leaving a live-
+      // looking invite alongside a misleading removal notice.
+      const cancellation = {
+        sourceKey: `invite:${e.assignmentId}`,
+        userId: e.userId,
+        kind: "assigned" as const,
+        title: "Приглашение отменено",
+        body,
+        link: `/projects/${e.projectId}`,
+      };
+      const inbox = await notifications.service.listForUser(e.userId, { limit: 100 });
+      const legacy = inbox.filter(item => !item.sourceKey && item.title === "Приглашение на проект" && item.link === cancellation.link && item.body.startsWith(`${project?.name ?? ""} · ${roleNote ?? "роль не указана"} · `));
+      if (!inbox.some(item => item.sourceKey === cancellation.sourceKey) && legacy.length === 1) await notifications.service.update(legacy[0]!.id, cancellation);
+      else await notifications.service.create(cancellation);
+    }
+    const edited = await editTelegramMessage(assignment?.telegramChatId ?? e.telegramChatId ?? null, assignment?.telegramMessageId ?? e.telegramMessageId ?? null, escapeHtml(body), { inlineKeyboard: [] });
+    if (!edited && deliverCancellation) {
+      const user = await people.service.getById(e.userId);
+      await sendTelegramMessage(user?.telegramId ?? null, escapeHtml(body));
+    }
   });
 
   bus.on("project.ping.created", async (e) => {

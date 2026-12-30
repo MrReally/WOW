@@ -38,7 +38,7 @@ export function MySettingsPage() {
   };
   const advancedLabel: Record<Notifications.AdvancedNotificationEvent, string> = {
     "project.assigned": "Назначили на проект",
-    "project.unassigned": "Сняли с проекта",
+    "project.unassigned": "Сняли с должности или проекта",
     "project.invited": "Отправили приглашение",
     "project.invite.responded": "Ответили на приглашение",
     "project.ping.created": "Пинг отправлен (со списком получателей)",

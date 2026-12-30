@@ -8,8 +8,9 @@ const user = { id: "u1", displayName: "Анна Ремизова", firstName: "�
 const PERMISSIONS = ["backoffice.access", "projects.view", "projects.manage", "projects.reservation.manage", "projects.timing.manage", "projects.assignment.manage", "people.view", "finance.view", "finance.manage", "plans.view", "plans.manage"];
 
 interface Log { method: string; path: string; body: unknown }
-async function open(page: Page, tab: string, options: { permissions?: string[]; reservations?: unknown[]; roles?: unknown[]; assignments?: unknown[]; lines?: unknown[] } = {}) {
+async function open(page: Page, tab: string, options: { permissions?: string[]; reservations?: unknown[]; roles?: unknown[]; assignments?: unknown[]; lines?: unknown[]; legacy?: boolean } = {}) {
   const log: Log[] = [];
+  let assignments = [...(options.assignments ?? [])];
   await page.route("**/api/**", async route => {
     const request = route.request();
     const url = new URL(request.url());
@@ -21,10 +22,14 @@ async function open(page: Page, tab: string, options: { permissions?: string[]; 
     if (path.startsWith("/api/app-settings/dress-codes")) return route.fulfill({ json: [] });
     if (path === "/api/notifications") return route.fulfill({ json: [] });
     if (path === "/api/notifications/unread-count") return route.fulfill({ json: { count: 0 } });
-    if (path === `/api/backoffice/projects/${projectId}`) return route.fulfill({ json: project });
+    if (path === `/api/backoffice/projects/${projectId}` || path === `/api/projects/${projectId}`) return route.fulfill({ json: project });
     if (path === `/api/projects/${projectId}/reservations`) return route.fulfill({ json: options.reservations ?? [] });
     if (path === `/api/projects/${projectId}/roles`) return route.fulfill({ json: options.roles ?? [] });
-    if (path === `/api/projects/${projectId}/assignments`) return route.fulfill({ json: options.assignments ?? [] });
+    if (path === `/api/projects/${projectId}/assignments`) return route.fulfill({ json: assignments });
+    if (method === "DELETE" && path.startsWith("/api/assignments/")) {
+      assignments = assignments.filter(item => (item as { id: string }).id !== path.split("/").at(-1));
+      return route.fulfill({ json: { ok: true } });
+    }
     if (path === `/api/projects/${projectId}/timings`) return route.fulfill({ json: [{ id: "t1", projectId, title: "Монтаж", startsAt: "2026-06-11T07:00:00.000Z", endsAt: "2026-06-11T13:00:00.000Z", assigneeIds: [], roleIds: [] }] });
     if (path === `/api/projects/${projectId}/estimate-lines`) return route.fulfill({ json: options.lines ?? [] });
     if (path === `/api/projects/${projectId}/estimate-settings`) return route.fulfill({ json: { projectId, totalDiscountType: "percent", totalDiscountValue: 10 } });
@@ -40,7 +45,7 @@ async function open(page: Page, tab: string, options: { permissions?: string[]; 
     if (["/api/venues", "/api/equipment/contractors", "/api/equipment/units", "/api/equipment/types", "/api/equipment/storage-zones", "/api/equipment/warehouses"].includes(path) || path.endsWith("/contractor-items") || path.endsWith("/pings") || path.endsWith("/reminders")) return route.fulfill({ json: [] });
     return route.fulfill({ json: {} });
   });
-  await page.goto(`/backoffice-v2/projects/${projectId}?tab=${tab}`);
+  await page.goto(`${options.legacy ? "" : "/backoffice-v2"}/projects/${projectId}?tab=${tab}`);
   return log;
 }
 const reservation = (over: Record<string, unknown> = {}) => ({ id: "r1", projectId, modelId: "m1", qty: 2, isReserve: false, startsAt: project.startsAt, endsAt: project.endsAt, resolvedUnitIds: [], createdAt: at, ...over });
@@ -117,6 +122,25 @@ test("crew invites a person to a role and creates a new role", async ({ page }) 
   await page.getByRole("button", { name: "+ Роль" }).click();
   await expect.poll(() => log.some(item => item.path === `/api/projects/${projectId}/roles` && item.method === "POST")).toBe(true);
   expect(log.find(item => item.path === `/api/projects/${projectId}/roles`)!.body).toMatchObject({ title: "Звукорежиссёр", requiredCount: 1 });
+});
+
+test("crew removes only the chosen historical candidate or active role", async ({ page }) => {
+  const role = (id: string, title: string) => ({ id, projectId, title, comment: null, requiredCount: 1, rateEUR: 50, dressCodeEnabled: false, startsAt: null, endsAt: null, effectiveStartsAt: project.startsAt, effectiveEndsAt: project.endsAt, timingSource: "manual" });
+  const assignment = (id: string, roleId: string, status: string) => ({ id, projectId, roleId, userId: user.id, roleNote: roleId, status, rateEUR: 50, paidEUR: 0, createdAt: at });
+  // Narrow screens use the existing mobile project view rather than V2 desktop.
+  const legacy = (page.viewportSize()?.width ?? 1440) < 600;
+  const log = await open(page, legacy ? "team" : "crew", { legacy, roles: [role("mount", "Mount"), role("dismount", "Dismount"), role("driver", "Driver")], assignments: [assignment("active-a", "mount", "accepted"), assignment("history-a", "dismount", "declined"), assignment("active-b", "driver", "added")] });
+  const roleCard = (title: string) => page.locator(legacy ? ".card" : "article.bo2-crew-role").filter({ has: page.getByText(title, { exact: true }) }).last();
+  const removeButton = (title: string) => roleCard(title).getByRole("button", { name: legacy ? "Снять кандидата" : `Снять ${user.displayName}` });
+  await removeButton("Dismount").click();
+  await expect(removeButton("Dismount")).toHaveCount(0);
+  await expect(removeButton("Mount")).toBeVisible();
+  await expect(removeButton("Driver")).toBeVisible();
+  await expect(page.getByText("Запись о назначении удалена", { exact: true })).toBeVisible();
+  await removeButton("Mount").click();
+  await expect(removeButton("Mount")).toHaveCount(0);
+  await expect(removeButton("Driver")).toBeVisible();
+  expect(log.filter(item => item.method === "DELETE").map(item => item.path)).toEqual(["/api/assignments/history-a", "/api/assignments/active-a"]);
 });
 
 test("proposal creates a version from the saved estimate", async ({ page }) => {

@@ -113,4 +113,5 @@ export const inviteCancellationReasonLabel: Record<Projects.InviteCancelledEvent
   role_filled: "Роль укомплектована",
   already_assigned: "Уже назначен на проект",
   role_removed: "Роль удалена",
+  assignment_removed: "Приглашение отозвано",
 };

@@ -947,11 +947,18 @@ export interface ProjectAssignedEvent {
   at: ISODateTime;
 }
 
-/** A person was removed from a project — notify them. */
+/** An active staffing assignment was removed. Scope is determined after
+ * deletion in the same transaction; another assignment can keep the person
+ * on the same role or project. "none" is for legacy duplicate assignments. */
 export interface ProjectUnassignedEvent {
   type: "project.unassigned";
   projectId: ID;
   userId: ID;
+  assignmentId: ID;
+  roleNote: string | null;
+  removalScope: "none" | "role" | "project";
+  /** Pending invitations alone are not project membership, but remain valid. */
+  hasPendingInvites: boolean;
   at: ISODateTime;
 }
 
@@ -979,7 +986,7 @@ export interface InviteCancelledEvent {
   projectId: ID;
   userId: ID;
   assignmentId: ID;
-  reason: "role_filled" | "already_assigned" | "role_removed" | "project_cancelled";
+  reason: "role_filled" | "already_assigned" | "role_removed" | "assignment_removed" | "project_cancelled";
   roleNote?: string | null;
   telegramChatId?: string | null;
   telegramMessageId?: number | null;

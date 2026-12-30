@@ -798,6 +798,37 @@ export function createProjectsService(
     }
   }
 
+  /** Called after deleting an active assignment, while holding the same
+   * project lock used by addAssignment/respondToInvite. Direct timing
+   * assignees are independent of individual role rows: only the last real
+   * assignment leaving the project should clear them. */
+  async function classifyUnassignment(client: Sql, row: AssignmentRow): Promise<Projects.ProjectUnassignedEvent> {
+    const candidates = await query<Pick<AssignmentRow, "role_id" | "role_note" | "status">>(
+      client,
+      "SELECT role_id, role_note, status FROM projects.assignments WHERE project_id=$1 AND user_id=$2 AND status IN ('added','accepted','invited')",
+      [row.project_id, row.user_id]
+    );
+    const remaining = candidates.filter(other => other.status === "added" || other.status === "accepted");
+    if (remaining.length === 0) {
+      await query(
+        client,
+        "DELETE FROM projects.timing_assignees WHERE user_id=$1 AND timing_id IN (SELECT id FROM projects.timings WHERE project_id=$2)",
+        [row.user_id, row.project_id]
+      );
+    }
+    const sameRole = remaining.some(other => other.role_id === row.role_id && (row.role_id !== null || other.role_note === row.role_note));
+    return {
+      type: "project.unassigned",
+      projectId: row.project_id,
+      userId: row.user_id,
+      assignmentId: row.id,
+      roleNote: row.role_note,
+      removalScope: remaining.length === 0 ? "project" : sameRole ? "none" : "role",
+      hasPendingInvites: candidates.some(other => other.status === "invited"),
+      at: new Date().toISOString(),
+    };
+  }
+
   const service: Projects.ProjectsService = {
     async refreshProjectNames() {
       const rows = await query<ProjectRow>(db, `SELECT * FROM projects.projects`);
@@ -2281,24 +2312,23 @@ export function createProjectsService(
     async deleteProjectRole(id) {
       const existing = await one<ProjectRoleRow>(db, `SELECT * FROM projects.project_roles WHERE id=$1`, [id]);
       if (!existing) throw NotFound("project role", id);
-      let removedAssignments: AssignmentRow[] = [];
-      await tx(async (client) => {
-        removedAssignments = await query<AssignmentRow>(client, `SELECT * FROM projects.assignments WHERE role_id=$1`, [id]);
-        for (const assignment of removedAssignments) {
-          await query(
-            client,
-            `DELETE FROM projects.timing_assignees
-             WHERE user_id=$1 AND timing_id IN (SELECT id FROM projects.timings WHERE project_id=$2)`,
-            [assignment.user_id, assignment.project_id]
-          );
-        }
-        await query(client, `DELETE FROM projects.assignments WHERE role_id=$1`, [id]);
+      const { removedAssignments, unassignments } = await tx(async (client) => {
+        await one<ProjectRow>(client, "SELECT * FROM projects.projects WHERE id=$1 FOR UPDATE", [existing.project_id]);
+        const current = await one<ProjectRoleRow>(client, "SELECT * FROM projects.project_roles WHERE id=$1 FOR UPDATE", [id]);
+        if (!current) throw NotFound("project role", id);
+        const removedAssignments = await query<AssignmentRow>(client, "DELETE FROM projects.assignments WHERE role_id=$1 RETURNING *", [id]);
         await query(client, `DELETE FROM projects.project_roles WHERE id=$1`, [id]);
+        const activeByUser = new Map(
+          removedAssignments.filter(a => a.status === "added" || a.status === "accepted").map(a => [a.user_id, a])
+        );
+        const unassignments: Projects.ProjectUnassignedEvent[] = [];
+        for (const assignment of activeByUser.values()) {
+          unassignments.push(await classifyUnassignment(client, { ...assignment, role_note: current.title }));
+        }
+        return { removedAssignments, unassignments };
       });
       await publishCancelled(removedAssignments.filter((a) => a.status === "invited"), "role_removed");
-      for (const assignment of removedAssignments.filter((a) => a.status === "added" || a.status === "accepted")) {
-        await bus.publish({ type: "project.unassigned", projectId: assignment.project_id, userId: assignment.user_id, at: new Date().toISOString() });
-      }
+      for (const event of unassignments) await bus.publish(event);
       await bus.publish({ type: "project.role.updated", projectId: existing.project_id, roleId: id, at: new Date().toISOString() });
     },
     async listAssignments(projectId) {
@@ -2377,19 +2407,25 @@ export function createProjectsService(
       );
     },
     async removeAssignment(id) {
-      const row = await one<AssignmentRow>(db, `SELECT * FROM projects.assignments WHERE id=$1`, [id]);
-      if (!row) throw NotFound("assignment", id);
-      await tx(async (client) => {
-        // Drop them from this project's timing blocks too.
-        await query(
-          client,
-          `DELETE FROM projects.timing_assignees
-           WHERE user_id=$1 AND timing_id IN (SELECT id FROM projects.timings WHERE project_id=$2)`,
-          [row.user_id, row.project_id]
-        );
-        await query(client, `DELETE FROM projects.assignments WHERE id=$1`, [id]);
+      const existing = await one<AssignmentRow>(db, `SELECT * FROM projects.assignments WHERE id=$1`, [id]);
+      if (!existing) throw NotFound("assignment", id);
+      const { row, event } = await tx(async (client) => {
+        await one<ProjectRow>(client, "SELECT * FROM projects.projects WHERE id=$1 FOR UPDATE", [existing.project_id]);
+        // Read the actual status at deletion, not the possibly stale status
+        // before acquiring the lock (the invite may just have been answered).
+        const row = await one<AssignmentRow>(client, "DELETE FROM projects.assignments WHERE id=$1 RETURNING *", [id]);
+        if (!row) throw NotFound("assignment", id);
+        const role = row.role_id ? await one<ProjectRoleRow>(client, "SELECT * FROM projects.project_roles WHERE id=$1", [row.role_id]) : null;
+        const snapshot = { ...row, role_note: role?.title ?? row.role_note };
+        const event = row.status === "added" || row.status === "accepted"
+          ? await classifyUnassignment(client, snapshot)
+          : null;
+        return { row: snapshot, event };
       });
-      await bus.publish({ type: "project.unassigned", projectId: row.project_id, userId: row.user_id, at: new Date().toISOString() });
+      if (event) await bus.publish(event);
+      else if (row.status === "invited") await publishCancelled([row], "assignment_removed");
+      // Declined/cancelled entries are only historical candidates. Removing
+      // one is not removing an employee from a role or a project.
     },
     async respondToInvite(assignmentId, accept, byUserId) {
       const row = await one<AssignmentRow>(db, `SELECT * FROM projects.assignments WHERE id=$1`, [assignmentId]);
