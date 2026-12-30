@@ -33,13 +33,21 @@ describe.sequential("R3 durable inbox worker", () => {
     await runMigrations();
     const product = randomUUID();
     const other = randomUUID();
-    for (const source of ["sever-site", `other-${randomUUID()}`]) {
-      const mapping = await pool.query<{id: string}>("INSERT INTO site_integration.product_mappings(source,site_product_id) VALUES ($1,$2) RETURNING id", [source, product]);
-      await pool.query("INSERT INTO site_integration.product_mapping_versions(mapping_id,version,accounting_unit,status) VALUES ($1,1,'catalog_unit','published')", [mapping.rows[0]!.id]);
+    const otherSource = `other-${randomUUID()}`;
+    const mappingIds: string[] = [];
+    try {
+      for (const [source, id] of [["sever-site", product], [otherSource, other]]) {
+        const mapping = await pool.query<{id: string}>("INSERT INTO site_integration.product_mappings(source,site_product_id) VALUES ($1,$2) RETURNING id", [source, id]);
+        mappingIds.push(mapping.rows[0]!.id);
+        await pool.query("INSERT INTO site_integration.product_mapping_versions(mapping_id,version,accounting_unit,status) VALUES ($1,1,'catalog_unit','published')", [mapping.rows[0]!.id]);
+      }
+      const rawPayload = { id: randomUUID(), event: "order.created", createdAt: "2026-11-08T12:00:00Z", source: "test", lang: "ru", items: [product, other].map(id => ({ id, name: { sr: "X", ru: "X", en: "X" }, qty: 1, pricePerDay: 1 })), rental: { start: "2026-11-20", end: "2026-11-22", pickupTime: "10:00", returnTime: "10:00", days: 2, discountPercent: 0 }, totals: { perDay: 2, total: 4, currency: "EUR" }, delivery: { type: "pickup", address: "" }, customer: { name: "I", telegram: "", phone: "", instagram: "", other: "", preferred: [] } };
+      const result = await createSitePreflightHandler(pool).preflight({ id: randomUUID(), rawPayload, attempts: 1, leaseToken: randomUUID(), environment: "test" });
+      expect(result).toMatchObject({ kind: "needs_review", reasons: ["unknown_product"] });
+    } finally {
+      await pool.query("DELETE FROM site_integration.product_mapping_versions WHERE mapping_id=ANY($1::uuid[])", [mappingIds]);
+      await pool.query("DELETE FROM site_integration.product_mappings WHERE id=ANY($1::uuid[])", [mappingIds]);
     }
-    const rawPayload = { id: randomUUID(), event: "order.created", createdAt: "2026-11-08T12:00:00Z", source: "test", lang: "ru", items: [product, other].map(id => ({ id, name: { sr: "X", ru: "X", en: "X" }, qty: 1, pricePerDay: 1 })), rental: { start: "2026-11-20", end: "2026-11-22", pickupTime: "10:00", returnTime: "10:00", days: 2, discountPercent: 0 }, totals: { perDay: 2, total: 4, currency: "EUR" }, delivery: { type: "pickup", address: "" }, customer: { name: "I", telegram: "", phone: "", instagram: "", other: "", preferred: [] } };
-    const result = await createSitePreflightHandler(pool).preflight({ id: randomUUID(), rawPayload, attempts: 1, leaseToken: randomUUID(), environment: "test" });
-    expect(result).toMatchObject({ kind: "needs_review", reasons: ["unknown_product"] });
   });
 
   it("atomically gives concurrent workers one active lease", async () => {
