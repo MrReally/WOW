@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Pool, QueryResultRow } from "pg";
 import { parseSiteWebhookPayload, type SiteInboxDTO, type SiteReviewReason } from "@sever/contracts/site-integration";
+import { buildSiteImportPlan, loadPublishedMappings, SiteReviewError } from "./importPlan.js";
 
 type ClaimedInbox = Pick<SiteInboxDTO, "id" | "rawPayload" | "attempts" | "leaseToken" | "environment">;
 export type SitePreflightResult =
@@ -44,8 +45,8 @@ function diagnostic(error: unknown): string {
 }
 
 /**
- * R3 default handler performs no business writes. R4 can replace this object
- * with an import handler without changing the claim/lease protocol.
+ * Performs no writes. It runs the same strict planner as the import, so an order
+ * that cannot become a draft goes to review before any import attempt.
  */
 export function createSitePreflightHandler(db: Pool): SitePreflightHandler {
   return {
@@ -53,17 +54,11 @@ export function createSitePreflightHandler(db: Pool): SitePreflightHandler {
       let payload;
       try { payload = parseSiteWebhookPayload(inbox.rawPayload); }
       catch { throw new PermanentSiteWorkerError("invalid_payload"); }
-      const ids = [...new Set(payload.items.map(item => item.id))];
-      const found = await db.query<{ site_product_id: string }>(
-        `SELECT m.site_product_id
-           FROM site_integration.product_mappings m
-           JOIN site_integration.product_mapping_versions v ON v.mapping_id=m.id
-          WHERE m.source='sever-site' AND m.archived_at IS NULL
-            AND m.site_product_id = ANY($1::text[]) AND v.status='published'`,
-        [ids],
-      );
-      if (found.rows.length !== ids.length) {
-        return { kind: "needs_review", reasons: ["unknown_product"], diagnostic: "unknown_product_mapping" };
+      const mappings = await loadPublishedMappings(db, payload.items.map(item => item.id));
+      try { buildSiteImportPlan(payload, mappings); }
+      catch (error) {
+        if (error instanceof SiteReviewError) return { kind: "needs_review", reasons: [error.reason], diagnostic: error.diagnostic };
+        throw error;
       }
       return { kind: "ready" };
     },

@@ -111,6 +111,49 @@ export interface CreateProjectInput {
   dryRental?: boolean;
 }
 
+/** A contact usable for exact matching. The original spelling is kept for people. */
+export interface SiteDraftContactIdentity {
+  normalizedValue: string;
+  originalValue: string;
+}
+
+/** One mapped component of a site line: a request, never a reservation, and it has no price. */
+export interface SiteDraftEquipmentInput {
+  siteLineId: string;
+  componentKey: string;
+  targetKind: "own_model" | "contractor_catalog";
+  targetId: ID;
+  contractorId: ID | null;
+  siteQuantity: number;
+  qtyPerSiteUnit: number;
+  requestedQuantity: number;
+}
+
+export interface ImportSiteDraftInput {
+  /** Opaque, stable site_integration import ID: at most one project may carry it. */
+  sourceImportId: ID;
+  environment: "test" | "live";
+  /** Digest of the frozen order. A replay with another digest is a conflict. */
+  digest: string;
+  name: string;
+  client: {
+    name: string;
+    contacts: string;
+    phone: SiteDraftContactIdentity | null;
+    instagram: SiteDraftContactIdentity | null;
+  };
+  startsAt: ISODateTime;
+  endsAt: ISODateTime;
+  rentalDays: number;
+  serviceMode: Extract<ProjectServiceMode, "dry_rental_pickup" | "dry_rental_delivery">;
+  equipment: SiteDraftEquipmentInput[];
+}
+
+export type ImportSiteDraftResult =
+  | { outcome: "created" | "existing"; projectId: ID; clientId: ID }
+  /** Nothing was written: the contact cannot be attributed to one client safely. */
+  | { outcome: "needs_review"; reason: "ambiguous_contact_identity" };
+
 export interface UpdateProjectInput {
   name?: string;
   clientId?: ID;

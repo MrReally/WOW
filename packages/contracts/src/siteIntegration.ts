@@ -27,7 +27,11 @@ export type SiteReviewReason =
   | "invalid_quote"
   | "invalid_payload"
   | "duplicate_payload_conflict"
-  | "manual_review_required";
+  | "manual_review_required"
+  /** Contact data matches existing clients inconsistently; never resolved by guessing. */
+  | "ambiguous_contact_identity"
+  /** An approved mapping points to a missing or archived catalog entry. */
+  | "unavailable_product_target";
 
 export interface SiteOrderIdentity {
   source: string;
