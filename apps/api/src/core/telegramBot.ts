@@ -813,7 +813,7 @@ export function startTelegramBot(deps: BotDeps): () => void {
     const session = financeSessions.get(chatId);
     if (!session) return null;
     const user = await financeUser(chatId);
-    if (!user || user.id !== session.userId || session.expiresAt < Date.now() || !await siteFinanceAllowed(session.projectId, await people.permissionsForUser(user.id))) {
+    if (!user || user.id !== session.userId || session.expiresAt < Date.now() || (session.projectId && !await siteFinanceAllowed(session.projectId, await people.permissionsForUser(user.id)))) {
       financeSessions.delete(chatId);
       return null;
     }
@@ -826,7 +826,7 @@ export function startTelegramBot(deps: BotDeps): () => void {
   };
   const startFinanceSession = async (chatId: string, projectId: string | null = null, preset?: { kind: Finance.TxKind; category: Finance.TxCategory; assignmentId?: string | null; contractorId?: string | null }) => {
     const user = await financeUser(chatId);
-    if (!user || !finance || !await siteFinanceAllowed(projectId, await people.permissionsForUser(user.id))) {
+    if (!user || !finance || (projectId && !await siteFinanceAllowed(projectId, await people.permissionsForUser(user.id)))) {
       await sendFinance(chatId, "Команда недоступна.");
       return;
     }
@@ -1065,7 +1065,7 @@ export function startTelegramBot(deps: BotDeps): () => void {
         return true;
       }
       const authorized = await financeUser(chatId);
-      if (!authorized || authorized.id !== session.userId || !await siteFinanceAllowed(session.projectId, await people.permissionsForUser(authorized.id))) {
+      if (!authorized || authorized.id !== session.userId || (session.projectId && !await siteFinanceAllowed(session.projectId, await people.permissionsForUser(authorized.id)))) {
         financeSessions.delete(chatId);
         await sendFinance(chatId, "Право на операции через Telegram отозвано. Транзакция не проведена.");
         return true;
