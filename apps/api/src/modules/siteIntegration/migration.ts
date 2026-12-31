@@ -213,4 +213,24 @@ CREATE TRIGGER site_integration_inbox_request_immutable BEFORE UPDATE ON site_in
     (OLD.source, OLD.environment, OLD.external_order_id, OLD.raw_payload, OLD.raw_body, OLD.payload_digest)
     IS DISTINCT FROM (NEW.source, NEW.environment, NEW.external_order_id, NEW.raw_payload, NEW.raw_body, NEW.payload_digest)
   ) EXECUTE FUNCTION site_integration.reject_snapshot_mutation();
+
+-- R5 review. A dismissed order keeps its last status; only orders waiting for a
+-- person can be dismissed, and workers never claim those.
+ALTER TABLE site_integration.inbox ADD COLUMN IF NOT EXISTS dismissed_at timestamptz;
+CREATE TABLE IF NOT EXISTS site_integration.review_actions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  inbox_id uuid NOT NULL REFERENCES site_integration.inbox(id),
+  action text NOT NULL CHECK (action IN ('retry','dismiss')),
+  actor_id uuid NOT NULL,
+  previous_status text NOT NULL,
+  previous_error text,
+  previous_reasons text[] NOT NULL DEFAULT '{}',
+  reason text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CHECK (action <> 'dismiss' OR (reason IS NOT NULL AND btrim(reason) <> ''))
+);
+CREATE INDEX IF NOT EXISTS site_integration_review_actions_inbox_idx ON site_integration.review_actions(inbox_id, created_at);
+DROP TRIGGER IF EXISTS site_integration_review_action_immutable ON site_integration.review_actions;
+CREATE TRIGGER site_integration_review_action_immutable BEFORE UPDATE OR DELETE ON site_integration.review_actions
+  FOR EACH ROW EXECUTE FUNCTION site_integration.reject_snapshot_mutation();
 `;

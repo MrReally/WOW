@@ -9,6 +9,33 @@ export interface ClientDTO {
   createdAt: ISODateTime;
 }
 
+/** Shown instead of the real name of a client created by a site order. */
+export const SITE_CLIENT_LABEL = "Клиент с сайта";
+
+/** Who is reading. Only records that came from the site depend on it. */
+export interface ProjectViewer {
+  userId: ID;
+  /** Existing "sees every project" rule: projects.manage or projects.reservation.manage. */
+  seesAll: boolean;
+  /** Holds siteOrders.view. */
+  siteOrders: boolean;
+}
+
+export type ProjectRecordKind =
+  | "reservation" | "kitReservation" | "timing" | "task" | "checklistItem" | "role" | "assignment"
+  | "reminder" | "contractorItem" | "contractorOrder" | "problem";
+
+/** What a site order asked for. Never a booking and never priced. */
+export interface RequestedEquipmentItemDTO {
+  id: ID;
+  siteLineId: string;
+  targetKind: "own_model" | "contractor_catalog";
+  targetId: ID;
+  contractorId: ID | null;
+  siteQuantity: number;
+  requestedQuantity: number;
+}
+
 export interface CreateClientInput {
   name: string;
   contacts?: string | null;
@@ -810,7 +837,25 @@ export interface ProjectsService {
   /** Re-renders stored display names after the global naming template changes. */
   refreshProjectNames(): Promise<void>;
   // Clients
+  /** Clients created by site orders are masked here, so callers without a viewer cannot leak them. */
   listClients(): Promise<ClientDTO[]>;
+  /**
+   * Real site clients need siteOrders.view plus project access. Someone assigned
+   * to the project without it gets the masked row; everyone else gets no row.
+   */
+  listClientsForViewer(viewer: ProjectViewer): Promise<ClientDTO[]>;
+  /** Site-origin projects this viewer must not see; optionally limited to one project. */
+  hiddenSiteProjectIds(viewer: ProjectViewer, projectId?: ID): Promise<ID[]>;
+  /** The project's client was created by a site order and this viewer only gets the neutral label. */
+  isSiteClientMasked(viewer: ProjectViewer, projectId: ID): Promise<boolean>;
+  /** A site-created client for whom listClientsForViewer gives this viewer no row. */
+  isSiteClientHidden(viewer: ProjectViewer, clientId: ID): Promise<boolean>;
+  /** Owning project of a record that is addressed by its own ID. */
+  findRecordProjectId(kind: ProjectRecordKind, id: ID): Promise<ID | null>;
+  /** Whether the template, or any project of the series, comes from the site and this viewer lacks siteOrders.view or access to it. */
+  hiddenSiteSeries(viewer: ProjectViewer, seriesId: ID): Promise<{ template: boolean; any: boolean }>;
+  listRequestedEquipment(projectId: ID): Promise<RequestedEquipmentItemDTO[]>;
+  findProjectIdBySiteImport(sourceImportId: ID): Promise<ID | null>;
   createClient(input: CreateClientInput): Promise<ClientDTO>;
 
   // Projects
@@ -824,7 +869,7 @@ export interface ProjectsService {
   importSiteDraft(input: ImportSiteDraftInput): Promise<ImportSiteDraftResult>;
   /** Read-only list: never advances status or generates recurring projects. */
   listProjectsReadOnly(userId?: ID): Promise<ProjectDTO[]>;
-  listProjectsPageReadOnly(filter: { userId?: ID; limit: number; cursor?: ID; status?: ProjectStatus; statuses?: ProjectStatus[]; from?: ISODateTime; to?: ISODateTime; q?: string; venueIds?: ID[]; sort?: "dateDesc" | "dateAsc" | "nameAsc" | "nameDesc" }): Promise<{ items: ProjectDTO[]; nextCursor: ID | null; total: number }>;
+  listProjectsPageReadOnly(filter: { userId?: ID; viewer?: ProjectViewer; limit: number; cursor?: ID; status?: ProjectStatus; statuses?: ProjectStatus[]; from?: ISODateTime; to?: ISODateTime; q?: string; venueIds?: ID[]; sort?: "dateDesc" | "dateAsc" | "nameAsc" | "nameDesc" }): Promise<{ items: ProjectDTO[]; nextCursor: ID | null; total: number }>;
   getProjectReadOnly(id: ID, userId?: ID): Promise<ProjectDTO | null>;
   /** Reads stored problems without synchronizing reservation state. */
   listProblemsReadOnly(): Promise<Problem[]>;

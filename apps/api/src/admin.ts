@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
+import type { AuthContext } from "@sever/contracts";
 import type { RouteContext } from "./core/module.js";
 import { requirePermission } from "./core/auth.js";
 import { AppError, BadRequest, Conflict, Forbidden } from "./core/errors.js";
@@ -30,6 +31,11 @@ function dataResetStatus() {
 // the composition layer because only the host knows the whole graph.
 export function registerAdminRoutes(app: FastifyInstance, ctx: RouteContext, wiring: Wiring): void {
   let restoreRunning = false;
+  /** A dump holds the signed site orders with customer contacts, so once any exist only the owner may take one. */
+  const requireBackupAccess = async (auth: AuthContext) => {
+    requirePermission(auth, "data.backup");
+    if (!auth.isOwner && await wiring.siteIntegration.service.hasStoredOrders()) throw Forbidden("backup with site orders is available to the owner only");
+  };
 
   app.get("/api/admin/backup-status", async (req) => {
     const auth = await ctx.auth(req);
@@ -46,7 +52,7 @@ export function registerAdminRoutes(app: FastifyInstance, ctx: RouteContext, wir
 
   app.get("/api/admin/backup", async (req, reply) => {
     const auth = await ctx.auth(req);
-    requirePermission(auth, "data.backup");
+    await requireBackupAccess(auth);
     const tools = await databaseToolsStatus();
     if (!tools.available) throw new AppError("backup_unavailable", "На сервере не установлены PostgreSQL backup tools", 503);
     const backup = await createDatabaseBackup();
@@ -61,7 +67,7 @@ export function registerAdminRoutes(app: FastifyInstance, ctx: RouteContext, wir
 
   app.post("/api/admin/backup/telegram", async (req) => {
     const auth = await ctx.auth(req);
-    requirePermission(auth, "data.backup");
+    await requireBackupAccess(auth);
     if (!auth.telegramId) throw BadRequest("К аккаунту не привязан Telegram");
     const tools = await databaseToolsStatus();
     if (!tools.available) throw new AppError("backup_unavailable", "На сервере не установлены PostgreSQL backup tools", 503);

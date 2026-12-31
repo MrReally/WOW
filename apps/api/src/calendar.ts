@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import type { Projects } from "@sever/contracts";
 import type { RouteContext } from "./core/module.js";
 import type { Wiring } from "./registry.js";
-import { requirePermission } from "./core/auth.js";
+import { projectViewer, requirePermission } from "./core/auth.js";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const ymd = (iso: string) => {
@@ -47,11 +47,16 @@ function eventBlock(input: { uid: string; summary: string; description: string; 
   return lines.join("\r\n");
 }
 
-async function calendarFor(userId: string, wiring: Wiring, includeAll = false): Promise<string> {
-  const [projects, clients] = await Promise.all([
+/** With a viewer the feed covers every project that viewer may see; without one, only own projects. */
+async function calendarFor(userId: string, wiring: Wiring, allFor?: Projects.ProjectViewer): Promise<string> {
+  const includeAll = !!allFor;
+  // Feeds leave the app through a link, so site clients stay masked for everyone.
+  const [listed, clients, hidden] = await Promise.all([
     includeAll ? wiring.projects.service.listProjects() : wiring.projects.service.listProjectsForUser(userId),
     wiring.projects.service.listClients(),
+    allFor ? wiring.projects.service.hiddenSiteProjectIds(allFor) : Promise.resolve<string[]>([]),
   ]);
+  const projects = listed.filter(project => !hidden.includes(project.id));
   const clientName = (project: Projects.ProjectDTO) => clients.find((c) => c.id === project.clientId)?.name ?? "—";
   const events: string[] = [];
   for (const project of projects) {
@@ -124,7 +129,7 @@ export function registerCalendarRoutes(app: FastifyInstance, ctx: RouteContext, 
     if (!permissions.includes("projects.timing.viewAll") && !permissions.includes("projects.manage") && !permissions.includes("roles.manage")) {
       return reply.status(404).send("not found");
     }
-    const body = await calendarFor(user.id, wiring, true);
+    const body = await calendarFor(user.id, wiring, projectViewer(user.id, permissions));
     return reply
       .header("Content-Type", "text/calendar; charset=utf-8")
       .header("Cache-Control", "no-store")

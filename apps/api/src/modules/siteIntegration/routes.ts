@@ -60,7 +60,7 @@ function boundedRawBody(request: RawRequest, payload: NodeJS.ReadableStream): Tr
   });
 }
 
-export function registerSiteIntegrationRoutes(app: FastifyInstance, service: ReturnType<typeof createSiteIntegrationService>): void {
+export function registerSiteIntegrationRoutes(app: FastifyInstance, service: Pick<ReturnType<typeof createSiteIntegrationService>, "receiveWebhook">): void {
   app.post("/api/integrations/site/webhook", {
     bodyLimit: MAX_BODY_BYTES,
     onRequest: (request, reply, done) => {

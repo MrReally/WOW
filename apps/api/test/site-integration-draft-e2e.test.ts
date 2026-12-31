@@ -109,7 +109,7 @@ describe.sequential("R4 signed order to draft project", () => {
 
     const [projectId] = await drafts(id);
     expect(await row(id)).toMatchObject({ status: "imported", phase: "import", attempts: 1, import_attempts: 1, import_id: id, project_id: projectId, last_error: null, lease_token: null });
-    expect(await projects.service.getProject(projectId!)).toMatchObject({ status: "draft", startsAt: "2030-05-10T08:00:00.000Z", rentalDays: 2, sourceImportId: id });
+    expect(await projects.service.getProject(projectId!)).toMatchObject({ status: "draft", baseName: `Заказ с сайта ${id.slice(0, 8)}`, startsAt: "2030-05-10T08:00:00.000Z", rentalDays: 2, sourceImportId: id });
     const after = await allCounts();
     const changed = Object.fromEntries(Object.keys(after).filter(name => after[name] !== before[name]).map(name => [name, after[name]! - before[name]!]));
     expect(changed).toEqual({

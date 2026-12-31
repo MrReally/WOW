@@ -123,7 +123,7 @@ function assertApprovedMappings(items: SiteItem[], mappings: Map<string, Publish
 }
 
 /** The webhook has no line IDs; position plus product is stable because the signed body is. */
-const lineId = (index: number, siteProductId: string) => `${index + 1}:${siteProductId}`;
+export const lineId = (index: number, siteProductId: string) => `${index + 1}:${siteProductId}`;
 
 function planQuote({ items, rental, totals }: SiteWebhookPayloadDTO): SiteImportPlan["quote"] {
   if (!Number.isInteger(rental.days) || rental.days < 1 || rental.days > 3_650) review("invalid_quote", "invalid_rental_days");

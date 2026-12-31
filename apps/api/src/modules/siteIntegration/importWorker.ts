@@ -1,10 +1,9 @@
-import { createHash } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import type { Projects } from "@sever/contracts";
-import { parseSiteWebhookPayload, type SiteWebhookPayloadDTO } from "@sever/contracts/site-integration";
 import { AppError } from "../../core/errors.js";
 import { canonicalDigest } from "./canonicalJson.js";
 import { buildSiteImportPlan, loadPublishedMappings, SiteReviewError, type SiteImportPlan } from "./importPlan.js";
+import { readSignedOrder } from "./signedOrder.js";
 import { createLeasedInboxWorker, PermanentSiteWorkerError, StaleSiteLeaseError, type ClaimedInbox, type SitePhaseOutcome, type SiteWorkerOptions } from "./worker.js";
 
 export type SiteImportTarget = Pick<Projects.SiteDraftEquipmentInput, "targetKind" | "targetId" | "contractorId">;
@@ -14,22 +13,6 @@ export interface SiteImportDependencies {
   importDraft(input: Projects.ImportSiteDraftInput): Promise<Projects.ImportSiteDraftResult>;
   /** True when every target still exists, is not archived and belongs to its contractor. */
   targetsAvailable(targets: SiteImportTarget[]): Promise<boolean>;
-}
-
-interface RequestRow { environment: string; external_order_id: string; raw_body: Buffer | null; payload_digest: string | null }
-
-/** Reads the order from the signed bytes, not from the queryable JSONB copy. */
-async function readSignedOrder(db: Pool, inboxId: string): Promise<SiteWebhookPayloadDTO> {
-  const row = (await db.query<RequestRow>(
-    "SELECT environment, external_order_id, raw_body, payload_digest FROM site_integration.inbox WHERE id=$1", [inboxId])).rows[0];
-  if (!row) throw new PermanentSiteWorkerError("inbox_row_missing");
-  if (!row.raw_body || !row.payload_digest) throw new SiteReviewError("manual_review_required", "signed_body_unavailable");
-  if (createHash("sha256").update(row.raw_body).digest("hex") !== row.payload_digest) throw new PermanentSiteWorkerError("signed_body_digest_mismatch");
-  let payload: SiteWebhookPayloadDTO;
-  try { payload = parseSiteWebhookPayload(JSON.parse(row.raw_body.toString("utf8"))); }
-  catch { throw new PermanentSiteWorkerError("invalid_payload"); }
-  if (payload.id !== row.external_order_id || payload.source !== row.environment) throw new PermanentSiteWorkerError("inbox_identity_mismatch");
-  return payload;
 }
 
 /**

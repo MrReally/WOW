@@ -3,6 +3,8 @@ import type { Pool } from "pg";
 import { siteIntegrationMigration } from "./migration.js";
 import { importApprovedSiteMappings } from "./importApprovedMappings.js";
 import { createSiteImportWorker, type SiteImportDependencies } from "./importWorker.js";
+import { createSiteOrderReview, type SiteReviewDependencies } from "./review.js";
+import { registerSiteOrderRoutes, type SiteOrderProjectReader } from "./reviewRoutes.js";
 import { registerSiteIntegrationRoutes } from "./routes.js";
 import { createSiteIntegrationService } from "./service.js";
 import { createSiteIntegrationWorker, createSitePreflightHandler, type SiteWorkerOptions } from "./worker.js";
@@ -15,9 +17,12 @@ export interface SiteIntegrationModuleService extends ReturnType<typeof createSi
   createImportWorker(options?: SiteWorkerOptions): ReturnType<typeof createSiteImportWorker>;
 }
 
-export function createSiteIntegrationModule(db: Pool, dependencies: SiteImportDependencies): SeverModule<SiteIntegrationModuleService> {
+export type SiteIntegrationDependencies = SiteImportDependencies & SiteReviewDependencies & { readProject: SiteOrderProjectReader };
+
+export function createSiteIntegrationModule(db: Pool, dependencies: SiteIntegrationDependencies): SeverModule<SiteIntegrationModuleService> {
   const receiver = createSiteIntegrationService(db);
   const preflight = createSitePreflightHandler(db);
+  const review = createSiteOrderReview(db, dependencies);
   return {
     name: "siteIntegration",
     migration: siteIntegrationMigration,
@@ -27,6 +32,9 @@ export function createSiteIntegrationModule(db: Pool, dependencies: SiteImportDe
       createWorker: options => createSiteIntegrationWorker(db, preflight, options),
       createImportWorker: options => createSiteImportWorker(db, dependencies, options),
     },
-    registerRoutes: app => registerSiteIntegrationRoutes(app, receiver),
+    registerRoutes: (app, ctx) => {
+      registerSiteIntegrationRoutes(app, receiver);
+      registerSiteOrderRoutes(app, ctx, review, dependencies.readProject);
+    },
   };
 }

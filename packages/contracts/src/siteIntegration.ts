@@ -188,6 +188,85 @@ export function parseSiteWebhookPayload(value: unknown): SiteWebhookPayloadDTO {
   };
 }
 
+// ── Site order review (R5) ───────────────────────────────────────────────────
+
+export const SITE_ORDER_LIST_STATES = ["attention", "waiting", "imported", "dismissed"] as const;
+/** attention: a person has to look; waiting: the workers will continue on their own. */
+export type SiteOrderListState = (typeof SITE_ORDER_LIST_STATES)[number];
+
+export interface SiteOrderSummaryDTO {
+  /** False outside the isolated test database: the queue does not exist there. */
+  enabled: boolean;
+  needsAttention: number;
+}
+
+export interface SiteOrderListItemDTO {
+  id: ID;
+  externalOrderId: string;
+  state: SiteOrderListState;
+  status: SiteImportStatus;
+  /** Stable diagnostic code, never an internal error message. */
+  code: string | null;
+  /** Read from the verified signed request; null when it is missing or damaged. */
+  summary: { customerName: string; itemCount: number; rentalStart: string; rentalEnd: string } | null;
+  projectId: ID | null;
+  receivedAt: ISODateTime;
+}
+
+export interface SiteOrderPageDTO { items: SiteOrderListItemDTO[]; nextCursor: ID | null }
+
+/** The site's own calculation exactly as signed: neither an estimate nor an invoice. */
+export interface SiteOrderQuoteDTO {
+  currency: "EUR";
+  /** One priced line per ordered site product, even when it maps to several models. */
+  lines: { lineId: string; name: { sr: string; ru: string; en: string }; quantity: number; unitDailyPrice: number }[];
+  perDay: number;
+  rentalDays: number;
+  discountPercent: number;
+  total: number;
+  /** True: read from the immutable snapshot frozen for import. False: signed by the site, not checked by SEVER. */
+  verified: boolean;
+}
+
+export interface SiteOrderRequestedItemDTO {
+  id: ID;
+  lineId: string;
+  targetKind: "own_model" | "contractor_catalog";
+  name: string | null;
+  contractorName: string | null;
+  siteQuantity: number;
+  requestedQuantity: number;
+}
+
+/** Customer data read from the signed request, not from any later copy. */
+export interface SiteOrderSourceDTO {
+  createdAt: ISODateTime;
+  lang: "sr" | "ru" | "en";
+  customer: SiteWebhookPayloadDTO["customer"];
+  delivery: SiteWebhookPayloadDTO["delivery"];
+  rental: { start: string; end: string; pickupTime: string; returnTime: string; days: number };
+  items: { lineId: string; name: { sr: string; ru: string; en: string }; quantity: number }[];
+}
+
+export interface SiteOrderDetailDTO {
+  id: ID;
+  externalOrderId: string;
+  state: SiteOrderListState;
+  status: SiteImportStatus;
+  receivedAt: ISODateTime;
+  projectId: ID | null;
+  /** Null when the signed request is missing or damaged. */
+  source: SiteOrderSourceDTO | null;
+  quote: SiteOrderQuoteDTO | null;
+  /** The caller lacks finance.view; quote is null for that reason. */
+  quoteHidden: boolean;
+  requestedEquipment: SiteOrderRequestedItemDTO[];
+  review: { code: string | null; reasons: SiteReviewReason[]; canRetry: boolean; canDismiss: boolean };
+  history: { action: "retry" | "dismiss"; at: ISODateTime; reason: string | null }[];
+  /** Opaque; send it back unchanged with an action. */
+  version: string;
+}
+
 export interface ClientContactIdentityDTO {
   id: ID;
   clientId: ID;

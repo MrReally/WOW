@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import type { FastifyRequest } from "fastify";
-import type { AuthContext, Permission, People } from "@sever/contracts";
+import type { AuthContext, Permission, People, Projects } from "@sever/contracts";
 import { ALL_PERMISSIONS } from "@sever/contracts";
 import { env } from "../env.js";
 import { Unauthorized, Forbidden } from "./errors.js";
@@ -100,6 +100,15 @@ export function requirePermission(ctx: AuthContext, ...perms: Permission[]): voi
   if (!perms.some((p) => ctx.permissions.includes(p))) {
     throw Forbidden(`нет прав: ${perms.join(" / ")}`);
   }
+}
+
+/** Viewer for site-origin projects and clients, for sessions, calendar links and the bot alike. */
+export function projectViewer(userId: string, permissions: readonly string[]): Projects.ProjectViewer {
+  return {
+    userId,
+    seesAll: permissions.includes("projects.manage") || permissions.includes("projects.reservation.manage"),
+    siteOrders: permissions.includes("siteOrders.view"),
+  };
 }
 
 /** Operations global project access mirrors the project list / warehouse managers. */

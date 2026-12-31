@@ -1,5 +1,6 @@
 import { env } from "../env.js";
 import { formatDateTimeValue, projectRentalDays, type AppSettings, type Equipment, type Finance, type People, type Projects } from "@sever/contracts";
+import { projectViewer } from "./auth.js";
 import { evaluateTelegramAmount } from "./telegramFinance.js";
 
 // Minimal Telegram bot via long polling (getUpdates) — works without a public
@@ -1119,7 +1120,9 @@ export function startTelegramBot(deps: BotDeps): () => void {
     permissions.includes("projects.manage") || permissions.includes("projects.reservation.manage");
   const visibleProjects = async (userId: string, permissions: readonly string[]) => {
     if (!projects) return [];
-    return canSeeAllProjects(permissions) ? projects.listProjects() : projects.listProjectsForUser(userId);
+    if (!canSeeAllProjects(permissions)) return projects.listProjectsForUser(userId);
+    const [all, hidden] = await Promise.all([projects.listProjects(), projects.hiddenSiteProjectIds(projectViewer(userId, permissions))]);
+    return all.filter(project => !hidden.includes(project.id));
   };
   const projectDate = (value: string | null) => value ? value.slice(0, 10).split("-").reverse().join(".") : "без даты";
   const statusLabel = (status: Projects.ProjectStatus) => ({

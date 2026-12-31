@@ -28,7 +28,7 @@ async function matchClient(client: Sql, input: Projects.ImportSiteDraftInput["cl
 }
 
 async function createClient(client: Sql, input: Projects.ImportSiteDraftInput["client"]): Promise<string> {
-  const row = await one<{ id: string }>(client, `INSERT INTO projects.clients (name, contacts) VALUES ($1,$2) RETURNING id`, [input.name, input.contacts || null]);
+  const row = await one<{ id: string }>(client, `INSERT INTO projects.clients (name, contacts, site_origin) VALUES ($1,$2,true) RETURNING id`, [input.name, input.contacts || null]);
   for (const [type, identity] of [["phone", input.phone], ["instagram", input.instagram]] as const) {
     if (identity) await query(client,
       `INSERT INTO projects.client_contact_identities (client_id, identity_type, normalized_value, original_value) VALUES ($1,$2,$3,$4)`,
@@ -36,6 +36,12 @@ async function createClient(client: Sql, input: Projects.ImportSiteDraftInput["c
   }
   return row!.id;
 }
+
+/**
+ * The planned name holds the site's own order ID, which is untrusted text and
+ * may contain personal data. It stays in the frozen plan and is never used here.
+ */
+export const siteDraftName = (sourceImportId: string) => `Заказ с сайта ${sourceImportId.slice(0, 8)}`;
 
 /**
  * One transaction: either the client, identities, draft and all requested
@@ -73,7 +79,7 @@ export async function importSiteDraft(input: Projects.ImportSiteDraftInput, disp
          (name, base_name, client_id, status, starts_at, ends_at, rental_days, service_mode, dry_rental,
           source_import_id, source_import_environment, source_import_digest)
        VALUES ($1,$2,$3,'draft',$4,$5,$6,$7,true,$8,$9,$10) RETURNING id`,
-      [displayName, input.name, clientId, input.startsAt, input.endsAt, input.rentalDays, input.serviceMode,
+      [displayName, siteDraftName(input.sourceImportId), clientId, input.startsAt, input.endsAt, input.rentalDays, input.serviceMode,
         input.sourceImportId, input.environment, input.digest]);
     for (const row of input.equipment) {
       await query(client,

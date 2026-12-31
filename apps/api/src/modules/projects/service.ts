@@ -6,7 +6,8 @@ import { projectRentalDays, DEFAULT_DATE_TIME_SETTINGS, DEFAULT_PROJECT_NAME_TEM
 import { one, query, tx, type Sql } from "../../core/db.js";
 import { NotFound, BadRequest, Conflict } from "../../core/errors.js";
 import { peakBookedQuantity } from "./reservationAvailability.js";
-import { importSiteDraft } from "./siteDraft.js";
+import { createSiteAccess, titleClientName, visibleSiteProjectSql } from "./siteAccess.js";
+import { importSiteDraft, siteDraftName } from "./siteDraft.js";
 
 function assertRange(startsAt: string | null, endsAt: string | null) {
   if (startsAt === null && endsAt === null) return;
@@ -21,6 +22,7 @@ interface ClientRow {
   id: string;
   name: string;
   contacts: string | null;
+  site_origin: boolean;
   created_at: Date;
 }
 interface ProjectRow {
@@ -837,15 +839,12 @@ export function createProjectsService(
       const rows = await query<ProjectRow>(db, `SELECT * FROM projects.projects`);
       for (const row of rows) {
         const client = await one<ClientRow>(db, `SELECT * FROM projects.clients WHERE id=$1`, [row.client_id]);
-        const name = await renderedProjectName(row.base_name ?? row.name, client?.name ?? "", row.venue_id, row.starts_at?.toISOString() ?? null, row.ends_at?.toISOString() ?? null);
+        const name = await renderedProjectName(row.base_name ?? row.name, titleClientName(client, !!row.source_import_id), row.venue_id, row.starts_at?.toISOString() ?? null, row.ends_at?.toISOString() ?? null);
         await query(db, `UPDATE projects.projects SET name=$2 WHERE id=$1`, [row.id, name]);
       }
     },
     // ── Clients ──
-    async listClients() {
-      const rows = await query<ClientRow>(db, `SELECT * FROM projects.clients ORDER BY name`);
-      return rows.map(clientDTO);
-    },
+    ...createSiteAccess(db),
     async createClient(input) {
       const row = await one<ClientRow>(
         db,
@@ -876,6 +875,7 @@ export function createProjectsService(
       const conditions: string[] = [];
       const add = (sql: (n: number) => string, value: unknown) => { params.push(value); conditions.push(sql(params.length)); };
       if (filter.userId) add(n => `EXISTS (SELECT 1 FROM projects.assignments a WHERE a.project_id=p.id AND a.user_id=$${n} AND a.status IN ('added','accepted'))`, filter.userId);
+      if (filter.viewer && visibleSiteProjectSql(filter.viewer, "")) add(n => visibleSiteProjectSql(filter.viewer!, `$${n}`)!, filter.viewer.userId);
       if (filter.status) add(n => `p.status=$${n}`, filter.status);
       if (filter.statuses?.length) add(n => `p.status=ANY($${n}::text[])`, filter.statuses);
       if (filter.from) add(n => `p.ends_at >= $${n}::timestamptz`, filter.from);
@@ -884,7 +884,7 @@ export function createProjectsService(
         params.push(filter.q);
         const searchIndex = params.length;
         params.push(filter.venueIds ?? []);
-        conditions.push(`(p.name ILIKE '%' || $${searchIndex} || '%' OR EXISTS (SELECT 1 FROM projects.clients c WHERE c.id=p.client_id AND c.name ILIKE '%' || $${searchIndex} || '%') OR p.venue_id=ANY($${params.length}::uuid[]) OR to_char(p.starts_at AT TIME ZONE 'Europe/Belgrade', 'DD.MM.YYYY') ILIKE '%' || $${searchIndex} || '%' OR to_char(p.ends_at AT TIME ZONE 'Europe/Belgrade', 'DD.MM.YYYY') ILIKE '%' || $${searchIndex} || '%' OR to_char(p.starts_at AT TIME ZONE 'Europe/Belgrade', 'YYYY-MM-DD') ILIKE '%' || $${searchIndex} || '%' OR to_char(p.ends_at AT TIME ZONE 'Europe/Belgrade', 'YYYY-MM-DD') ILIKE '%' || $${searchIndex} || '%')`);
+        conditions.push(`(p.name ILIKE '%' || $${searchIndex} || '%' OR EXISTS (SELECT 1 FROM projects.clients c WHERE c.id=p.client_id AND (${filter.viewer?.siteOrders ? "TRUE" : "NOT c.site_origin"}) AND c.name ILIKE '%' || $${searchIndex} || '%') OR p.venue_id=ANY($${params.length}::uuid[]) OR to_char(p.starts_at AT TIME ZONE 'Europe/Belgrade', 'DD.MM.YYYY') ILIKE '%' || $${searchIndex} || '%' OR to_char(p.ends_at AT TIME ZONE 'Europe/Belgrade', 'DD.MM.YYYY') ILIKE '%' || $${searchIndex} || '%' OR to_char(p.starts_at AT TIME ZONE 'Europe/Belgrade', 'YYYY-MM-DD') ILIKE '%' || $${searchIndex} || '%' OR to_char(p.ends_at AT TIME ZONE 'Europe/Belgrade', 'YYYY-MM-DD') ILIKE '%' || $${searchIndex} || '%')`);
       }
       const base = conditions.length ? conditions.join(" AND ") : "TRUE";
       const total = await one<{ count: string }>(db, `SELECT count(*)::text AS count FROM projects.projects p WHERE ${base}`, params);
@@ -927,7 +927,7 @@ export function createProjectsService(
       const client = await one<ClientRow>(db, `SELECT * FROM projects.clients WHERE id=$1`, [input.clientId]);
       if (!client) throw NotFound("client", input.clientId);
       const baseName = input.name.trim();
-      const name = await renderedProjectName(baseName, client.name, input.venueId ?? null, startsAt, endsAt);
+      const name = await renderedProjectName(baseName, titleClientName(client), input.venueId ?? null, startsAt, endsAt);
       const row = await one<ProjectRow>(
         db,
         `INSERT INTO projects.projects (name, base_name, client_id, venue_id, starts_at, ends_at, rental_days, dress_code_option_id, dress_code_label, dress_code_uniform, finance_tracked, service_mode, dry_rental, note)
@@ -938,7 +938,7 @@ export function createProjectsService(
     },
     async importSiteDraft(input) {
       assertRange(input.startsAt, input.endsAt);
-      return importSiteDraft(input, await renderedProjectName(input.name, input.client.name, null, input.startsAt, input.endsAt));
+      return importSiteDraft(input, await renderedProjectName(siteDraftName(input.sourceImportId), titleClientName(null, true), null, input.startsAt, input.endsAt));
     },
     async duplicateProject(id, input) {
       assertRange(input.startsAt, input.endsAt);
@@ -946,7 +946,7 @@ export function createProjectsService(
       if (!source) throw NotFound("project", id);
       const sourceClient = await one<ClientRow>(db, `SELECT * FROM projects.clients WHERE id=$1`, [source.client_id]);
       const baseName = input.name.trim();
-      const name = await renderedProjectName(baseName, sourceClient?.name ?? "", source.venue_id, input.startsAt, input.endsAt);
+      const name = await renderedProjectName(baseName, titleClientName(sourceClient, !!source.source_import_id), source.venue_id, input.startsAt, input.endsAt);
       let created: ProjectRow | null = null;
       const sourceRefMap: Record<string, string> = {};
       await tx(async (client) => {
@@ -1225,7 +1225,7 @@ export function createProjectsService(
       const venueId = input.venueId === undefined ? existing.venueId : input.venueId;
       const client = await one<ClientRow>(db, `SELECT * FROM projects.clients WHERE id=$1`, [clientId]);
       const baseName = (input.name ?? existing.baseName).trim();
-      const name = await renderedProjectName(baseName, client?.name ?? "", venueId, startsAt, endsAt);
+      const name = await renderedProjectName(baseName, titleClientName(client, !!existing.sourceImportId), venueId, startsAt, endsAt);
       const serviceMode = input.serviceMode ?? (input.dryRental === undefined ? existing.serviceMode : input.dryRental ? "dry_rental_pickup" : "full_service");
       const rentalDays = input.rentalDays ?? existing.rentalDays ?? 1;
       if (!Number.isInteger(rentalDays) || rentalDays < 1) throw BadRequest("период аренды должен быть положительным числом дней");

@@ -25,6 +25,7 @@ describe("calendar subscriptions", () => {
         listProjects: async () => [project],
         listProjectsForUser: async () => [project],
         listClients: async () => [{ id: "client-1", name: "Client" }],
+        hiddenSiteProjectIds: async () => [],
         listTimings: async () => [{
           id: "timing-1", title: "Soundcheck",
           startsAt: "2026-10-01T11:00:00.000Z",

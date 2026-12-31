@@ -1,10 +1,10 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import type { Projects } from "@sever/contracts";
+import type { AuthContext, Projects } from "@sever/contracts";
 import { queryAvailability, type StockBreakdownLoader } from "./availabilityQuery.js";
 import { OPERATION_UNIT_MARK_STATUSES, PROJECT_CHECKLIST_GROUPS, PROJECT_STATUSES, PROJECT_TASK_STATUSES } from "@sever/contracts";
 import type { RouteContext } from "../../core/module.js";
-import { requirePermission, canSeeAllOperationsProjects } from "../../core/auth.js";
+import { requirePermission, canSeeAllOperationsProjects, projectViewer } from "../../core/auth.js";
 import { BadRequest, NotFound } from "../../core/errors.js";
 
 const clientSchema = z.object({
@@ -215,10 +215,16 @@ export function registerProjectsRoutes(
     project && !canView ? { ...project, note: null } : project;
   const visibleProjectNotes = (projects: Projects.ProjectDTO[], canView: boolean) =>
     canView ? projects : projects.map((project) => ({ ...project, note: null }));
+  // Unscoped lists drop site-origin projects the caller may not see; lists of the
+  // caller's own assignments contain only visible ones already.
+  const withoutHidden = async (auth: AuthContext, projects: Projects.ProjectDTO[]) => {
+    const hidden = new Set(await service.hiddenSiteProjectIds(projectViewer(auth.userId, auth.permissions)));
+    return hidden.size ? projects.filter(project => !hidden.has(project.id)) : projects;
+  };
   // ── Clients ──
   app.get("/api/clients", async (req) => {
-    await ctx.auth(req);
-    return service.listClients();
+    const auth = await ctx.auth(req);
+    return service.listClientsForViewer(projectViewer(auth.userId, auth.permissions));
   });
   app.post("/api/clients", async (req) => {
     const auth = await ctx.auth(req);
@@ -235,7 +241,7 @@ export function registerProjectsRoutes(
       const seesAll = auth.permissions.includes("projects.manage") || auth.permissions.includes("projects.reservation.manage");
       const allMine = filter.mine === "true" && auth.isOwner && auth.operationsShowAllProjects;
       const scoped = !allMine && (filter.mine === "true" || !seesAll);
-      const result = await service.listProjectsPageReadOnly({ ...filter, ...(scoped ? { userId: auth.userId } : {}) } as Parameters<typeof service.listProjectsPageReadOnly>[0]);
+      const result = await service.listProjectsPageReadOnly({ ...filter, viewer: projectViewer(auth.userId, auth.permissions), ...(scoped ? { userId: auth.userId } : {}) } as Parameters<typeof service.listProjectsPageReadOnly>[0]);
       return { ...result, items: visibleProjectNotes(result.items, auth.permissions.includes("projects.note.view")) };
     });
     app.get<{ Params: { id: string } }>("/api/backoffice/projects/:id", async req => {
@@ -253,7 +259,8 @@ export function registerProjectsRoutes(
     const seesAll = auth.permissions.includes("projects.manage") || auth.permissions.includes("projects.reservation.manage");
     const allMine = req.query.mine === "true" && auth.isOwner && auth.operationsShowAllProjects;
     const scoped = !allMine && (req.query.mine === "true" || !seesAll);
-    return visibleProjectNotes(await service.listProjectsReadOnly(scoped ? auth.userId : undefined), auth.permissions.includes("projects.note.view"));
+    const projects = scoped ? await service.listProjectsReadOnly(auth.userId) : await withoutHidden(auth, await service.listProjectsReadOnly());
+    return visibleProjectNotes(projects, auth.permissions.includes("projects.note.view"));
   });
   app.get<{ Querystring: { status?: Projects.ProjectStatus; mine?: string } }>(
     "/api/projects",
@@ -263,12 +270,12 @@ export function registerProjectsRoutes(
       // (who issue/return gear and manage reservations) see all of them.
       const seesAll = auth.permissions.includes("projects.manage") || auth.permissions.includes("projects.reservation.manage");
       if (req.query.mine === "true" && auth.isOwner && auth.operationsShowAllProjects) {
-        return visibleProjectNotes(await service.listProjects({ status: req.query.status }), auth.permissions.includes("projects.note.view"));
+        return visibleProjectNotes(await withoutHidden(auth, await service.listProjects({ status: req.query.status })), auth.permissions.includes("projects.note.view"));
       }
       if (req.query.mine === "true" || !seesAll) {
         return visibleProjectNotes(await service.listProjectsForUser(auth.userId), auth.permissions.includes("projects.note.view"));
       }
-      return visibleProjectNotes(await service.listProjects({ status: req.query.status }), auth.permissions.includes("projects.note.view"));
+      return visibleProjectNotes(await withoutHidden(auth, await service.listProjects({ status: req.query.status })), auth.permissions.includes("projects.note.view"));
     }
   );
   app.get<{ Params: { id: string } }>("/api/projects/:id", async (req) => {
@@ -302,8 +309,8 @@ export function registerProjectsRoutes(
     return service.getProjectSeries(req.params.id);
   });
   app.get<{ Params: { id: string } }>("/api/project-series/:id/projects", async (req) => {
-    await ctx.auth(req);
-    return service.listProjectSeriesOccurrences(req.params.id);
+    const auth = await ctx.auth(req);
+    return withoutHidden(auth, await service.listProjectSeriesOccurrences(req.params.id));
   });
   app.patch<{ Params: { id: string } }>("/api/project-series/:id", async (req) => {
     const auth = await ctx.auth(req);
@@ -314,7 +321,7 @@ export function registerProjectsRoutes(
     const auth = await ctx.auth(req);
     requirePermission(auth, "projects.manage");
     const through = req.query.through ? z.string().datetime().parse(req.query.through) : undefined;
-    return service.generateProjectSeries(req.params.id, through);
+    return withoutHidden(auth, await service.generateProjectSeries(req.params.id, through));
   });
   app.post<{ Params: { id: string } }>("/api/project-series/:id/change-preview", async (req) => {
     const auth = await ctx.auth(req);

@@ -444,6 +444,25 @@ CREATE TABLE IF NOT EXISTS projects.client_contact_identities (
   UNIQUE(identity_type, normalized_value)
 );
 CREATE INDEX IF NOT EXISTS client_contact_identities_client_idx ON projects.client_contact_identities(client_id);
+-- Set only when a site import creates the client, so it survives deletion of the
+-- draft and never marks a reused legacy client. The upgrade runs once: rows that
+-- one import wrote together share the same transaction timestamp.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='projects' AND table_name='clients' AND column_name='site_origin') THEN
+    ALTER TABLE projects.clients ADD COLUMN site_origin boolean NOT NULL DEFAULT false;
+    UPDATE projects.clients c SET site_origin=true
+     WHERE EXISTS (SELECT 1 FROM projects.client_contact_identities i WHERE i.client_id=c.id AND i.created_at=c.created_at)
+        OR EXISTS (SELECT 1 FROM projects.projects p WHERE p.client_id=c.id AND p.source_import_id IS NOT NULL AND p.created_at=c.created_at);
+    -- Current titles of earlier drafts and their copies: the generated name held
+    -- the site's own order ID, the title template may have added the client name.
+    -- Only these two title columns change; series, previews and snapshots do not.
+    UPDATE projects.projects p SET name=title.value, base_name=title.value
+      FROM (SELECT id, CASE WHEN base_name LIKE 'Заказ с сайта %'
+                            THEN 'Заказ с сайта ' || left(COALESCE(source_import_id, id)::text, 8) ELSE base_name END AS value
+              FROM projects.projects) title
+     WHERE title.id=p.id AND (p.source_import_id IS NOT NULL OR EXISTS (SELECT 1 FROM projects.clients c WHERE c.id=p.client_id AND c.site_origin));
+  END IF;
+END $$;
 CREATE INDEX IF NOT EXISTS client_contact_identities_exact_lookup_idx
   ON projects.client_contact_identities(identity_type, normalized_value);
 

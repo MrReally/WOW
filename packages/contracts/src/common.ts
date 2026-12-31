@@ -54,6 +54,8 @@ export type Permission =
   | "projects.assignment.manage"
   | "projects.note.view"
   | "clients.manage"
+  | "siteOrders.view"
+  | "siteOrders.manage"
   | "finance.view"
   | "finance.manage"
   | "finance.manual_cost.reconcile"
@@ -129,6 +131,8 @@ export const PERMISSIONS: PermissionMeta[] = [
   { key: "projects.assignment.manage", group: "Планирование", label: "Назначать и приглашать людей на проект" },
   { key: "projects.note.view", group: "Планирование", label: "Видеть заметку по проекту" },
   { key: "clients.manage", group: "Планирование", label: "Управлять клиентами" },
+  { key: "siteOrders.view", group: "Планирование", label: "Видеть заявки с сайта и контакты их клиентов" },
+  { key: "siteOrders.manage", group: "Планирование", label: "Повторять и закрывать заявки с сайта" },
   { key: "finance.view", group: "Финансы", label: "Видеть финансы" },
   { key: "finance.manage", group: "Финансы", label: "Транзакции, счета, курсы" },
   { key: "finance.manual_cost.reconcile", group: "Финансы", label: "Подтверждать фактические расходы по смете" },

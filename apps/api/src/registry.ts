@@ -24,7 +24,8 @@ import { createAppSettingsModule } from "./modules/appSettings/index.js";
 import { createContractorsModule } from "./modules/contractors/index.js";
 import { createSuppliesModule } from "./modules/supplies/index.js";
 import { createSiteIntegrationModule } from "./modules/siteIntegration/index.js";
-import { createApexService } from "./modules/apex/service.js";
+import { createApexService, type ApexDeps } from "./modules/apex/service.js";
+import { forSiteViewer, registerSiteProjectGuard } from "./siteProjectGuard.js";
 import { registerApexRoutes } from "./modules/apex/routes.js";
 import { createBillingService } from "./modules/billing/service.js";
 import { registerBillingRoutes } from "./modules/billing/routes.js";
@@ -32,7 +33,7 @@ import { editTelegramMessage, sendTelegramDocument, sendTelegramMessage, sendTel
 import { formatDateTimeValue, formatDateValue, projectRentalDays, type AuthContext, type Notifications, type People, type Projects } from "@sever/contracts";
 import type { DomainEvent } from "./core/eventBus.js";
 import { BadRequest, Forbidden, NotFound } from "./core/errors.js";
-import { requirePermission } from "./core/auth.js";
+import { projectViewer, requirePermission } from "./core/auth.js";
 
 export function createModules(bus: EventBus = new EventBus()) {
   const people = createPeopleModule(pool, bus);
@@ -56,6 +57,8 @@ export function createModules(bus: EventBus = new EventBus()) {
   bus.on("app_settings.project_name_template.updated", async () => projects.service.refreshProjectNames());
   const authorizeFinanceProject = async (auth: AuthContext, projectId: string) => {
     if (!await projects.service.getProject(projectId)) throw NotFound("project", projectId);
+    // Transactions are addressed by their own ID, so the site rule is applied here as well.
+    if ((await projects.service.hiddenSiteProjectIds(projectViewer(auth.userId, auth.permissions), projectId)).length) throw NotFound("project", projectId);
     if (auth.permissions.some(p => p === "finance.view" || p === "finance.manage" || p === "projects.manage") || auth.operationsShowAllProjects) return;
     const assignments = await projects.service.listAssignments(projectId);
     if (!assignments.some(a => a.userId === auth.userId && (a.status === "added" || a.status === "accepted"))) throw Forbidden("Нет доступа к финансам этого проекта");
@@ -137,6 +140,17 @@ export function createModules(bus: EventBus = new EventBus()) {
       }));
       return found.every(Boolean);
     },
+    findProjectId: importId => projects.service.findProjectIdBySiteImport(importId),
+    requestedEquipment: projectId => projects.service.listRequestedEquipment(projectId),
+    readProject: (projectId, userId) => projects.service.getProjectReadOnly(projectId, userId),
+    targetName: async target => {
+      if (target.targetKind === "own_model") return { name: (await equipment.service.getModel(target.targetId))?.name ?? null, contractorName: null };
+      const [items, suppliers] = await Promise.all([contractors.service.listEquipment(), equipment.service.listContractors()]);
+      return {
+        name: items.find(item => item.id === target.targetId)?.name ?? null,
+        contractorName: suppliers.find(supplier => supplier.id === target.contractorId)?.name ?? null,
+      };
+    },
   });
   // A site draft is an unreviewed request, so nobody is notified about it until
   // a manager moves it out of draft.
@@ -153,7 +167,7 @@ export function createModules(bus: EventBus = new EventBus()) {
     people: people.service,
     venues: venues.service,
   });
-  const apex = createApexService({
+  const apexDeps: ApexDeps = {
     equipment: equipment.service,
     projects: { ...projects.service, contractorDebts: () => billing.contractorDebts() },
     finance: {
@@ -166,7 +180,9 @@ export function createModules(bus: EventBus = new EventBus()) {
     },
     people: people.service,
     venues: venues.service,
-  });
+  };
+  const apex = createApexService(apexDeps);
+  const apexFor = (viewer: Projects.ProjectViewer) => createApexService({ ...apexDeps, ...forSiteViewer(viewer, apexDeps) });
   // Keep legacy aggregate endpoints on the same economics as billing and Apex.
   finance.service.outstandingDebts = () => billing.outstandingClientDebts();
   finance.service.projectFinance = async (projectId) => {
@@ -1067,7 +1083,7 @@ export function createModules(bus: EventBus = new EventBus()) {
 
   const modules = [appSettings, people, equipment, contractors, projects, finance, venues, plans, notifications, catalog, supplies, operations, transport, audit, siteIntegration];
 
-  return { bus, appSettings, people, equipment, contractors, projects, finance, venues, plans, notifications, catalog, supplies, operations, transport, audit, siteIntegration, apex, billing, modules, authorizeFinanceProject, handleTelegramCallback, startReminderScheduler, startProjectProblemScheduler, startClientFollowupScheduler, startInventoryScheduler, reconcileSettledProjects, completeProjectWhenSettled };
+  return { bus, appSettings, people, equipment, contractors, projects, finance, venues, plans, notifications, catalog, supplies, operations, transport, audit, siteIntegration, apex, apexFor, billing, modules, authorizeFinanceProject, handleTelegramCallback, startReminderScheduler, startProjectProblemScheduler, startClientFollowupScheduler, startInventoryScheduler, reconcileSettledProjects, completeProjectWhenSettled };
 }
 
 export type Wiring = ReturnType<typeof createModules>;
@@ -1077,6 +1093,7 @@ export function registerAllRoutes(
   wiring: Wiring,
   ctx: RouteContext
 ): void {
+  registerSiteProjectGuard(app, ctx, { projects: wiring.projects.service, plans: wiring.plans.service, operations: wiring.operations.service, equipment: wiring.equipment.service });
   for (const m of wiring.modules) m.registerRoutes(app, ctx);
 
   // Manual project completion is coordinated here, rather than in Projects:
@@ -1174,7 +1191,7 @@ export function registerAllRoutes(
     if (check.issues.length) throw BadRequest("после урегулирования остались обязательства", check.issues);
     return wiring.projects.service.setStatus(req.params.id, "completed", auth.userId);
   });
-  registerApexRoutes(app, ctx, wiring.apex);
+  registerApexRoutes(app, ctx, auth => wiring.apexFor(projectViewer(auth.userId, auth.permissions)));
   registerBillingRoutes(app, ctx, wiring.billing, wiring.appSettings.service, sendTelegramDocument, wiring.authorizeFinanceProject);
 }
 

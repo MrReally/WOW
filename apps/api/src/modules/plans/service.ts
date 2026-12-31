@@ -363,6 +363,12 @@ export function createPlansService(db: Sql): Plans.PlansService {
       }));
     },
 
+    async findProjectId(kind, id) {
+      const row = await one<{ project_id: string }>(db, kind === "plan"
+        ? "SELECT project_id FROM plans.plans WHERE id=$1"
+        : "SELECT p.project_id FROM plans.all_elements e JOIN plans.plans p ON p.id=e.plan_id WHERE e.id=$1", [id]);
+      return row?.project_id ?? null;
+    },
     async getPlan(id) {
       const row = await one<PlanRow>(db, `SELECT * FROM plans.plans WHERE id=$1`, [id]);
       return row ? withElements(row) : null;
