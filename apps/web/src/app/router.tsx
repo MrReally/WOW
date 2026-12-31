@@ -10,6 +10,7 @@ import { WarehousePage } from "../features/warehouse/WarehousePage.tsx";
 import { UnitDetailPage } from "../features/warehouse/UnitDetailPage.tsx";
 import { ProjectsPage } from "../features/projects/ProjectsPage.tsx";
 import { ProjectDetailPage } from "../features/projects/ProjectDetailPage.tsx";
+import { SiteOrdersRoute } from "../features/siteOrders/SiteOrdersPage.tsx";
 import { StagePlanPage } from "../features/plans/StagePlanPage.tsx";
 import { FinancePage } from "../features/finance/FinancePage.tsx";
 import { InvoicePage } from "../features/finance/InvoicePage.tsx";
@@ -63,6 +64,7 @@ export function AppRouter() {
       <Route path="/supplies" element={<Guard allow={["supplies.view"]}><SuppliesPage /></Guard>} />
       <Route path="/venues" element={<Guard allow={["venues.view", "venues.manage", "venues.archive", "venues.delete"]}><VenuesPage /></Guard>} />
       <Route path="/projects" element={<Guard allow={["projects.view"]}><ProjectsPage /></Guard>} />
+      <Route path="/site-orders/:id?" element={<Guard allow={["siteOrders.view"]}><SiteOrdersRoute /></Guard>} />
       <Route path="/projects/:id" element={<Guard allow={["projects.view"]}><ProjectDetailPage /></Guard>} />
       <Route path="/projects/:id/plan" element={<Guard allow={["plans.view", "plans.manage", "operations.view"]}><StagePlanPage /></Guard>} />
       <Route path="/projects/:id/invoice" element={<Guard allow={["finance.view"]}><InvoicePage /></Guard>} />

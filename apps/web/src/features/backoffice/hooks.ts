@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ApexDashboardDTO, Audit, Catalog, Equipment, Finance, Notifications, Operations, People, Permission, Problem, Projects, Venues } from "@sever/contracts";
 import { api } from "../../lib/api.ts";
 import { useCreateTransaction } from "../finance/hooks.ts";
+import { useClientsQuery } from "../projects/clientsQuery.ts";
 
 export type BackofficeView = "stylish" | "classic";
 
@@ -44,7 +45,7 @@ export function useBackofficeData(can: (...permissions: Permission[]) => boolean
   const problems = useQuery({ enabled: warehouse, queryKey: ["bo", "problems"], queryFn: () => api.get<Problem[]>("/api/equipment/problems?includeResolved=true") });
   const apex = useQuery({ enabled: can("apex.view"), queryKey: ["bo", "apex"], queryFn: () => api.get<ApexDashboardDTO>("/api/apex/dashboard") });
   const projects = useQuery({ enabled: planning, queryKey: ["bo", "projects"], queryFn: () => api.get<Projects.ProjectDTO[]>("/api/projects") });
-  const clients = useQuery({ enabled: planning, queryKey: ["bo", "clients"], queryFn: () => api.get<Projects.ClientDTO[]>("/api/clients") });
+  const clients = useClientsQuery({ prefix: ["bo", "clients"], enabled: planning });
   const venues = useQuery({ enabled: planning, queryKey: ["bo", "venues"], queryFn: () => api.get<Venues.VenueDTO[]>("/api/venues") });
   const people = useQuery({ enabled: peopleAccess, queryKey: ["bo", "people"], queryFn: () => api.get<People.UserDTO[]>("/api/people?status=all") });
   const roles = useQuery({ enabled: peopleAccess, queryKey: ["bo", "roles"], queryFn: () => api.get<People.RoleDTO[]>("/api/roles") });

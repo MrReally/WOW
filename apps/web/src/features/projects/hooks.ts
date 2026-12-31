@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Projects, People, Equipment, Finance, Venues } from "@sever/contracts";
 import { api, ApiError } from "../../lib/api.ts";
+import { useClientsQuery } from "./clientsQuery.ts";
 
 export function useProjectInvoice(projectId: string, enabled: boolean) {
   return useQuery({
@@ -76,7 +77,7 @@ export function useProject(id: string) {
 }
 
 export function useClients() {
-  return useQuery({ queryKey: ["clients"], queryFn: () => api.get<Projects.ClientDTO[]>("/api/clients") });
+  return useClientsQuery();
 }
 
 export function usePeople(enabled = true) {

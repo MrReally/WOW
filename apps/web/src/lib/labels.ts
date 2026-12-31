@@ -1,4 +1,5 @@
 import type { Equipment, Finance, Projects, Role } from "@sever/contracts";
+import type { SiteOrderListState } from "@sever/contracts/site-integration";
 import type { BadgeTone } from "../ui-kit/index.ts";
 import { configuredDateTime, configuredDateRange } from "./dateFormat.ts";
 
@@ -65,6 +66,59 @@ export const problemKindLabel: Record<string, string> = {
   unit_lost: "Утеря",
   unit_repair: "Ремонт",
 };
+
+export const siteOrderStateLabel: Record<SiteOrderListState, string> = {
+  attention: "Нужно решение",
+  waiting: "Обрабатывается",
+  imported: "Создан черновик",
+  dismissed: "Отклонена",
+};
+
+export const siteOrderStateTone: Record<SiteOrderListState, BadgeTone> = {
+  attention: "warn",
+  waiting: "info",
+  imported: "ok",
+  dismissed: "neutral",
+};
+
+export const siteContactMethodLabel: Record<string, string> = { call: "звонок", whatsapp: "WhatsApp", viber: "Viber", other: "другое" };
+
+const siteOrderProblemLabel: Record<string, string> = {
+  unknown_product_mapping: "Товар с сайта не сопоставлен с каталогом",
+  mapping_differs_from_approved: "Сопоставление товара отличается от утверждённого",
+  mapping_target_unavailable: "Позиции каталога нет или она в архиве",
+  repeated_product_line: "Один товар указан в заявке несколько раз",
+  fractional_requested_quantity: "Количество не делится на комплекты без остатка",
+  invalid_quantity: "Неверное количество товара",
+  invalid_rental_days: "Неверное число дней аренды",
+  rental_days_mismatch: "Число дней не совпадает с датами аренды",
+  invalid_unit_price: "Неверная цена товара",
+  invalid_daily_total: "Неверная сумма за день",
+  daily_total_mismatch: "Сумма за день не сходится с позициями",
+  invalid_discount: "Неверная скидка",
+  invalid_total: "Неверный итог",
+  total_mismatch: "Итог сайта не сходится с расчётом",
+  quote_out_of_range: "Сумма вне допустимого диапазона",
+  pickup_time_unresolved: "Время получения нельзя определить однозначно",
+  return_time_unresolved: "Время возврата нельзя определить однозначно",
+  return_not_after_pickup: "Возврат не позже получения",
+  invalid_customer_name: "Не указано имя клиента",
+  missing_contact: "Нет контактов клиента",
+  contact_too_long: "Контакт клиента слишком длинный",
+  missing_delivery_address: "Не указан адрес доставки",
+  delivery_address_too_long: "Адрес доставки слишком длинный",
+  ambiguous_contact_identity: "Контакты совпали с разными клиентами — нужно решить вручную",
+  duplicate_payload_conflict: "Заявка с этим номером пришла повторно с другими данными",
+  import_conflict: "Данные расходятся с уже созданным проектом",
+  invalid_payload: "Неверный формат заявки",
+  signed_body_unavailable: "Подписанные данные заявки отсутствуют",
+  signed_body_digest_mismatch: "Данные заявки повреждены",
+  inbox_identity_mismatch: "Данные не соответствуют номеру заявки",
+  preflight_temporary_error: "Временный сбой при проверке",
+  import_temporary_error: "Временный сбой при создании проекта",
+};
+/** An unlisted code is still shown, so that support can look it up. */
+export const siteOrderProblem = (code: string) => siteOrderProblemLabel[code] ?? `Нужна ручная проверка (${code})`;
 
 export function eur(amount: number): string {
   return new Intl.NumberFormat("ru-RU", {
