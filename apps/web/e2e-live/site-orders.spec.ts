@@ -10,7 +10,7 @@ const file = process.env.SITE_ORDER_SEED;
 type Seed = { owner: string; manager: string; crew: string; imported: string; projectId: string; review: Record<string, string> };
 const seed = (file ? JSON.parse(readFileSync(file, "utf8")) : {}) as Seed;
 test.skip(!file, "SITE_ORDER_SEED is not set");
-test.beforeEach(({ baseURL }) => { expect(new URL(baseURL!).hostname).toBe("127.0.0.1"); });
+test.beforeEach(async ({ baseURL, page }) => { expect(new URL(baseURL!).hostname).toBe("127.0.0.1"); await page.route("**/*", route => new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort("blockedbyclient")); });
 
 /** Signs in and records everything the page changes. */
 async function as(page: Page, token: string) {
