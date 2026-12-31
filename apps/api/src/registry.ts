@@ -126,7 +126,21 @@ export function createModules(bus: EventBus = new EventBus()) {
   const operations = createOperationsModule(pool, equipment.service, projects.service, venues.service, appSettings.service);
   const audit = createAuditModule(pool);
   const transport = createTransportModule(pool);
-  const siteIntegration = createSiteIntegrationModule(pool);
+  const siteIntegration = createSiteIntegrationModule(pool, {
+    importDraft: input => projects.service.importSiteDraft(input),
+    targetsAvailable: async targets => {
+      const contractorItems = await contractors.service.listEquipment(); // archived items excluded
+      const found = await Promise.all(targets.map(async target => {
+        if (target.targetKind === "contractor_catalog") return contractorItems.some(item => item.id === target.targetId && item.contractorId === target.contractorId);
+        const model = await equipment.service.getModel(target.targetId);
+        return !!model && !model.archivedAt;
+      }));
+      return found.every(Boolean);
+    },
+  });
+  // A site draft is an unreviewed request, so nobody is notified about it until
+  // a manager moves it out of draft.
+  const isSiteDraft = (project: Projects.ProjectDTO) => project.status === "draft" && !!project.sourceImportId;
 
   setTelegramMessageLogger(async (message) => {
     await people.service.logTelegramDialogMessage(message);
@@ -948,7 +962,7 @@ export function createModules(bus: EventBus = new EventBus()) {
       projects.service.listProblems(),
     ]);
     if (!recipients.length || !intervalsMinutes.length) return;
-    const upcoming = allProjects.filter(project => project.startsAt && !["completed", "cancelled"].includes(project.status) && Date.parse(project.startsAt) > now);
+    const upcoming = allProjects.filter(project => project.startsAt && !["completed", "cancelled"].includes(project.status) && !isSiteDraft(project) && Date.parse(project.startsAt) > now);
     for (const project of upcoming) {
       const remainingMinutes = (Date.parse(project.startsAt!) - now) / 60_000;
       // Pick the nearest crossed threshold. This catches up after downtime
@@ -991,7 +1005,7 @@ export function createModules(bus: EventBus = new EventBus()) {
       appSettings.service.getDateTimeSettings(),
     ]);
     if (!recipients.length || (!draftIntervalsMinutes.length && !confirmedIntervalsMinutes.length)) return;
-    const upcoming = allProjects.filter(project => project.startsAt && Date.parse(project.startsAt) > now && (project.status === "draft" || project.status === "confirmed"));
+    const upcoming = allProjects.filter(project => project.startsAt && Date.parse(project.startsAt) > now && (project.status === "draft" || project.status === "confirmed") && !isSiteDraft(project));
     const triggered: Array<{ project: Projects.ProjectDTO; kind: "draft" | "confirmed"; intervalMinutes: number }> = [];
     for (const project of upcoming) {
       const kind = project.status === "draft" ? "draft" : "confirmed";

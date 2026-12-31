@@ -38,24 +38,26 @@ async function main() {
 
   await app.listen({ port: env.port, host: "0.0.0.0" });
 
-  // R3 is deliberately opt-in and test-only. It never starts for a production
-  // database, even if the environment flag is accidentally set.
-  let stopSiteWorker = () => Promise.resolve();
+  // The site workers are deliberately opt-in and test-only. They never start for
+  // a production database, even if an environment flag is accidentally set.
+  let stopSiteWorker: () => Promise<unknown> = () => Promise.resolve();
   if (env.siteWorker.enabled) {
     const currentDb = (await pool.query<{ current_database: string }>("SELECT current_database() AS current_database")).rows[0]?.current_database;
     if (env.isProd || currentDb !== "sever_test") {
-      app.log.warn({ currentDb, production: env.isProd }, "[site-worker] refused: R3 worker is restricted to sever_test");
+      app.log.warn({ currentDb, production: env.isProd }, "[site-worker] refused: site workers are restricted to sever_test");
     } else {
-      const worker = wiring.siteIntegration.service.createWorker({
+      const options = (phase: string) => ({
         concurrency: env.siteWorker.concurrency,
         pollMs: env.siteWorker.pollMs,
         leaseSeconds: env.siteWorker.leaseSeconds,
         maxAttempts: env.siteWorker.maxAttempts,
-        onDiagnostic: event => app.log.info({ event: event.event, status: event.status }, "[site-worker] queue state"),
+        onDiagnostic: (event: { event: string; status?: string }) => app.log.info({ phase, event: event.event, status: event.status }, "[site-worker] queue state"),
       });
-      worker.start();
-      stopSiteWorker = () => worker.stop();
-      app.log.info("[site-worker] enabled for isolated test preflight");
+      const workers = [wiring.siteIntegration.service.createWorker(options("preflight"))];
+      if (env.siteWorker.importEnabled) workers.push(wiring.siteIntegration.service.createImportWorker(options("import")));
+      for (const worker of workers) worker.start();
+      stopSiteWorker = () => Promise.all(workers.map(worker => worker.stop()));
+      app.log.info({ import: env.siteWorker.importEnabled }, "[site-worker] enabled for isolated test database");
     }
   }
 

@@ -28,6 +28,8 @@ export const env = {
   siteWorker: {
     /** Off by default. R3 permits it only against the isolated sever_test DB. */
     enabled: bool(process.env.SEVER_SITE_WORKER_ENABLED, false),
+    /** R4 draft import, additionally opt-in. Without it orders stop at ready_for_import. */
+    importEnabled: bool(process.env.SEVER_SITE_IMPORT_ENABLED, false),
     concurrency: Math.max(1, Number(process.env.SEVER_SITE_WORKER_CONCURRENCY ?? 1)),
     pollMs: Math.max(25, Number(process.env.SEVER_SITE_WORKER_POLL_MS ?? 1_000)),
     leaseSeconds: Math.max(1, Number(process.env.SEVER_SITE_WORKER_LEASE_SECONDS ?? 30)),
