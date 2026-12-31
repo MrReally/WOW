@@ -91,6 +91,8 @@ export interface ProjectDTO {
   seriesId: ID | null;
   seriesOccurrenceKey: string | null;
   seriesTemplateVersion: number | null;
+  /** Opaque site import ID; null for projects created inside SEVER. */
+  sourceImportId?: ID | null;
   createdAt: ISODateTime;
 }
 
@@ -814,6 +816,12 @@ export interface ProjectsService {
   // Projects
   listProjects(filter?: { status?: ProjectStatus }): Promise<ProjectDTO[]>;
   getProject(id: ID): Promise<ProjectDTO | null>;
+  /**
+   * Atomically creates one draft per sourceImportId from a site order. Writes
+   * only client, contact identities, draft project and requested equipment: no
+   * reservations, contractor orders, money, stock movements or events.
+   */
+  importSiteDraft(input: ImportSiteDraftInput): Promise<ImportSiteDraftResult>;
   /** Read-only list: never advances status or generates recurring projects. */
   listProjectsReadOnly(userId?: ID): Promise<ProjectDTO[]>;
   listProjectsPageReadOnly(filter: { userId?: ID; limit: number; cursor?: ID; status?: ProjectStatus; statuses?: ProjectStatus[]; from?: ISODateTime; to?: ISODateTime; q?: string; venueIds?: ID[]; sort?: "dateDesc" | "dateAsc" | "nameAsc" | "nameDesc" }): Promise<{ items: ProjectDTO[]; nextCursor: ID | null; total: number }>;

@@ -6,6 +6,7 @@ import { projectRentalDays, DEFAULT_DATE_TIME_SETTINGS, DEFAULT_PROJECT_NAME_TEM
 import { one, query, tx, type Sql } from "../../core/db.js";
 import { NotFound, BadRequest, Conflict } from "../../core/errors.js";
 import { peakBookedQuantity } from "./reservationAvailability.js";
+import { importSiteDraft } from "./siteDraft.js";
 
 function assertRange(startsAt: string | null, endsAt: string | null) {
   if (startsAt === null && endsAt === null) return;
@@ -45,6 +46,7 @@ interface ProjectRow {
   series_occurrence_key: string | null;
   series_template_version: number | null;
   series_baseline: Record<string, unknown> | null;
+  source_import_id: string | null;
   created_at: Date;
 }
 interface ProjectSeriesRow {
@@ -260,6 +262,7 @@ const projectDTO = (r: ProjectRow): Projects.ProjectDTO => ({
   seriesId: r.series_id ?? null,
   seriesOccurrenceKey: r.series_occurrence_key ?? null,
   seriesTemplateVersion: r.series_template_version ?? null,
+  sourceImportId: r.source_import_id ?? null,
   createdAt: r.created_at.toISOString(),
 });
 const projectSeriesDTO = (r: ProjectSeriesRow): Projects.ProjectSeriesDTO => ({
@@ -932,6 +935,10 @@ export function createProjectsService(
         [name, baseName, input.clientId, input.venueId ?? null, startsAt, endsAt, input.rentalDays ?? projectRentalDays(startsAt, endsAt), input.dressCodeOptionId ?? null, input.dressCodeLabel ?? null, input.dressCodeUniform ?? false, input.financeTracked ?? true, input.serviceMode ?? (input.dryRental ? "dry_rental_pickup" : "full_service"), (input.serviceMode ?? (input.dryRental ? "dry_rental_pickup" : "full_service")) !== "full_service", input.note?.trim() || null]
       );
       return projectDTO(row!);
+    },
+    async importSiteDraft(input) {
+      assertRange(input.startsAt, input.endsAt);
+      return importSiteDraft(input, await renderedProjectName(input.name, input.client.name, null, input.startsAt, input.endsAt));
     },
     async duplicateProject(id, input) {
       assertRange(input.startsAt, input.endsAt);

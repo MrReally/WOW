@@ -429,6 +429,8 @@ ALTER TABLE projects.projects ADD CONSTRAINT projects_source_import_environment_
   CHECK (source_import_environment IS NULL OR source_import_environment IN ('test','live'));
 CREATE UNIQUE INDEX IF NOT EXISTS projects_one_project_per_source_import
   ON projects.projects(source_import_id) WHERE source_import_id IS NOT NULL;
+-- Digest of the frozen order: a replay must describe the same draft.
+ALTER TABLE projects.projects ADD COLUMN IF NOT EXISTS source_import_digest text;
 
 -- The legacy contacts field remains untouched for existing clients. Structured identities are
 -- an additive exact-match index for future imports only.
