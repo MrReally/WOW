@@ -12,7 +12,7 @@ import { z } from "zod";
 import { createPeopleModule } from "./modules/people/index.js";
 import { createEquipmentModule, siteOwnTargets, siteContractorIds } from "./modules/equipment/index.js";
 import { createProjectsModule } from "./modules/projects/index.js";
-import { createFinanceModule, syncContractorEstimate, siteEstimateIsEmpty, writeSiteEstimate } from "./modules/finance/index.js";
+import { hasSupplierPayment, createFinanceModule, syncContractorEstimate, siteEstimateIsEmpty, writeSiteEstimate } from "./modules/finance/index.js";
 import { createVenuesModule } from "./modules/venues/index.js";
 import { createPlansModule } from "./modules/plans/index.js";
 import { createNotificationsModule } from "./modules/notifications/index.js";
@@ -52,26 +52,31 @@ export function createModules(bus: EventBus = new EventBus()) {
     async (venueId) => venueId ? (await venues.service.get(venueId))?.name ?? null : null,
     async (ids) => (await contractors.service.listEquipment()).filter(item=>ids.includes(item.id)).map(item=>({id:item.id,maxQty:item.maxQty,note:item.note})),
     equipment.service,
-    syncContractorEstimate,
+    syncContractorEstimate, hasSupplierPayment,
   );
   bus.on("app_settings.project_name_template.updated", async () => projects.service.refreshProjectNames());
   const authorizeFinanceProject = async (auth: AuthContext, projectId: string) => {
     if (!await projects.service.getProject(projectId)) throw NotFound("project", projectId);
     // Transactions are addressed by their own ID, so the site rule is applied here as well.
     if ((await projects.service.hiddenSiteProjectIds(projectViewer(auth.userId, auth.permissions), projectId)).length) throw NotFound("project", projectId);
+    if (!auth.permissions.includes("finance.view") && (await projects.service.siteConvertedProjectIds([projectId])).length) throw Forbidden("site project finance requires finance.view");
     if (auth.permissions.some(p => p === "finance.view" || p === "finance.manage" || p === "projects.manage") || auth.operationsShowAllProjects) return;
     const assignments = await projects.service.listAssignments(projectId);
     if (!assignments.some(a => a.userId === auth.userId && (a.status === "added" || a.status === "accepted"))) throw Forbidden("Нет доступа к финансам этого проекта");
   };
-  const finance = createFinanceModule(pool, bus, async (input) => {
-    if (input.projectId && !await projects.service.getProject(input.projectId)) throw NotFound("project", input.projectId);
-    if (input.unitId && !await equipment.service.getUnit(input.unitId)) throw NotFound("unit", input.unitId);
-    if (input.assignmentId && !(await projects.service.listAssignments(input.projectId!)).some(a => a.id === input.assignmentId)) throw BadRequest("назначение не принадлежит проекту");
+  const validateSupplier = async (input: import("@sever/contracts").Finance.CreateTransactionInput) => {
     if (input.contractorId) {
       const items = (await projects.service.listContractorItems(input.projectId!)).filter(item => item.contractorId === input.contractorId);
       if (!items.length) throw BadRequest("подрядчик не имеет позиций в проекте");
       if (input.kind === "expense" && items.every(item => item.sitePlanningOnly)) throw BadRequest("Заказ подрядчика с сайта пока только в плане. Сначала подтвердите бронирование.");
     }
+  };
+  const excludedSiteFinanceProjects = (auth: AuthContext) => auth.permissions.includes("finance.view") ? Promise.resolve([]) : projects.service.siteConvertedProjectIds();
+  const finance = createFinanceModule(pool, bus, async (input) => {
+    if (input.projectId && !await projects.service.getProject(input.projectId)) throw NotFound("project", input.projectId);
+    if (input.unitId && !await equipment.service.getUnit(input.unitId)) throw NotFound("unit", input.unitId);
+    if (input.assignmentId && !(await projects.service.listAssignments(input.projectId!)).some(a => a.id === input.assignmentId)) throw BadRequest("назначение не принадлежит проекту");
+    await validateSupplier(input);
   }, authorizeFinanceProject, async (projectId, transactions, hiddenRefs) => {
     const project = await projects.service.getProject(projectId);
     if(!project || !hiddenRefs.length) throw BadRequest("No hidden underlying obligations");
@@ -95,7 +100,7 @@ export function createModules(bus: EventBus = new EventBus()) {
         if(ledger.filter(t=>!t.voidedAt).reduce((s,t)=>s+t.amountEUR,0)+0.005<owed) throw BadRequest("Hidden contractor costs are not settled");
       }
     }
-  });
+  }, validateSupplier, excludedSiteFinanceProjects);
   bus.on("reservation.deleted", async (event) => {
     await finance.service.removeProjectEstimateLinesBySourceRef(event.reservationId);
   });
@@ -198,7 +203,20 @@ export function createModules(bus: EventBus = new EventBus()) {
     venues: venues.service,
   };
   const apex = createApexService(apexDeps);
-  const apexFor = (viewer: Projects.ProjectViewer) => createApexService({ ...apexDeps, ...forSiteViewer(viewer, apexDeps) });
+  const apexFor = (viewer: Projects.ProjectViewer, canSeeSiteFinance: boolean) => {
+    const visible = forSiteViewer(viewer, apexDeps);
+    if (canSeeSiteFinance) return createApexService({ ...apexDeps, ...visible });
+    const excluded = projects.service.siteConvertedProjectIds();
+    excluded.catch(() => undefined);
+    return createApexService({ ...apexDeps, ...visible,
+      projects: { ...visible.projects, contractorDebts: async () => billing.contractorDebts(await excluded) },
+      finance: { ...apexDeps.finance,
+        projectFinance: async id => { if ((await excluded).includes(id)) throw Forbidden("site project finance requires finance.view"); return apexDeps.finance.projectFinance(id); },
+        outstandingDebts: async () => { const [rows, ids] = await Promise.all([apexDeps.finance.outstandingDebts(), excluded]); return rows.filter(row => !ids.includes(row.projectId)); },
+        listTransactionsPage: async filter => apexDeps.finance.listTransactionsPage({...filter, excludedProjectIds: await excluded}),
+      }
+    });
+  };
   // Keep legacy aggregate endpoints on the same economics as billing and Apex.
   finance.service.outstandingDebts = () => billing.outstandingClientDebts();
   finance.service.projectFinance = async (projectId) => {
@@ -1099,7 +1117,7 @@ export function createModules(bus: EventBus = new EventBus()) {
 
   const modules = [appSettings, people, equipment, contractors, projects, finance, venues, plans, notifications, catalog, supplies, operations, transport, audit, siteIntegration];
 
-  return { bus, appSettings, people, equipment, contractors, projects, finance, venues, plans, notifications, catalog, supplies, operations, transport, audit, siteIntegration, apex, apexFor, billing, modules, authorizeFinanceProject, handleTelegramCallback, startReminderScheduler, startProjectProblemScheduler, startClientFollowupScheduler, startInventoryScheduler, reconcileSettledProjects, completeProjectWhenSettled };
+  return { bus, appSettings, people, equipment, contractors, projects, finance, venues, plans, notifications, catalog, supplies, operations, transport, audit, siteIntegration, apex, apexFor, billing, modules, authorizeFinanceProject, excludedSiteFinanceProjects, handleTelegramCallback, startReminderScheduler, startProjectProblemScheduler, startClientFollowupScheduler, startInventoryScheduler, reconcileSettledProjects, completeProjectWhenSettled };
 }
 
 export type Wiring = ReturnType<typeof createModules>;
@@ -1207,8 +1225,8 @@ export function registerAllRoutes(
     if (check.issues.length) throw BadRequest("после урегулирования остались обязательства", check.issues);
     return wiring.projects.service.setStatus(req.params.id, "completed", auth.userId);
   });
-  registerApexRoutes(app, ctx, auth => wiring.apexFor(projectViewer(auth.userId, auth.permissions)));
-  registerBillingRoutes(app, ctx, wiring.billing, wiring.appSettings.service, sendTelegramDocument, wiring.authorizeFinanceProject);
+  registerApexRoutes(app, ctx, auth => wiring.apexFor(projectViewer(auth.userId, auth.permissions), auth.permissions.includes("finance.view")));
+  registerBillingRoutes(app, ctx, wiring.billing, wiring.appSettings.service, sendTelegramDocument, wiring.authorizeFinanceProject, wiring.excludedSiteFinanceProjects);
 }
 
 /** Used by the migration runner — collects each module's DDL. */

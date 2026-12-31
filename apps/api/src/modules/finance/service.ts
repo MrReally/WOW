@@ -254,7 +254,7 @@ const estimateSettingsDTO = (projectId: string, r?: ProjectEstimateSettingsRow |
   totalDiscountValue: Number(r?.total_discount_value ?? 0),
 });
 
-export function createFinanceService(db: Sql, bus: EventBus, validateReferences?: (input: Finance.CreateTransactionInput) => Promise<void>, validateCovered?: (projectId: string, transactions: Finance.TransactionDTO[], hiddenRefs: {source: string; source_ref_id: string | null}[]) => Promise<void>): Finance.FinanceService {
+export function createFinanceService(db: Sql, bus: EventBus, validateReferences?: (input: Finance.CreateTransactionInput) => Promise<void>, validateCovered?: (projectId: string, transactions: Finance.TransactionDTO[], hiddenRefs: {source: string; source_ref_id: string | null}[]) => Promise<void>, validateLockedSupplier?: (input: Finance.CreateTransactionInput) => Promise<void>): Finance.FinanceService {
   async function currentRate(currency: Currency): Promise<number> {
     if (currency === BASE_CURRENCY) return 1;
     const row = await one<FxRow>(db, `SELECT * FROM finance.fx_rates WHERE currency=$1`, [currency]);
@@ -271,7 +271,10 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
     },
     async writeoffProjectDebt(projectId, amountEUR, actorId) {
       if (!Number.isFinite(amountEUR) || amountEUR <= 0 || Math.abs(Math.round(amountEUR * 100) - amountEUR * 100) > 0.000001) throw BadRequest("неверная сумма списания");
-      const rows = await query<{ id: string }>(db, `INSERT INTO finance.project_debt_writeoffs(project_id,amount_eur,created_by) VALUES ($1,$2,$3) ON CONFLICT (project_id) DO NOTHING RETURNING id`, [projectId, amountEUR, actorId]);
+      const rows = await tx(async client => {
+        await query(client, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [projectId]);
+        return query<{ id: string }>(client, `INSERT INTO finance.project_debt_writeoffs(project_id,amount_eur,created_by) VALUES ($1,$2,$3) ON CONFLICT (project_id) DO NOTHING RETURNING id`, [projectId, amountEUR, actorId]);
+      });
       if (!rows.length) throw Conflict("долг по проекту уже списан");
       return amountEUR;
     },
@@ -408,6 +411,10 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
         params.push(filter.unitId);
         conds.push(`unit_id=$${params.length}`);
       }
+      if (filter?.excludedProjectIds?.length) {
+        params.push(filter.excludedProjectIds);
+        conds.push(`(project_id IS NULL OR NOT(project_id=ANY($${params.length}::uuid[])))`);
+      }
       if (!filter?.includeVoided) conds.push(`voided_at IS NULL`);
       const where = conds.length ? `WHERE ${conds.join(" AND ")}` : "";
       const rows = await query<TxRow>(
@@ -421,6 +428,7 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
       const params: unknown[] = [];
       const conditions: string[] = [];
       const add = (condition: (index: number) => string, value: unknown) => { params.push(value); conditions.push(condition(params.length)); };
+      if (filter.excludedProjectIds?.length) add(n => `(t.project_id IS NULL OR NOT(t.project_id=ANY($${n}::uuid[])))`, filter.excludedProjectIds);
       if (filter.accountId) add(n => `t.account_id=$${n}`, filter.accountId);
       if (filter.from) add(n => `t.created_at >= $${n}::timestamptz`, filter.from);
       if (filter.to) add(n => `t.created_at < $${n}::timestamptz`, filter.to);
@@ -429,7 +437,7 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
       const count = await one<{total:string;deleted:string}>(db, `SELECT COUNT(*) FILTER (WHERE $${params.length+1}::boolean OR t.voided_at IS NULL)::text AS total, COUNT(*) FILTER (WHERE t.voided_at IS NOT NULL)::text AS deleted FROM finance.transactions t WHERE ${base}`, [...params, !!filter.includeVoided]);
       if (!filter.includeVoided) conditions.push("t.voided_at IS NULL");
       if (filter.cursor) {
-        const cursor = await one<{id:string}>(db, "SELECT id FROM finance.transactions WHERE id=$1", [filter.cursor]);
+        const cursor = await one<{id:string}>(db, "SELECT id FROM finance.transactions WHERE id=$1 AND (project_id IS NULL OR NOT(project_id=ANY($2::uuid[])))", [filter.cursor, filter.excludedProjectIds ?? []]);
         if (!cursor) throw BadRequest("неверный курсор");
         add(n => `(t.created_at,t.id) < (SELECT created_at,id FROM finance.transactions WHERE id=$${n})`, filter.cursor);
       }
@@ -471,6 +479,8 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
             return existing;
           }
         }
+        if (input.projectId) await query(client, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [input.projectId]);
+        if (input.contractorId) await validateLockedSupplier?.(input);
         const row = await one<TxRow>(
           client,
           `INSERT INTO finance.transactions
@@ -519,6 +529,8 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
     },
     async linkTransactionProject(id, input, actorId) {
       return tx(async client => {
+        // Serialize both sides before locking the transaction; expectedProjectId is checked below.
+        for (const projectId of [...new Set([input.expectedProjectId, input.projectId].filter((id): id is string => typeof id === "string"))].sort()) await query(client, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [projectId]);
         const row = await one<TxRow>(client, `SELECT * FROM finance.transactions WHERE id=$1 FOR UPDATE`, [id]);
         if (!row) throw NotFound("transaction", id);
         if (!canRelink(row)) throw BadRequest("Операция связана с источником или недоступна для переноса");
@@ -649,7 +661,7 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
       };
     },
 
-    async profitSeries({ from, to, bucket }) {
+    async profitSeries({ from, to, bucket, excludedProjectIds }) {
       const fromMs = Date.parse(from), toMs = Date.parse(to);
       if (!Number.isFinite(fromMs) || !Number.isFinite(toMs) || toMs <= fromMs) throw BadRequest("некорректный период");
       const dayCount = (toMs - fromMs) / 86_400_000;
@@ -664,9 +676,9 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
                 COALESCE(SUM(amount_eur) FILTER (WHERE kind='income' AND category='rental_revenue'),0)::text AS revenue,
                 COALESCE(SUM(amount_eur) FILTER (WHERE kind='expense' AND category<>'adjustment' AND transfer_id IS NULL),0)::text AS cost
          FROM finance.transactions
-         WHERE voided_at IS NULL AND created_at >= $1 AND created_at < $2
+         WHERE voided_at IS NULL AND created_at >= $1 AND created_at < $2 AND (project_id IS NULL OR NOT(project_id=ANY($3::uuid[])))
          GROUP BY 1`,
-        [new Date(fromMs - (toMs - fromMs) - 86_400_000).toISOString(), to]
+        [new Date(fromMs - (toMs - fromMs) - 86_400_000).toISOString(), to, excludedProjectIds ?? []]
       );
       const days = rows.map(row => ({ date: row.day, projects: Number(row.projects), revenueEUR: Number(row.revenue), profitEUR: Number(row.revenue) - Number(row.cost) }));
       return buildProfitSeries(days, { from, to, bucket });
@@ -898,13 +910,16 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
     async setProjectEstimateSettings(projectId, input) {
       if (input.totalDiscountType === "percent" && input.totalDiscountValue > 100) throw BadRequest("процент скидки не может превышать 100");
       if (input.totalDiscountType === "fixed_rsd" && input.totalDiscountValue > 0) await currentRate("RSD");
-      const row = await one<ProjectEstimateSettingsRow>(db,
+      const row = await tx(async client => {
+        await query(client, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [projectId]);
+      return one<ProjectEstimateSettingsRow>(client,
         `INSERT INTO finance.project_estimate_settings (project_id, total_discount_type, total_discount_value, updated_at)
          VALUES ($1,$2,$3,now())
          ON CONFLICT (project_id) DO UPDATE SET total_discount_type=$2, total_discount_value=$3, updated_at=now()
          RETURNING *`,
         [projectId, input.totalDiscountType, input.totalDiscountValue]
       );
+      });
       return estimateSettingsDTO(projectId, row);
     },
 
@@ -948,8 +963,10 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
     async createInvoiceVersion(input) {
       const rate = input.currency === "EUR" ? 1 : input.rateToEUR ?? await currentRate(input.currency);
       const company = input.company ?? await this.getInvoiceCompanySettings();
-      const row = await one<InvoiceVersionRow>(
-        db,
+      const row = await tx(async client => {
+        await query(client, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [input.projectId]);
+      return one<InvoiceVersionRow>(
+        client,
         `INSERT INTO finance.invoice_versions
            (project_id, number, document_title, date, place, client_name, total_eur, currency, lang, lines, total_discount_type, total_discount_value, note, rate_to_eur, company, rental_period_days, template_id, template_version)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12,$13,$14,$15::jsonb,$16,$17,$18)
@@ -975,6 +992,7 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
           input.templateVersion,
         ]
       );
+      });
       return invoiceVersionDTO(row!);
     },
   };

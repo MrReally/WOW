@@ -18,9 +18,9 @@ export function createProjectsModule(
   loadVenueName: (venueId: string | null) => Promise<string | null>,
   loadContractorCatalogItems: (ids: string[]) => Promise<{id:string;maxQty:number|null;note:string|null}[]>,
   equipment: EquipmentTransactionService,
-  syncEstimate: NonNullable<Parameters<typeof createProjectsService>[8]>,
+  syncEstimate: NonNullable<Parameters<typeof createProjectsService>[8]>, hasSupplierPayment?: (sql: Sql, projectId: string, contractorId: string) => Promise<boolean>,
 ): SeverModule<ReturnType<typeof createProjectsService>> {
-  const service = createProjectsService(db, bus, loadEquipmentUnits, loadEquipmentModels, loadEquipmentKit, appSettings, loadVenueName, loadContractorCatalogItems, syncEstimate, equipment);
+  const service = createProjectsService(db, bus, loadEquipmentUnits, loadEquipmentModels, loadEquipmentKit, appSettings, loadVenueName, loadContractorCatalogItems, syncEstimate, equipment, hasSupplierPayment);
   return {
     name: "projects",
     migration: projectsMigration,

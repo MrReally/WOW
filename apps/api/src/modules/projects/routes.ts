@@ -5,7 +5,7 @@ import { queryAvailability, type StockBreakdownLoader } from "./availabilityQuer
 import { OPERATION_UNIT_MARK_STATUSES, PROJECT_CHECKLIST_GROUPS, PROJECT_STATUSES, PROJECT_TASK_STATUSES } from "@sever/contracts";
 import type { RouteContext } from "../../core/module.js";
 import { requirePermission, canSeeAllOperationsProjects, projectViewer } from "../../core/auth.js";
-import { BadRequest, NotFound } from "../../core/errors.js";
+import { BadRequest, Forbidden, NotFound } from "../../core/errors.js";
 
 const clientSchema = z.object({
   name: z.string().min(1),
@@ -211,6 +211,21 @@ export function registerProjectsRoutes(
   service: Projects.ProjectsService,
   loadStock?: StockBreakdownLoader
 ): void {
+  const financeView = (auth: AuthContext) => auth.permissions.includes("finance.view");
+  async function commercialItems(auth: AuthContext, items: Projects.ContractorItemDTO[]) {
+    if (!items.length) return items;
+    const hiddenIds = new Set(await service.hiddenSiteProjectIds(projectViewer(auth.userId, auth.permissions)));
+    items = items.filter(item => !hiddenIds.has(item.projectId));
+    const protectedIds = new Set(await service.siteConvertedContractorItemIds(items.map(item => item.id)));
+    return items.map(item => protectedIds.has(item.id) ? { ...item, siteConverted: true, ...(!financeView(auth) ? { priceEUR: 0, costEUR: 0, financialsHidden: true } : {}) } : item);
+  }
+  async function commercialOrders(auth: AuthContext, orders: Projects.ContractorOrderDTO[]) {
+    if (!orders.length) return orders;
+    const protectedIds = new Set(await service.siteConvertedContractorOrderIds(orders.map(order => order.id)));
+    return orders.map(order => protectedIds.has(order.id) ? { ...order, siteConverted: true, ...(!financeView(auth) || !auth.permissions.includes("finance.manage") ? { financialEditRestricted: true } : {}), ...(!financeView(auth) ? { supplierPriceEUR: 0, clientPriceEUR: 0, financialsHidden: true } : {}) } : order);
+  }
+  const commercialItem = async (auth: AuthContext, item: Projects.ContractorItemDTO) => (await commercialItems(auth, [item]))[0]!;
+  const commercialOrder = async (auth: AuthContext, order: Projects.ContractorOrderDTO) => (await commercialOrders(auth, [order]))[0]!;
   const visibleProjectNote = (project: Projects.ProjectDTO | null, canView: boolean) =>
     project && !canView ? { ...project, note: null } : project;
   const visibleProjectNotes = (projects: Projects.ProjectDTO[], canView: boolean) =>
@@ -699,18 +714,18 @@ export function registerProjectsRoutes(
 
   // ── Contractor equipment (subrent) ──
   app.get<{ Params: { id: string } }>("/api/projects/:id/contractor-items", async (req) => {
-    await ctx.auth(req);
-    return service.listContractorItems(req.params.id);
+    const auth = await ctx.auth(req);
+    return commercialItems(auth, await service.listContractorItems(req.params.id));
   });
   app.get<{ Params: { id: string } }>("/api/contractors/:id/items", async (req) => {
     const auth = await ctx.auth(req);
     requirePermission(auth, "projects.reservation.manage", "finance.view");
-    return service.listContractorItemsByContractor(req.params.id);
+    return commercialItems(auth, await service.listContractorItemsByContractor(req.params.id));
   });
   app.get("/api/contractor-items/open", async (req) => {
     const auth = await ctx.auth(req);
     requirePermission(auth, "projects.reservation.manage", "finance.view", "apex.view");
-    return service.listOpenContractorItems();
+    return commercialItems(auth, await service.listOpenContractorItems());
   });
   app.post("/api/contractor-items", async (req) => {
     const auth = await ctx.auth(req);
@@ -720,24 +735,24 @@ export function registerProjectsRoutes(
   app.patch<{ Params: { id: string } }>("/api/contractor-items/:id", async (req) => {
     const auth = await ctx.auth(req);
     requirePermission(auth, "projects.reservation.manage");
-    return service.updateContractorItem(req.params.id, updateContractorItemSchema.parse(req.body));
+    return commercialItem(auth, await service.updateContractorItem(req.params.id, updateContractorItemSchema.parse(req.body)));
   });
   app.put("/api/contractor-items/booked", async (req) => {
     const auth = await ctx.auth(req);
     requirePermission(auth, "projects.reservation.manage");
     const body = contractorBookedSchema.parse(req.body);
-    return service.setContractorItemsBooked(body.projectId, body.contractorId, body.booked);
+    return commercialItems(auth, await service.setContractorItemsBooked(body.projectId, body.contractorId, body.booked));
   });
   app.put<{ Params: { id: string } }>("/api/contractor-items/:id/received", async (req) => {
     const auth = await ctx.auth(req);
     requirePermission(auth, "operations.contractor_turnover.manage");
-    return service.setContractorItemReceived(req.params.id, contractorReceiptSchema.parse(req.body).received);
+    return commercialItem(auth, await service.setContractorItemReceived(req.params.id, contractorReceiptSchema.parse(req.body).received));
   });
   app.post("/api/contractor-items/return-all", async (req) => {
     const auth = await ctx.auth(req);
     requirePermission(auth, "operations.contractor_turnover.manage");
     const body = contractorGroupSchema.parse(req.body);
-    return service.returnContractorItems(body.projectId, body.contractorId);
+    return commercialItems(auth, await service.returnContractorItems(body.projectId, body.contractorId));
   });
   app.put("/api/contractor-items/paid", async (req) => {
     const auth = await ctx.auth(req);
@@ -754,15 +769,23 @@ export function registerProjectsRoutes(
   app.post<{ Params: { id: string } }>("/api/contractor-items/:id/return", async (req) => {
     const auth = await ctx.auth(req);
     requirePermission(auth, "operations.contractor_turnover.manage");
-    return service.returnContractorItem(req.params.id);
+    return commercialItem(auth, await service.returnContractorItem(req.params.id));
   });
-  app.get<{Params:{id:string}}>("/api/projects/:id/contractor-orders", async req => { const auth=await ctx.auth(req); requirePermission(auth,"projects.view","projects.reservation.manage","operations.contractor_turnover.view","operations.contractor_turnover.manage"); return service.listContractorOrders(req.params.id); });
+  app.get<{Params:{id:string}}>("/api/projects/:id/contractor-orders", async req => { const auth=await ctx.auth(req); requirePermission(auth,"projects.view","projects.reservation.manage","operations.contractor_turnover.view","operations.contractor_turnover.manage"); return commercialOrders(auth, await service.listContractorOrders(req.params.id)); });
   app.post("/api/contractor-orders", async req => { const auth=await ctx.auth(req); requirePermission(auth,"projects.reservation.manage"); return service.createContractorOrder(contractorOrderSchema.parse(req.body) as Projects.CreateContractorOrderInput); });
-  app.patch<{Params:{id:string}}>("/api/contractor-orders/:id", async req => { const auth=await ctx.auth(req); requirePermission(auth,"projects.reservation.manage"); return service.updateContractorOrder(req.params.id, updateContractorOrderSchema.parse(req.body) as Projects.UpdateContractorOrderInput); });
-  app.put<{Params:{orderId:string;lineId:string}}>("/api/contractor-orders/:orderId/lines/:lineId/received", async req => { const auth=await ctx.auth(req); requirePermission(auth,"operations.contractor_turnover.manage"); const body=contractorOrderLineStateSchema.parse(req.body); return service.setContractorOrderLineReceived(req.params.orderId,req.params.lineId,body.active); });
-  app.post<{Params:{id:string}}>("/api/contractor-orders/:id/receipt/complete", async req => { const auth=await ctx.auth(req); requirePermission(auth,"operations.contractor_turnover.manage"); return service.completeContractorOrderReceipt(req.params.id); });
-  app.put<{Params:{orderId:string;lineId:string}}>("/api/contractor-orders/:orderId/lines/:lineId/returned", async req => { const auth=await ctx.auth(req); requirePermission(auth,"operations.contractor_turnover.manage"); const body=contractorOrderLineStateSchema.parse(req.body); return service.setContractorOrderLineReturned(req.params.orderId,req.params.lineId,body.active); });
-  app.post<{Params:{id:string}}>("/api/contractor-orders/:id/return/complete", async req => { const auth=await ctx.auth(req); requirePermission(auth,"operations.contractor_turnover.manage"); return service.completeContractorOrderReturn(req.params.id); });
+  app.patch<{Params:{id:string}}>("/api/contractor-orders/:id", async req => { const auth=await ctx.auth(req); requirePermission(auth,"projects.reservation.manage"); if ((!financeView(auth) || !auth.permissions.includes("finance.manage")) && (await service.siteConvertedContractorOrderIds([req.params.id])).length) throw Forbidden("Изменение принятого заказа с сайта требует доступа к финансам"); return commercialOrder(auth, await service.updateContractorOrder(req.params.id, updateContractorOrderSchema.parse(req.body) as Projects.UpdateContractorOrderInput)); });
+  app.put<{Params:{id:string}}>("/api/contractor-orders/:id/site-booked", async req => {
+    const auth = await ctx.auth(req);
+    requirePermission(auth, "projects.reservation.manage");
+    requirePermission(auth, "finance.view");
+    requirePermission(auth, "finance.manage");
+    const body = z.object({ booked: z.boolean() }).strict().parse(req.body);
+    return commercialOrder(auth, await service.setSiteContractorOrderBooked(req.params.id, body.booked));
+  });
+  app.put<{Params:{orderId:string;lineId:string}}>("/api/contractor-orders/:orderId/lines/:lineId/received", async req => { const auth=await ctx.auth(req); requirePermission(auth,"operations.contractor_turnover.manage"); const body=contractorOrderLineStateSchema.parse(req.body); return commercialOrder(auth, await service.setContractorOrderLineReceived(req.params.orderId,req.params.lineId,body.active)); });
+  app.post<{Params:{id:string}}>("/api/contractor-orders/:id/receipt/complete", async req => { const auth=await ctx.auth(req); requirePermission(auth,"operations.contractor_turnover.manage"); return commercialOrder(auth, await service.completeContractorOrderReceipt(req.params.id)); });
+  app.put<{Params:{orderId:string;lineId:string}}>("/api/contractor-orders/:orderId/lines/:lineId/returned", async req => { const auth=await ctx.auth(req); requirePermission(auth,"operations.contractor_turnover.manage"); const body=contractorOrderLineStateSchema.parse(req.body); return commercialOrder(auth, await service.setContractorOrderLineReturned(req.params.orderId,req.params.lineId,body.active)); });
+  app.post<{Params:{id:string}}>("/api/contractor-orders/:id/return/complete", async req => { const auth=await ctx.auth(req); requirePermission(auth,"operations.contractor_turnover.manage"); return commercialOrder(auth, await service.completeContractorOrderReturn(req.params.id)); });
 
   // ── Problems ──
   app.get<{ Querystring: { includeResolved?: string } }>("/api/projects-problems", async (req) => {

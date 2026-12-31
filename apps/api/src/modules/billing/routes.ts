@@ -73,7 +73,7 @@ export function registerBillingRoutes(
   service: BillingService,
   appSettings: AppSettings.AppSettingsService,
   sendTelegramDocument: SendTelegramDocument,
-  authorizeProject?: (auth: AuthContext, projectId: string) => Promise<void>
+  authorizeProject?: (auth: AuthContext, projectId: string) => Promise<void>, excludedSiteFinanceProjects?: (auth: AuthContext) => Promise<string[]>
 ): void {
   app.get<{ Params: { id: string } }>("/api/projects/:id/invoice", async (req) => {
     const auth = await ctx.auth(req);
@@ -105,17 +105,17 @@ export function registerBillingRoutes(
   app.get("/api/billing/client-debts", async (req) => {
     const auth = await ctx.auth(req);
     requirePermission(auth, "finance.view", "finance.manage");
-    return service.outstandingClientDebts();
+    const skip=await excludedSiteFinanceProjects?.(auth)??[]; return (await service.outstandingClientDebts()).filter(row=>!skip.includes(row.projectId));
   });
   app.get("/api/contractor-debts", async (req) => {
     const auth = await ctx.auth(req);
     requirePermission(auth, "finance.view", "finance.manage");
-    return service.contractorDebts();
+    return service.contractorDebts(await excludedSiteFinanceProjects?.(auth));
   });
   app.get("/api/reports/full-export.csv", async (req, reply) => {
     const auth = await ctx.auth(req);
     requirePermission(auth, "finance.view", "finance.manage");
-    const csv = await service.fullExportCsv(auth.permissions.includes("projects.note.view"));
+    const csv = await service.fullExportCsv(auth.permissions.includes("projects.note.view"), await excludedSiteFinanceProjects?.(auth));
     return reply
       .header("Content-Type", "text/csv; charset=utf-8")
       .header("Content-Disposition", `attachment; filename="${fullExportFilename()}"`)
@@ -125,7 +125,7 @@ export function registerBillingRoutes(
     const auth = await ctx.auth(req);
     requirePermission(auth, "finance.view", "finance.manage");
     const filter = transactionExportQuery.parse(req.query);
-    const csv = await service.transactionCashExportCsv(filter);
+    if ((await excludedSiteFinanceProjects?.(auth))?.length) throw new AppError("forbidden", "Site finance access is required for complete cash-book export", 403); const csv = await service.transactionCashExportCsv(filter);
     return reply
       .header("Content-Type", "text/csv; charset=utf-8")
       .header("Content-Disposition", `attachment; filename="${transactionExportFilename(filter.from, filter.to)}"`)
@@ -136,7 +136,7 @@ export function registerBillingRoutes(
     requirePermission(auth, "finance.view", "finance.manage");
     if (!auth.telegramId) throw BadRequest("К аккаунту не привязан Telegram");
     const filter = transactionExportQuery.parse(req.query);
-    const csv = await service.transactionCashExportCsv(filter);
+    if ((await excludedSiteFinanceProjects?.(auth))?.length) throw new AppError("forbidden", "Site finance access is required for complete cash-book export", 403); const csv = await service.transactionCashExportCsv(filter);
     const filename = transactionExportFilename(filter.from, filter.to);
     const sent = await sendTelegramDocument(
       auth.telegramId,
@@ -152,7 +152,7 @@ export function registerBillingRoutes(
     const auth = await ctx.auth(req);
     requirePermission(auth, "finance.view", "finance.manage");
     if (!auth.telegramId) throw BadRequest("К аккаунту не привязан Telegram");
-    const csv = await service.fullExportCsv(auth.permissions.includes("projects.note.view"));
+    const csv = await service.fullExportCsv(auth.permissions.includes("projects.note.view"), await excludedSiteFinanceProjects?.(auth));
     const filename = fullExportFilename();
     const sent = await sendTelegramDocument(
       auth.telegramId,

@@ -5,7 +5,7 @@ import { eur } from "../../../lib/labels.ts";
 import { ApiError } from "../../../lib/api.ts";
 import { useSiteOrderConversion } from "../hooks.ts";
 const labels: Record<SiteConversionBlocker, string> = {
-  project_changed: "Проект или даты изменены", existing_work: "В проекте уже есть брони, подрядчики или рабочие позиции", request_changed: "Состав заявки изменён", target_unavailable: "Нет действующей модели или позиции подрядчика", invalid_quantity: "Некорректное количество", stock_shortage: "Не хватает свободного оборудования", supplier_limit: "Количество превышает остаток в каталоге подрядчика", finance_exists: "В проекте уже есть финансовые записи", already_converted: "Заявка уже перенесена",
+  project_changed: "Проект или даты изменены", client_binding_changed: "Исходная привязка клиента неизвестна или изменена", existing_work: "В проекте уже есть брони, подрядчики или рабочие позиции", request_changed: "Состав заявки изменён", target_unavailable: "Нет действующей модели или позиции подрядчика", invalid_quantity: "Некорректное количество", stock_shortage: "Не хватает свободного оборудования", supplier_limit: "Количество превышает остаток в каталоге подрядчика", finance_exists: "В проекте уже есть финансовые записи", already_converted: "Заявка уже перенесена",
 };
 
 /** No automatic conversion and no supplier cost inferred from a catalogue reference. */

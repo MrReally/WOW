@@ -14,7 +14,7 @@ const secret = "synthetic-r6-test-secret";
 const originalFlag = env.siteWorker.conversionEnabled, originalSecret = env.siteWebhook.testSecret;
 const warehouse = randomUUID(), projectIds: string[] = [];
 const own = new Set<string>();
-let owner: Caller, manager: Caller, noFinance: Caller, cleanCatalog: () => Promise<void>;
+let owner: Caller, manager: Caller, noFinance: Caller, operator: Caller, manageOnly: Caller, cleanCatalog: () => Promise<void>;
 const preview = async (id: string, who = owner) => request(who, "GET", `/api/site-orders/${id}/conversion`);
 const convert = async (id: string, input: SiteConversionConfirmInput, who = owner) => request(who, "POST", `/api/site-orders/${id}/convert`, input);
 const body = (plan: SiteConversionPreviewDTO, cost = 37.25): SiteConversionConfirmInput => ({ version: plan.version, fingerprint: plan.fingerprint, supplierCostsEUR: Object.fromEntries(plan.lines.filter(line => line.targetKind === "contractor_catalog").map(line => [line.requestId, cost])), acknowledgeSupplierPlanning: true });
@@ -28,11 +28,11 @@ async function noWrites(projectId: string) {
   expect(await count("finance.transactions", projectId)).toBe(0);
   expect((await state(projectId)).every(row => row.review_status === "pending_review" && row.converted_reservation_id === null && row.converted_contractor_item_id === null)).toBe(true);
 }
-async function imported() {
+async function imported(rentalYear = 2030) {
   const base = siteOrder();
   const payload = siteOrder({
     items: [base.items[0]!, { id: "rcf-art-745", name: { sr: "RCF", ru: "RCF", en: "RCF" }, qty: 1, pricePerDay: 50 }],
-    rental: { ...base.rental, discountPercent: 10 }, totals: { perDay: 74.7, total: 134.46, currency: "EUR" },
+    rental: { ...base.rental, start: `${rentalYear}-05-10`, end: `${rentalYear}-05-12`, discountPercent: 10 }, totals: { perDay: 74.7, total: 134.46, currency: "EUR" },
     customer: { ...base.customer, name: `R6 private ${randomUUID()}`, phone: phone() },
   });
   const raw = JSON.stringify(payload), timestamp = String(Math.floor(Date.now() / 1000));
@@ -63,6 +63,8 @@ describe.sequential("R6 explicit site conversion", () => {
     owner = await caller(wiring, [...ALL_PERMISSIONS]);
     manager = await caller(wiring, ALL_PERMISSIONS.filter(p => p !== "siteOrders.view" && p !== "siteOrders.manage"));
     noFinance = await caller(wiring, ALL_PERMISSIONS.filter(p => p !== "finance.manage"));
+    operator = await caller(wiring, ALL_PERMISSIONS.filter(p => !["finance.view","finance.manage","siteOrders.view","siteOrders.manage"].includes(p)));
+    manageOnly = await caller(wiring, ALL_PERMISSIONS.filter(p => p !== "finance.view"));
   }, 60_000);
   afterAll(async () => {
     env.siteWorker.conversionEnabled = originalFlag; env.siteWebhook.testSecret = originalSecret;
@@ -87,6 +89,17 @@ describe.sequential("R6 explicit site conversion", () => {
     const { id, projectId } = await imported();
     await setStock(0);
     await noWrites(projectId);
+    const originalClientId = (await pool.query("SELECT client_id FROM projects.projects WHERE id=$1", [projectId])).rows[0].client_id;
+    const wrongClient = await wiring.projects.service.createClient({ name: "R6 synthetic wrong client" });
+    await expect(wiring.projects.service.updateProject(projectId, { clientId: wrongClient.id })).rejects.toThrow("пересогласования");
+    // Simulate a historical reassignment through a previous writer. No snapshot client identity is guessed.
+    await pool.query("UPDATE projects.projects SET client_id=$2 WHERE id=$1", [projectId, wrongClient.id]);
+    try {
+      const wrong = (await preview(id)).json() as SiteConversionPreviewDTO;
+      expect(wrong.canConvert).toBe(false); expect(wrong.blockers).toContain("client_binding_changed");
+      await expect(pool.query("UPDATE projects.projects SET source_import_client_id=$2 WHERE id=$1", [projectId, wrongClient.id])).rejects.toThrow("immutable");
+      await noWrites(projectId);
+    } finally { await pool.query("UPDATE projects.projects SET client_id=$2 WHERE id=$1", [projectId, originalClientId]); }
     env.siteWorker.conversionEnabled = false;
     try { expect((await preview(id)).statusCode).toBe(404); }
     finally { env.siteWorker.conversionEnabled = true; }
@@ -152,6 +165,23 @@ describe.sequential("R6 explicit site conversion", () => {
     const contractorId = orders[0]!.contractorId;
     expect((await wiring.projects.service.listContractorItems(projectId))[0]).toMatchObject({ booked: false, sitePlanningOnly: true });
     expect((await wiring.billing.contractorDebts()).find(item => item.contractorId === contractorId)).toBeUndefined();
+    const csv = (await wiring.billing.fullExportCsv(false)).replace(/^\uFEFF/, "").split("\r\n");
+    const parse = (line: string) => {
+      const cells: string[] = []; let cell = "", quoted = false;
+      for (let index = 0; index < line.length; index++) {
+        const char = line[index]!;
+        if (char === '"' && quoted && line[index + 1] === '"') { cell += '"'; index++; }
+        else if (char === '"') quoted = !quoted;
+        else if (char === ";" && !quoted) { cells.push(cell); cell = ""; }
+        else cell += char;
+      }
+      cells.push(cell); return cells;
+    };
+    const headers = parse(csv[0]!);
+    const plannedRow = csv.slice(1).map(parse).find(row => row[headers.indexOf("Запись ID")] === receipt.contractorItems[0]);
+    expect(plannedRow).toBeDefined();
+    expect(plannedRow![headers.indexOf("Траты записи, EUR")]).toBe("37.25");
+    expect(plannedRow![headers.indexOf("Остаток к оплате, EUR")]).toBe("0");
     const account = await wiring.finance.service.createAccount({ name: "R6 synthetic", currency: "EUR" } as never);
     await expect(wiring.finance.service.createTransaction({ accountId: account.id, projectId, contractorId, kind: "expense", category: "other", amount: 37.25, currency: "EUR", createdByUserId: owner.id })).rejects.toThrow("пока только в плане");
     expect(await count("finance.transactions", projectId)).toBe(0);
@@ -181,6 +211,36 @@ describe.sequential("R6 explicit site conversion", () => {
     const clients = await request(manager, "GET", "/api/clients");
     expect(clients.body).not.toContain(customer.name); expect(clients.body).not.toContain(customer.phone); expect(clients.body).toContain(SITE_CLIENT_LABEL);
     expect((await request(manager, "GET", `/api/projects/${projectId}/site-order`)).statusCode).toBe(403);
+    const operatorItems=await request(operator,"GET",`/api/projects/${projectId}/contractor-items`);
+    expect(operatorItems.statusCode,operatorItems.body).toBe(200);
+    expect(operatorItems.json()[0]).toMatchObject({priceEUR:0,costEUR:0,financialsHidden:true,siteConverted:true});
+    const orderPath=`/api/projects/${projectId}/contractor-orders`;
+    const operatorOrders=await request(operator,"GET",orderPath);
+    expect(operatorOrders.statusCode,operatorOrders.body).toBe(200);
+    expect(operatorOrders.json()[0]).toMatchObject({clientPriceEUR:0,supplierPriceEUR:0,financialsHidden:true,financialEditRestricted:true});
+    expect((await request(owner,"GET",orderPath)).json()[0]).toMatchObject({clientPriceEUR:100,supplierPriceEUR:37.25});
+    const orderId=orders[0]!.id, lineId=orders[0]!.lines[0]!.id;
+    const linePath=`/api/contractor-orders/${orderId}/lines/${lineId}/received`;
+    expect((await request(operator,"PUT",linePath,{active:true})).json()).toMatchObject({financialsHidden:true,clientPriceEUR:0,supplierPriceEUR:0});
+    expect((await request(operator,"PUT",linePath,{active:false})).statusCode).toBe(200);
+    const bookingPath=`/api/contractor-orders/${orderId}/site-booked`;
+    expect((await request(operator,"PUT",bookingPath,{booked:true})).statusCode).toBe(403);
+    expect((await request(operator,"PATCH",`/api/contractor-orders/${orderId}`,orders[0])).statusCode).toBe(403);
+    for(const who of [operator,manageOnly]) for(const path of [`/api/projects/${projectId}/invoice`,`/api/projects/${projectId}/estimate-lines`,`/api/finance/projects/${projectId}`]) expect((await request(who,"GET",path)).statusCode).toBe(403);
+    const apex=await request(operator,"GET","/api/apex/dashboard");
+    expect(apex.statusCode,apex.body).toBe(200);
+    const operatorFinance=apex.json().upcoming.find((item:{project:{id:string}})=>item.project.id===projectId);
+    expect(operatorFinance?.finance).toBeNull();
+    const ownerApex=await request(owner,"GET","/api/apex/dashboard");
+    expect(ownerApex.json().upcoming.find((item:{project:{id:string}})=>item.project.id===projectId)?.finance).not.toBeNull();
+    expect((await request(owner,"PUT",bookingPath,{booked:true})).statusCode).toBe(200);
+    const partial=await wiring.finance.service.createTransaction({accountId:account.id,projectId,contractorId,kind:"expense",category:"other",amount:10,currency:"EUR",createdByUserId:owner.id});
+    expect((await request(owner,"PUT",bookingPath,{booked:false})).statusCode).toBe(409);
+    const global=await request(manageOnly,"GET","/api/backoffice/finance/transactions");
+    expect(global.statusCode).toBe(200);expect(global.json().items.some((item:{id:string})=>item.id===partial.id)).toBe(false);
+    expect((await request(manageOnly,"GET","/api/reports/transaction-export.csv?from=2026-01-01&to=2026-12-31")).statusCode).toBe(403);
+    await wiring.finance.service.voidTransaction(partial.id,owner.id);
+    expect((await request(owner,"PUT",bookingPath,{booked:false})).statusCode).toBe(200);
     expect((await request(owner, "PATCH", `/api/projects/${projectId}/status`, { status: "cancelled" })).statusCode).toBe(200);
   }, 40_000);
 
@@ -205,7 +265,7 @@ describe.sequential("R6 explicit site conversion", () => {
   });
 
   it("two different orders competing for the same last stock cannot both convert", async () => {
-    const a = await imported(), b = await imported();
+    const a = await imported(2031), b = await imported(2031);
     await setStock(2);
     const first = (await preview(a.id)).json() as SiteConversionPreviewDTO, second = (await preview(b.id)).json() as SiteConversionPreviewDTO;
     expect(first.canConvert).toBe(true); expect(second.canConvert).toBe(true);
@@ -217,5 +277,35 @@ describe.sequential("R6 explicit site conversion", () => {
     expect(await count("projects.reservations", winner.projectId)).toBe(2);
     // Free synthetic stock for subsequent cases, not silently editing any receipt.
     await pool.query("UPDATE projects.projects SET status='cancelled' WHERE id=$1", [winner.projectId]);
+  });
+
+  it("normal finance writers share the conversion lock; concurrent manual changes block conversion rather than being overwritten", async () => {
+    const { id, projectId } = await imported(); await setStock(20);
+    const plan = (await preview(id)).json() as SiteConversionPreviewDTO;
+    expect(plan.canConvert).toBe(true);
+    const held = await pool.connect();
+    let settled = false;
+    await held.query("BEGIN");
+    await held.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [projectId]);
+    const setting = wiring.finance.service.setProjectEstimateSettings(projectId, { totalDiscountType: "percent", totalDiscountValue: 5 }).finally(() => { settled = true; });
+    try {
+      await new Promise(resolve => setTimeout(resolve, 75));
+      expect(settled).toBe(false);
+    } finally { await held.query("COMMIT"); held.release(); }
+    await setting;
+    expect((await convert(id, body(plan))).statusCode).toBe(409);
+    expect(await count("projects.reservations", projectId)).toBe(0);
+    expect((await wiring.finance.service.getProjectEstimateSettings(projectId)).totalDiscountValue).toBe(5);
+    await pool.query("DELETE FROM finance.project_estimate_settings WHERE project_id=$1", [projectId]);
+    const account = await wiring.finance.service.createAccount({ name: "R6 lock test", currency: "EUR" } as never);
+    const heldTx = await pool.connect(); let transactionSettled = false;
+    await heldTx.query("BEGIN"); await heldTx.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [projectId]);
+    const cash = wiring.finance.service.createTransaction({ accountId: account.id, projectId, kind: "income", category: "prepayment", amount: 1, currency: "EUR", createdByUserId: owner.id }).finally(() => { transactionSettled = true; });
+    try { await new Promise(resolve => setTimeout(resolve, 75)); expect(transactionSettled).toBe(false); }
+    finally { await heldTx.query("COMMIT"); heldTx.release(); }
+    const transaction = await cash;
+    expect(((await preview(id)).json() as SiteConversionPreviewDTO).blockers).toContain("finance_exists");
+    expect(await count("projects.reservations", projectId)).toBe(0);
+    await wiring.finance.service.voidTransaction(transaction.id, owner.id);
   });
 });

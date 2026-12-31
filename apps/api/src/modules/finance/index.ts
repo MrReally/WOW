@@ -12,15 +12,21 @@ export function createFinanceModule(
   bus: EventBus,
   validateReferences?: (input: Finance.CreateTransactionInput) => Promise<void>,
   authorizeProject?: (auth: AuthContext, projectId: string) => Promise<void>,
-  validateCovered?: (projectId: string, transactions: Finance.TransactionDTO[], hiddenRefs: {source: string; source_ref_id: string | null}[]) => Promise<void>
+  validateCovered?: (projectId: string, transactions: Finance.TransactionDTO[], hiddenRefs: {source: string; source_ref_id: string | null}[]) => Promise<void>,
+  validateLockedSupplier?: (input: Finance.CreateTransactionInput) => Promise<void>, excludedSiteFinanceProjects?: (auth: AuthContext) => Promise<string[]>
 ): SeverModule<Finance.FinanceService> {
-  const service = createFinanceService(db, bus, validateReferences, validateCovered);
+  const service = createFinanceService(db, bus, validateReferences, validateCovered, validateLockedSupplier);
   return {
     name: "finance",
     migration: financeMigration,
     service,
-    registerRoutes: (app, ctx) => registerFinanceRoutes(app, ctx, service, authorizeProject),
+    registerRoutes: (app, ctx) => registerFinanceRoutes(app, ctx, service, authorizeProject, excludedSiteFinanceProjects),
   };
+}
+
+/** Checked under the caller's project finance lock, including partial payments. */
+export async function hasSupplierPayment(sql: Sql, projectId: string, contractorId: string): Promise<boolean> {
+  return !!await one(sql, "SELECT 1 FROM finance.transactions WHERE project_id=$1 AND contractor_id=$2 AND kind='expense' AND voided_at IS NULL LIMIT 1", [projectId, contractorId]);
 }
 
 /** Called inside the source transaction. Older editors classified contractor
@@ -53,7 +59,10 @@ export async function siteEstimateIsEmpty(client: Sql, projectId: string, lock =
   return !(await one(client, `SELECT 1 FROM finance.project_estimate_lines WHERE project_id=$1
     UNION ALL SELECT 1 FROM finance.project_estimate_settings WHERE project_id=$1
     UNION ALL SELECT 1 FROM finance.invoice_versions WHERE project_id=$1
-    UNION ALL SELECT 1 FROM finance.transactions WHERE project_id=$1 LIMIT 1`, [projectId]));
+    UNION ALL SELECT 1 FROM finance.transactions WHERE project_id=$1
+    UNION ALL SELECT 1 FROM finance.project_debt_writeoffs WHERE project_id=$1
+    UNION ALL SELECT 1 FROM finance.manual_cost_states WHERE project_id=$1
+    UNION ALL SELECT 1 FROM finance.manual_cost_events WHERE project_id=$1 LIMIT 1`, [projectId]));
 }
 export async function writeSiteEstimate(client: Sql, projectId: string, lines: { source: "equipment" | "contractor"; sourceRefId: string; name: string; qty: number; priceEUR: number; costEUR: number }[], discountEUR: number, expectedTotalCents: number) {
   if (!await siteEstimateIsEmpty(client, projectId, true)) throw Conflict("project finances changed");

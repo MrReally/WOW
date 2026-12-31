@@ -99,6 +99,18 @@ export function createSiteAccess(db: Sql) {
         siteQuantity: row.site_quantity, requestedQuantity: Number(row.requested_quantity),
       }));
     },
+    async siteConvertedProjectIds(ids?: string[]): Promise<string[]> {
+      if (ids && !ids.length) return [];
+      return (await query<{ project_id: string }>(db, `SELECT DISTINCT project_id FROM projects.requested_equipment WHERE review_status='converted' AND ($1::uuid[] IS NULL OR project_id=ANY($1::uuid[]))`, [ids ?? null])).map(row => row.project_id);
+    },
+    async siteConvertedContractorItemIds(ids: string[]): Promise<string[]> {
+      if (!ids.length) return [];
+      return (await query<{ id: string }>(db, "SELECT converted_contractor_item_id AS id FROM projects.requested_equipment WHERE converted_contractor_item_id=ANY($1::uuid[])", [ids])).map(row => row.id);
+    },
+    async siteConvertedContractorOrderIds(ids: string[]): Promise<string[]> {
+      if (!ids.length) return [];
+      return (await query<{ id: string }>(db, "SELECT DISTINCT ci.order_id AS id FROM projects.requested_equipment r JOIN projects.contractor_items ci ON ci.id=r.converted_contractor_item_id WHERE ci.order_id=ANY($1::uuid[])", [ids])).map(row => row.id);
+    },
     async findProjectIdBySiteImport(sourceImportId: string): Promise<string | null> {
       return (await one<{ id: string }>(db, `SELECT id FROM projects.projects WHERE source_import_id=$1`, [sourceImportId]))?.id ?? null;
     },

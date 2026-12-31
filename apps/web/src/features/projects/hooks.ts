@@ -378,6 +378,10 @@ export function useUpdateContractorOrder() {
   const qc=useQueryClient();
   return useMutation({mutationFn:({id,input}:{id:string;input:Projects.UpdateContractorOrderInput})=>api.patch<Projects.ContractorOrderDTO>(`/api/contractor-orders/${id}`,input),meta:{successMessage:"Заказ подрядчику сохранён"},onSuccess:()=>{invalidateProjects(qc);qc.invalidateQueries({queryKey:["projects","contractor-orders"]});qc.invalidateQueries({queryKey:["projects","contractor-items"]});qc.invalidateQueries({queryKey:["projects","timings"]});}});
 }
+export function useSetSiteContractorOrderBooked() {
+  const qc=useQueryClient();
+  return useMutation({mutationFn:({id,booked}:{id:string;booked:boolean})=>api.put<Projects.ContractorOrderDTO>(`/api/contractor-orders/${id}/site-booked`,{booked}),onSuccess:()=>{invalidateProjects(qc);qc.invalidateQueries({queryKey:["projects","contractor-orders"]});qc.invalidateQueries({queryKey:["projects","contractor-items"]});}});
+}
 export function useAddContractorItem() {
   const qc = useQueryClient();
   return useMutation({

@@ -2,7 +2,7 @@ import type { Projects } from "@sever/contracts";
 import { one, query, tx, type Sql } from "../../core/db.js";
 import { BadRequest, Conflict } from "../../core/errors.js";
 
-interface ImportedRow { id: string; client_id: string; source_import_digest: string | null; source_import_environment: string | null }
+interface ImportedRow { id: string; client_id: string; source_import_client_id: string | null; source_import_digest: string | null; source_import_environment: string | null }
 interface IdentityRow { identity_type: "phone" | "instagram"; client_id: string; name: string }
 
 const sameName = (a: string, b: string) => {
@@ -56,11 +56,12 @@ export async function importSiteDraft(input: Projects.ImportSiteDraftInput, disp
     await query(client, "SET LOCAL statement_timeout='10s'");
     await query(client, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`site-draft:${input.sourceImportId}`]);
     const existing = await one<ImportedRow>(client,
-      `SELECT id, client_id, source_import_digest, source_import_environment FROM projects.projects WHERE source_import_id=$1`, [input.sourceImportId]);
+      `SELECT id, client_id, source_import_client_id, source_import_digest, source_import_environment FROM projects.projects WHERE source_import_id=$1`, [input.sourceImportId]);
     if (existing) {
       if (existing.source_import_digest !== input.digest || existing.source_import_environment !== input.environment) {
         throw Conflict("site import already created a draft from different data");
       }
+      if (existing.source_import_client_id && existing.source_import_client_id !== existing.client_id) throw Conflict("site draft client changed");
       return { outcome: "existing", projectId: existing.id, clientId: existing.client_id };
     }
 
@@ -77,8 +78,8 @@ export async function importSiteDraft(input: Projects.ImportSiteDraftInput, disp
     const project = await one<{ id: string }>(client,
       `INSERT INTO projects.projects
          (name, base_name, client_id, status, starts_at, ends_at, rental_days, service_mode, dry_rental,
-          source_import_id, source_import_environment, source_import_digest)
-       VALUES ($1,$2,$3,'draft',$4,$5,$6,$7,true,$8,$9,$10) RETURNING id`,
+          source_import_id, source_import_environment, source_import_digest, source_import_client_id)
+       VALUES ($1,$2,$3,'draft',$4,$5,$6,$7,true,$8,$9,$10,$3) RETURNING id`,
       [displayName, siteDraftName(input.sourceImportId), clientId, input.startsAt, input.endsAt, input.rentalDays, input.serviceMode,
         input.sourceImportId, input.environment, input.digest]);
     for (const row of input.equipment) {

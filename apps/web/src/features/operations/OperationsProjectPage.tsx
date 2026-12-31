@@ -414,7 +414,7 @@ function ContractorPayments({ project, items, contractors, transactions, account
   const contractorIds = [...new Set(items.map(item => item.contractorId))];
   if (!contractorIds.length) return null;
   return <Card><p className="card__title">Оплата подрядчиков</p><div className="stack" style={{ marginTop: 10 }}>{contractorIds.map(contractorId => {
-    const due = items.filter(item => item.contractorId === contractorId).reduce((sum, item) => sum + item.costEUR * item.qty * (item.pricingMode === "per_day" ? days : 1), 0);
+    const due = items.filter(item => item.contractorId === contractorId && !item.sitePlanningOnly && !item.financialsHidden).reduce((sum, item) => sum + item.costEUR * item.qty * (item.pricingMode === "per_day" ? days : 1), 0);
     const paid = transactions.filter(transaction => transaction.contractorId === contractorId && transaction.kind === "expense").reduce((sum, transaction) => sum + transaction.amountEUR, 0);
     const rest = Math.max(0, due - paid);
     const contractorName = contractors.find(contractor => contractor.id === contractorId)?.name ?? "Подрядчик";

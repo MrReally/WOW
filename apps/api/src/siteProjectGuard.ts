@@ -76,6 +76,7 @@ export function registerSiteProjectGuard(app: FastifyInstance, ctx: RouteContext
 
     const auth = await ctx.auth(req);
     const viewer = projectViewer(auth.userId, auth.permissions);
+    if (!auth.permissions.includes("finance.view") && /^\/api\/(?:finance\/projects\/:id(?:\/|$)|projects\/:(?:id|projectId)\/(?:invoice|estimate-lines|estimate-settings|debt-writeoff|completion-check|complete-manually)(?:\/|$))/.test(url) && projectIds.length && (await projects.siteConvertedProjectIds(projectIds)).length) throw Forbidden("site project finance requires finance.view");
     if (viewer.siteOrders && viewer.seesAll) return;
     const hidden = async (projectId: string | null) => {
       const id = uuid(projectId);

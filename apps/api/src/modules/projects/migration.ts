@@ -431,6 +431,15 @@ CREATE UNIQUE INDEX IF NOT EXISTS projects_one_project_per_source_import
   ON projects.projects(source_import_id) WHERE source_import_id IS NOT NULL;
 -- Digest of the frozen order: a replay must describe the same draft.
 ALTER TABLE projects.projects ADD COLUMN IF NOT EXISTS source_import_digest text;
+-- Original client association is recorded at import, never inferred from a later reassignment.
+-- Older drafts with no original binding stay unconvertible until an explicit identity review.
+ALTER TABLE projects.projects ADD COLUMN IF NOT EXISTS source_import_client_id uuid;
+CREATE OR REPLACE FUNCTION projects.reject_site_client_binding_mutation() RETURNS trigger AS $$
+BEGIN RAISE EXCEPTION 'site import client binding is immutable'; END; $$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS projects_site_client_binding_immutable ON projects.projects;
+CREATE TRIGGER projects_site_client_binding_immutable BEFORE UPDATE ON projects.projects
+  FOR EACH ROW WHEN (OLD.source_import_client_id IS NOT NULL AND OLD.source_import_client_id IS DISTINCT FROM NEW.source_import_client_id)
+  EXECUTE FUNCTION projects.reject_site_client_binding_mutation();
 
 -- The legacy contacts field remains untouched for existing clients. Structured identities are
 -- an additive exact-match index for future imports only.

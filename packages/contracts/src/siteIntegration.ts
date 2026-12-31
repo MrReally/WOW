@@ -322,7 +322,7 @@ export function normalizePhoneIdentity(value: string): string | null {
 }
 
 /** Manual conversion is an explicit manager decision, never the import worker. */
-export type SiteConversionBlocker = "project_changed" | "existing_work" | "request_changed" | "target_unavailable" | "invalid_quantity" | "stock_shortage" | "supplier_limit" | "finance_exists" | "already_converted";
+export type SiteConversionBlocker = "project_changed" | "client_binding_changed" | "existing_work" | "request_changed" | "target_unavailable" | "invalid_quantity" | "stock_shortage" | "supplier_limit" | "finance_exists" | "already_converted";
 export interface SiteConversionTarget {
   targetKind: "own_model" | "contractor_catalog";
   targetId: ID;

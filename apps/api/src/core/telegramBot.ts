@@ -808,11 +808,12 @@ export function startTelegramBot(deps: BotDeps): () => void {
     const permissions = await people.permissionsForUser(user.id);
     return permissions.includes("telegram.finance.transactions") ? user : null;
   };
+  const siteFinanceAllowed = async (projectId: string | null, permissions: readonly string[]) => !projectId || permissions.includes("finance.view") || !(await projects?.siteConvertedProjectIds?.([projectId]))?.length;
   const activeFinanceSession = async (chatId: string): Promise<FinanceSession | null> => {
     const session = financeSessions.get(chatId);
     if (!session) return null;
     const user = await financeUser(chatId);
-    if (!user || user.id !== session.userId || session.expiresAt < Date.now()) {
+    if (!user || user.id !== session.userId || session.expiresAt < Date.now() || !await siteFinanceAllowed(session.projectId, await people.permissionsForUser(user.id))) {
       financeSessions.delete(chatId);
       return null;
     }
@@ -825,7 +826,7 @@ export function startTelegramBot(deps: BotDeps): () => void {
   };
   const startFinanceSession = async (chatId: string, projectId: string | null = null, preset?: { kind: Finance.TxKind; category: Finance.TxCategory; assignmentId?: string | null; contractorId?: string | null }) => {
     const user = await financeUser(chatId);
-    if (!user || !finance) {
+    if (!user || !finance || !await siteFinanceAllowed(projectId, await people.permissionsForUser(user.id))) {
       await sendFinance(chatId, "Команда недоступна.");
       return;
     }
@@ -1064,7 +1065,7 @@ export function startTelegramBot(deps: BotDeps): () => void {
         return true;
       }
       const authorized = await financeUser(chatId);
-      if (!authorized || authorized.id !== session.userId) {
+      if (!authorized || authorized.id !== session.userId || !await siteFinanceAllowed(session.projectId, await people.permissionsForUser(authorized.id))) {
         financeSessions.delete(chatId);
         await sendFinance(chatId, "Право на операции через Telegram отозвано. Транзакция не проведена.");
         return true;
@@ -1183,7 +1184,7 @@ export function startTelegramBot(deps: BotDeps): () => void {
     const rows: { text: string; callback_data: string }[][] = [];
     if (permissions.includes("projects.reservation.manage")) rows.push([{ text: "📦 Бронирования", callback_data: `nav:project:reservations:${project.id}` }]);
     if (permissions.includes("apex.view")) rows.push([{ text: "⚠️ Проблемы", callback_data: `nav:project:problems:${project.id}` }]);
-    if (permissions.includes("telegram.finance.transactions")) rows.push([{ text: "💳 Финансы проекта", callback_data: `nav:project:finance:${project.id}` }]);
+    if (permissions.includes("telegram.finance.transactions") && await siteFinanceAllowed(project.id, permissions)) rows.push([{ text: "💳 Финансы проекта", callback_data: `nav:project:finance:${project.id}` }]);
     if (permissions.includes("operations.contractor_turnover.view") || permissions.includes("operations.contractor_turnover.manage") || permissions.includes("projects.reservation.manage")) {
       rows.push([{ text: "🤝 Подрядчики", callback_data: `nav:project:contractors:${project.id}` }]);
     }
@@ -1368,7 +1369,7 @@ export function startTelegramBot(deps: BotDeps): () => void {
     const [items, transactions] = await Promise.all([projects.listContractorItems(project.id), finance.listTransactions({ projectId: project.id })]);
     const grouped = new Map<string, number>();
     const days = project.rentalDays ?? projectRentalDays(project.startsAt, project.endsAt);
-    for (const item of items) {
+    for (const item of items.filter(item=>!item.sitePlanningOnly)) {
       const amount = item.costEUR * item.qty * (item.kind === "equipment" && item.pricingMode === "per_day" ? days : 1);
       grouped.set(item.contractorId, (grouped.get(item.contractorId) ?? 0) + amount);
     }
@@ -1635,7 +1636,7 @@ export function startTelegramBot(deps: BotDeps): () => void {
     const financeMenu = data.match(/^nav:project:finance:([0-9a-f-]{36})$/i);
     if (financeMenu) {
       const project = (await visibleProjects(user.id, permissions)).find((item) => item.id === financeMenu[1]);
-      if (!project || !permissions.includes("telegram.finance.transactions")) { await sendControl(chatId, "Действие недоступно."); return true; }
+      if (!project || !permissions.includes("telegram.finance.transactions") || !await siteFinanceAllowed(project.id, permissions)) { await sendControl(chatId, "Действие недоступно."); return true; }
       await showProjectFinance(chatId, project);
       return true;
     }
@@ -1650,14 +1651,14 @@ export function startTelegramBot(deps: BotDeps): () => void {
     const staffPayment = data.match(/^nav:finance:staff:([0-9a-f-]{36})$/i);
     if (staffPayment) {
       const project = (await visibleProjects(user.id, permissions)).find((item) => item.id === staffPayment[1]);
-      if (!project || !permissions.includes("telegram.finance.transactions")) { await sendControl(chatId, "Действие недоступно."); return true; }
+      if (!project || !permissions.includes("telegram.finance.transactions") || !await siteFinanceAllowed(project.id, permissions)) { await sendControl(chatId, "Действие недоступно."); return true; }
       await showPayrollRecipients(chatId, project);
       return true;
     }
     const contractorPayment = data.match(/^nav:finance:contractor:([0-9a-f-]{36})$/i);
     if (contractorPayment) {
       const project = (await visibleProjects(user.id, permissions)).find((item) => item.id === contractorPayment[1]);
-      if (!project || !permissions.includes("telegram.finance.transactions")) { await sendControl(chatId, "Действие недоступно."); return true; }
+      if (!project || !permissions.includes("telegram.finance.transactions") || !await siteFinanceAllowed(project.id, permissions)) { await sendControl(chatId, "Действие недоступно."); return true; }
       await showContractorRecipients(chatId, project);
       return true;
     }
@@ -1665,7 +1666,7 @@ export function startTelegramBot(deps: BotDeps): () => void {
     if (staff) {
       const project = await selectedProject(chatId, user.id, permissions);
       const assignment = project ? (await projects.listAssignments(project.id)).find((item) => item.id === staff[1]) : null;
-      if (!project || !assignment || !permissions.includes("telegram.finance.transactions")) { await sendControl(chatId, "Действие недоступно."); return true; }
+      if (!project || !assignment || !permissions.includes("telegram.finance.transactions") || !await siteFinanceAllowed(project.id, permissions)) { await sendControl(chatId, "Действие недоступно."); return true; }
       await clearControlMessages(chatId);
       await startFinanceSession(chatId, project.id, { kind: "expense", category: "salary", assignmentId: assignment.id });
       return true;
@@ -1673,8 +1674,8 @@ export function startTelegramBot(deps: BotDeps): () => void {
     const contractorPay = data.match(/^nav:pay:contractor:([0-9a-f-]{36})$/i);
     if (contractorPay) {
       const project = await selectedProject(chatId, user.id, permissions);
-      const valid = project && (await projects.listContractorItems(project.id)).some((item) => item.contractorId === contractorPay[1]);
-      if (!project || !valid || !permissions.includes("telegram.finance.transactions")) { await sendControl(chatId, "Действие недоступно."); return true; }
+      const valid = project && (await projects.listContractorItems(project.id)).some((item) => item.contractorId === contractorPay[1] && !item.sitePlanningOnly);
+      if (!project || !valid || !permissions.includes("telegram.finance.transactions") || !await siteFinanceAllowed(project.id, permissions)) { await sendControl(chatId, "Действие недоступно."); return true; }
       await clearControlMessages(chatId);
       await startFinanceSession(chatId, project.id, { kind: "expense", category: "other", contractorId: contractorPay[1]! });
       return true;

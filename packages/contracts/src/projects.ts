@@ -730,6 +730,9 @@ export type ContractorPricingMode = "per_day" | "flat_total";
 export interface ContractorItemDTO {
   /** Converted site supplier plan, not yet booked or received; not a payable debt. */
   sitePlanningOnly?: boolean;
+  /** Commercial fields are masked for a caller without finance.view on converted site records. */
+  financialsHidden?: boolean;
+  siteConverted?: boolean;
   id: ID;
   projectId: ID;
   /** Opaque id of the contractor (equipment.contractors) — the source. */
@@ -796,6 +799,9 @@ export interface ContractorOrderLineDTO {
 
 /** A supplier package: detailed physical lines with one commercial total. */
 export interface ContractorOrderDTO {
+  financialEditRestricted?: boolean;
+  financialsHidden?: boolean;
+  siteConverted?: boolean;
   id: ID;
   projectId: ID;
   contractorId: ID;
@@ -848,6 +854,10 @@ export interface ProjectsService {
   listClientsForViewer(viewer: ProjectViewer): Promise<ClientDTO[]>;
   /** Site-origin projects this viewer must not see; optionally limited to one project. */
   hiddenSiteProjectIds(viewer: ProjectViewer, projectId?: ID): Promise<ID[]>;
+  /** Exact converted source records; used to apply new site commercial permissions only. */
+  siteConvertedProjectIds(ids?: ID[]): Promise<ID[]>;
+  siteConvertedContractorItemIds(ids: ID[]): Promise<ID[]>;
+  siteConvertedContractorOrderIds(ids: ID[]): Promise<ID[]>;
   /** The project's client was created by a site order and this viewer only gets the neutral label. */
   isSiteClientMasked(viewer: ProjectViewer, projectId: ID): Promise<boolean>;
   /** A site-created client for whom listClientsForViewer gives this viewer no row. */
@@ -971,6 +981,7 @@ export interface ProjectsService {
   addContractorItem(input: AddContractorItemInput): Promise<ContractorItemDTO>;
   updateContractorItem(id: ID, input: UpdateContractorItemInput): Promise<ContractorItemDTO>;
   updateContractorOrder(id: ID, input: UpdateContractorOrderInput): Promise<ContractorOrderDTO>;
+  setSiteContractorOrderBooked(id: ID, booked: boolean): Promise<ContractorOrderDTO>;
   setContractorItemsBooked(projectId: ID, contractorId: ID, booked: boolean): Promise<ContractorItemDTO[]>;
   /** Records physical receipt for a manually planned contractor-equipment item. */
   setContractorItemReceived(id: ID, received: boolean): Promise<ContractorItemDTO>;

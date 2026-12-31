@@ -15,7 +15,7 @@ interface RequestRow {
   site_quantity: number; qty_per_site_unit: string; requested_quantity: string; review_status: string;
 }
 interface ProjectRow {
-  id: string; status: string; source_import_id: string; source_import_digest: string; source_import_environment: string;
+  id: string; status: string; client_id: string; source_import_client_id: string | null; source_import_id: string; source_import_digest: string; source_import_environment: string;
   starts_at: Date | null; ends_at: Date | null; rental_days: number; service_mode: string; series_id: string | null;
 }
 export interface SiteConversionPrepared {
@@ -40,8 +40,9 @@ export function createProjectSiteConversion(deps: Dependencies) {
     const { projectId, draft, prices } = input;
     // Use the same reservation-writer lock already used by addPlanBooking.
     if (lock) await query(sql, "LOCK TABLE projects.reservations IN SHARE ROW EXCLUSIVE MODE");
-    const project = await one<ProjectRow>(sql, `SELECT id,status,source_import_id,source_import_digest,source_import_environment,starts_at,ends_at,rental_days,service_mode,series_id FROM projects.projects WHERE id=$1 ${lock ? "FOR UPDATE" : ""}`, [projectId]);
+    const project = await one<ProjectRow>(sql, `SELECT id,status,client_id,source_import_client_id,source_import_id,source_import_digest,source_import_environment,starts_at,ends_at,rental_days,service_mode,series_id FROM projects.projects WHERE id=$1 ${lock ? "FOR UPDATE" : ""}`, [projectId]);
     const blockers: SiteConversionBlocker[] = [];
+    if (!project?.source_import_client_id || project.client_id !== project.source_import_client_id) blockers.push("client_binding_changed");
     if (!project || project.status !== "draft" || project.series_id !== null || project.source_import_id !== draft.sourceImportId || project.source_import_digest !== draft.digest || project.source_import_environment !== "test" || !sameInstant(project.starts_at, draft.startsAt) || !sameInstant(project.ends_at, draft.endsAt) || project.rental_days !== draft.rentalDays || project.service_mode !== draft.serviceMode) blockers.push("project_changed");
     if (await one(sql, `SELECT 1 FROM projects.reservations WHERE project_id=$1 UNION ALL SELECT 1 FROM projects.contractor_items WHERE project_id=$1 UNION ALL SELECT 1 FROM projects.project_roles WHERE project_id=$1 UNION ALL SELECT 1 FROM projects.assignments WHERE project_id=$1 LIMIT 1`, [projectId])) blockers.push("existing_work");
     const rows = await query<RequestRow>(sql, `SELECT * FROM projects.requested_equipment WHERE project_id=$1 ORDER BY source_site_line_id,source_mapping_component_key ${lock ? "FOR UPDATE" : ""}`, [projectId]);
