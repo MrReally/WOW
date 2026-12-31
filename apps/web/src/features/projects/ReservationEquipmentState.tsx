@@ -48,7 +48,9 @@ export function ReservationEquipmentState({
   const dated = !!reservation.startsAt && !!reservation.endsAt;
   const shortage = !cancelled && (availability?.shortage ?? 0) > 0;
   const lookForOne = editing && !cancelled && canAssign && dated && !inOperations && serial &&
-    availability?.shortage === 0 && reservation.qty === 1 && assigned === 0 && issued === 0 && !!units;
+    availability?.shortage === 0 && reservation.qty === 1 && assigned === 0 && issued === 0 && !!units &&
+    // `assigned` leaves out units installed elsewhere. One press must not replace them unseen.
+    reservation.resolvedUnitIds.length === 0;
   const needsOverlap = (shortage && canCheckConflict) || lookForOne;
   const overlap = useOverlappingReservations(needsOverlap ? reservation : null);
   const projects = useProjects(!!needsOverlap);
@@ -76,7 +78,7 @@ export function ReservationEquipmentState({
     {editing && resolve.isError && <p role="alert">Не удалось назначить номер. Проверьте бронь в списке единиц.</p>}
     {editing && !cancelled && serial && canAssign && !inOperations && dated && issued < reservation.qty &&
       <Button variant="secondary" disabled={resolve.isPending} onClick={() => only
-        ? resolve.mutate({ id: reservation.id, unitIds: [only.id] })
+        ? resolve.mutate({ id: reservation.id, unitIds: [only.id], expectedUnitIds: reservation.resolvedUnitIds })
         : onAssign()}>
         {resolve.isPending ? "Сохраняю…" : only ? `Назначить ${only.assetTag}` : assigned > 0 ? "Изменить номера" : "Распределить номера"}
       </Button>}

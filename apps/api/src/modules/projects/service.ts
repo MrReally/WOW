@@ -75,6 +75,7 @@ interface ReservationRow {
   resolved_unit_ids: string[];
   created_at: Date;
   kit_reservation_id: string | null;
+  auto_allocate: boolean;
 }
 interface KitReservationRow { id:string; project_id:string; kit_id:string; kit_name:string; kit_description:string|null; pricing_mode:"fixed_daily"|"sum_components"; daily_price_eur:string|null; qty:number; is_reserve:boolean; starts_at:Date|null; ends_at:Date|null; components:{modelId:string;qty:number;sortOrder:number;modelName:string}[]; created_at:Date }
 interface TimingRow {
@@ -594,10 +595,80 @@ export function createProjectsService(
   function insertReservation(sql: Sql, input: Projects.CreateReservationInput, startsAt: string | null, endsAt: string | null) {
     return one<ReservationRow>(
       sql,
-      `INSERT INTO projects.reservations (project_id, model_id, qty, is_reserve, starts_at, ends_at)
-       VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+      `INSERT INTO projects.reservations (project_id, model_id, qty, is_reserve, starts_at, ends_at, auto_allocate)
+       VALUES ($1,$2,$3,$4,$5,$6,true) RETURNING *`,
       [input.projectId, input.modelId, input.qty, input.isReserve ?? false, startsAt, endsAt]
     );
+  }
+
+  /**
+   * Everything that writes the assigned units of a model waits here, so two bookings cannot take the same unit. The order is
+   * always model, project, booking, units. NO KEY leaves foreign keys to the project usable.
+   */
+  async function lockAllocation(client: Sql, modelId: ID, projectId: ID) {
+    await query(client, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [`projects.allocation:${modelId.toLowerCase()}`]);
+    return one<ProjectRow>(client, `SELECT * FROM projects.projects WHERE id=$1 FOR NO KEY UPDATE`, [projectId]);
+  }
+  /** The booking as it is after the wait. */
+  async function lockReservation(client: Sql, id: ID) {
+    const found = await one<Pick<ReservationRow, "model_id" | "project_id">>(client, `SELECT model_id, project_id FROM projects.reservations WHERE id=$1`, [id]);
+    if (!found) throw NotFound("reservation", id);
+    const project = await lockAllocation(client, found.model_id, found.project_id);
+    if (!project) throw NotFound("project", found.project_id);
+    const row = await one<ReservationRow>(client, `SELECT * FROM projects.reservations WHERE id=$1 FOR UPDATE`, [id]);
+    if (!row) throw NotFound("reservation", id);
+    return { row, project };
+  }
+
+  /**
+   * Assigns the missing units of a just saved booking when there is nothing to choose: exactly as many units are free as are
+   * missing, all in one warehouse, and no other booking of the period waits for units of this model. Anything unclear, also a
+   * unit that another operation holds at this moment, leaves the booking for a person. Units only get booked: no status,
+   * journal, document or price changes. The model, the project and the booking must be locked.
+   */
+  async function allocateExact(client: Sql, row: ReservationRow, project: ProjectRow): Promise<ReservationRow> {
+    const need = row.qty - row.resolved_unit_ids.length;
+    if (!movementService || !row.auto_allocate || row.kit_reservation_id || !row.starts_at || !row.ends_at || need < 1) return row;
+    if (!["draft", "confirmed", "in_progress"].includes(project.status) || project.operation_stage !== "prep" || project.warehouse_turnover_completed_at) return row;
+    const waiting = await one(client,
+      `SELECT 1 FROM projects.reservations r JOIN projects.projects p ON p.id=r.project_id
+       WHERE r.id<>$1 AND r.model_id=$2 AND r.starts_at < $4 AND r.ends_at > $3 AND p.status <> 'cancelled'
+         AND cardinality(r.resolved_unit_ids) < r.qty LIMIT 1`,
+      [row.id, row.model_id, row.starts_at, row.ends_at]);
+    if (waiting) return row;
+
+    const { model, units, complete } = await movementService.lockModelUnitsInTransaction(client, row.model_id);
+    if (!complete || !model || model.archivedAt || model.trackingMode !== "serial" || (model.effectiveReservationAssignmentMode ?? "planning") !== "planning") return row;
+    // Read after the locks, so it includes whatever was saved while waiting for them.
+    const taken = new Set((await query<{ unit_id: string }>(client,
+      `SELECT DISTINCT unnest(r.resolved_unit_ids) AS unit_id FROM projects.reservations r JOIN projects.projects p ON p.id=r.project_id
+       WHERE r.id<>$1 AND r.starts_at < $3 AND r.ends_at > $2 AND p.status <> 'cancelled'`,
+      [row.id, row.starts_at, row.ends_at])).map(item => item.unit_id));
+    const free: Equipment.EquipmentUnitDTO[] = [];
+    for (const unit of units) {
+      if (row.resolved_unit_ids.includes(unit.id) || taken.has(unit.id) || unit.archivedAt || unit.modelId !== row.model_id) continue;
+      if (["in_repair", "at_contractor", "lost"].includes(unit.status)) continue;
+      if (unit.status === "installed") {
+        // A person may use the installation of this venue, so it is a choice.
+        if (project.venue_id && unit.installedVenueId === project.venue_id) return row;
+        continue;
+      }
+      if (unit.status === "on_project") {
+        // Known to come back only if its project booked it.
+        const holder = unit.currentProjectId && unit.currentProjectId !== row.project_id ? await one<{ starts_at: Date | null; ends_at: Date | null }>(client,
+          `SELECT p.starts_at, p.ends_at FROM projects.projects p WHERE p.id=$1 AND p.status <> 'cancelled'
+             AND EXISTS (SELECT 1 FROM projects.reservations r WHERE r.project_id=p.id AND $2=ANY(r.resolved_unit_ids))`,
+          [unit.currentProjectId, unit.id]) : null;
+        if (!holder?.starts_at || !holder.ends_at) return row;
+        if (holder.starts_at < row.ends_at && holder.ends_at > row.starts_at) continue;
+      } else if (unit.status !== "in_stock" || unit.currentProjectId) return row;
+      free.push(unit);
+    }
+    const warehouseId = free[0]?.warehouseId;
+    if (free.length !== need || !warehouseId || free.some(unit => unit.warehouseId !== warehouseId)) return row;
+    return (await one<ReservationRow>(client,
+      `UPDATE projects.reservations SET resolved_unit_ids=resolved_unit_ids || $2::uuid[] WHERE id=$1 RETURNING *`,
+      [row.id, free.map(unit => unit.id)]))!;
   }
 
   async function computeReservationAvailability(modelId: ID, from: ISODateTime, to: ISODateTime, sql: Sql = db): Promise<Projects.ReservationAvailabilityDTO> {
@@ -1839,11 +1910,11 @@ export function createProjectsService(
       assertRange(startsAt, endsAt);
       if (!Number.isSafeInteger(add) || add <= 0) throw BadRequest("Нужно положительное количество");
       const saved = await tx(async client => {
+        const project = await lockAllocation(client, modelId, projectId);
+        if (!project || project.status === "cancelled") throw Conflict("Проект недоступен для бронирования");
         // Other reservation writers include kits and site imports. Serialize the short
         // read/check/write section with their INSERT/UPDATE statements too.
         await query(client, "LOCK TABLE projects.reservations IN SHARE ROW EXCLUSIVE MODE");
-        const project = await one<ProjectRow>(client, "SELECT * FROM projects.projects WHERE id=$1", [projectId]);
-        if (!project || project.status === "cancelled") throw Conflict("Проект недоступен для бронирования");
         const rows = await query<ReservationRow>(client,
           "SELECT * FROM projects.reservations WHERE project_id=$1 AND model_id=$2 AND NOT is_reserve",
           [projectId, modelId]);
@@ -1860,105 +1931,126 @@ export function createProjectsService(
         const row = selected
           ? await one<ReservationRow>(client, "UPDATE projects.reservations SET qty=qty+$2 WHERE id=$1 RETURNING *", [selected.id, add])
           : await insertReservation(client, { projectId, modelId, qty: add }, startsAt, endsAt);
-        return reservationDTO(row!);
+        return reservationDTO(await allocateExact(client, row!, project));
       });
       await syncReservationAvailabilityProblems(modelId, startsAt, endsAt);
       if (reservationId) await bus.publish({ type: "reservation.updated", reservationId, projectId, at: new Date().toISOString() });
       return saved;
     },
     async createReservation(input) {
-      const project = await one<ProjectRow>(db, `SELECT * FROM projects.projects WHERE id=$1`, [input.projectId]);
-      if (!project) throw NotFound("project", input.projectId);
-      const startsAt = input.startsAt === undefined ? project.starts_at?.toISOString() ?? null : input.startsAt;
-      const endsAt = input.endsAt === undefined ? project.ends_at?.toISOString() ?? null : input.endsAt;
-      assertRange(startsAt, endsAt);
-      const row = await insertReservation(db, input, startsAt, endsAt);
-      if (startsAt && endsAt) await syncReservationAvailabilityProblems(input.modelId, startsAt, endsAt);
-      return reservationDTO(row!);
+      const row = await tx(async client => {
+        const project = await lockAllocation(client, input.modelId, input.projectId);
+        if (!project) throw NotFound("project", input.projectId);
+        const startsAt = input.startsAt === undefined ? project.starts_at?.toISOString() ?? null : input.startsAt;
+        const endsAt = input.endsAt === undefined ? project.ends_at?.toISOString() ?? null : input.endsAt;
+        assertRange(startsAt, endsAt);
+        return allocateExact(client, (await insertReservation(client, input, startsAt, endsAt))!, project);
+      });
+      if (row.starts_at && row.ends_at) await syncReservationAvailabilityProblems(input.modelId, row.starts_at.toISOString(), row.ends_at.toISOString());
+      return reservationDTO(row);
     },
     async updateReservation(id, input) {
-      const existing = await one<ReservationRow>(db, `SELECT * FROM projects.reservations WHERE id=$1`, [id]);
-      if (!existing) throw NotFound("reservation", id);
-      if (existing.kit_reservation_id) throw BadRequest("позиция комплекта изменяется только через количество комплекта");
-      if (!Number.isInteger(input.qty) || input.qty < 1) throw BadRequest("количество брони должно быть положительным целым числом");
-      if (input.qty < existing.resolved_unit_ids.length) {
-        throw BadRequest(`нельзя уменьшить бронь ниже уже распределённого количества (${existing.resolved_unit_ids.length})`);
+      const row = await tx(async client => {
+        const { row: existing, project } = await lockReservation(client, id);
+        if (existing.kit_reservation_id) throw BadRequest("позиция комплекта изменяется только через количество комплекта");
+        if (!Number.isInteger(input.qty) || input.qty < 1) throw BadRequest("количество брони должно быть положительным целым числом");
+        if (input.qty < existing.resolved_unit_ids.length) {
+          throw BadRequest(`нельзя уменьшить бронь ниже уже распределённого количества (${existing.resolved_unit_ids.length})`);
+        }
+        const saved = await one<ReservationRow>(client, `UPDATE projects.reservations SET qty=$2, packed_qty=LEAST(packed_qty,$2) WHERE id=$1 RETURNING *`, [id, input.qty]);
+        return allocateExact(client, saved!, project);
+      });
+      if (row.starts_at && row.ends_at) {
+        await syncReservationAvailabilityProblems(row.model_id, row.starts_at.toISOString(), row.ends_at.toISOString());
       }
-      const row = await one<ReservationRow>(db, `UPDATE projects.reservations SET qty=$2, packed_qty=LEAST(packed_qty,$2) WHERE id=$1 RETURNING *`, [id, input.qty]);
-      if (existing.starts_at && existing.ends_at) {
-        await syncReservationAvailabilityProblems(existing.model_id, existing.starts_at.toISOString(), existing.ends_at.toISOString());
-      }
-      await bus.publish({ type: "reservation.updated", reservationId: id, projectId: existing.project_id, at: new Date().toISOString() });
-      return reservationDTO(row!);
+      await bus.publish({ type: "reservation.updated", reservationId: id, projectId: row.project_id, at: new Date().toISOString() });
+      return reservationDTO(row);
     },
-    async resolveReservation(id, unitIds) {
-      const res = await one<ReservationRow>(db, `SELECT * FROM projects.reservations WHERE id=$1`, [id]);
-      if (!res) throw NotFound("reservation", id);
-      const project = await one<ProjectRow>(db, `SELECT * FROM projects.projects WHERE id=$1`, [res.project_id]);
-      if (!project) throw NotFound("project", res.project_id);
-      const [model] = await loadEquipmentModels([res.model_id]);
-      if (model?.effectiveReservationAssignmentMode === "operations") {
-        throw BadRequest("эта модель отмечается по факту на этапе «Сбор» в Operations");
-      }
-      if (!res.starts_at || !res.ends_at) throw BadRequest("сначала укажите даты проекта и отдельно подтвердите наличие");
-      // No duplicates within the selection.
-      if (new Set(unitIds).size !== unitIds.length) throw BadRequest("одна и та же единица выбрана дважды");
-      const selectedUnits = await loadEquipmentUnits(unitIds);
-      if (selectedUnits.some((unit) => !unit)) throw BadRequest("часть выбранных единиц не найдена");
-      if (selectedUnits.some((unit) => unit?.modelId !== res.model_id)) throw BadRequest("выбрана единица другой модели");
-      const unavailable = selectedUnits.find((unit) => unit && ["in_repair", "at_contractor", "lost"].includes(unit.status));
-      if (unavailable) throw Conflict(`единица ${unavailable.assetTag} сейчас недоступна`);
-      const installedElsewhere = selectedUnits.find((unit) => unit?.status === "installed" && (!project.venue_id || unit.installedVenueId !== project.venue_id));
-      if (installedElsewhere) throw Conflict(`инсталлированная единица ${installedElsewhere.assetTag} недоступна на площадке этого проекта`);
-      for (const unit of selectedUnits) {
-        if (!unit || unit.status !== "on_project" || !unit.currentProjectId || unit.currentProjectId === res.project_id) continue;
-        const currentProject = await one<ProjectRow>(db, `SELECT * FROM projects.projects WHERE id=$1`, [unit.currentProjectId]);
-        if (!currentProject || !currentProject.starts_at || !currentProject.ends_at || (currentProject.starts_at < res.ends_at && currentProject.ends_at > res.starts_at)) {
-          throw Conflict(`единица ${unit.assetTag} уже забронирована на «${currentProject?.name ?? "другой проект"}»`);
+    async resolveReservation(id, unitIds, expectedUnitIds) {
+      // Read before the transaction, so it never needs a second connection. What decides is read again under the locks.
+      const known = await loadEquipmentUnits(unitIds);
+      const row = await tx(async client => {
+        const { row: res, project } = await lockReservation(client, id);
+        // The list was opened earlier: units assigned since then must not disappear unnoticed.
+        if (expectedUnitIds && (new Set(expectedUnitIds).size !== res.resolved_unit_ids.length || res.resolved_unit_ids.some(unitId => !expectedUnitIds.includes(unitId)))) {
+          throw Conflict("распределение брони уже изменилось, закройте список и откройте его заново");
         }
-      }
-      // A unit can't be assigned to another reservation whose time window overlaps.
-      if (unitIds.length > 0) {
-        const clash = await one<ReservationRow>(
-          db,
-          `SELECT r.* FROM projects.reservations r
-           JOIN projects.projects p ON p.id=r.project_id
-           WHERE r.id <> $1 AND r.starts_at < $3 AND r.ends_at > $2
-             AND r.resolved_unit_ids && $4::uuid[] AND p.status <> 'cancelled'
-           LIMIT 1`,
-          [id, res.starts_at, res.ends_at, unitIds]
-        );
-        if (clash) {
-          const clashProject = await one<ProjectRow>(db, `SELECT * FROM projects.projects WHERE id=$1`, [clash.project_id]);
-          throw Conflict(`часть единиц уже забронирована на «${clashProject?.name ?? "другой проект"}»`);
+        const removed = res.resolved_unit_ids.some(unitId => !unitIds.includes(unitId));
+        // An older client does not say what it saw, so it may not know about units that were assigned automatically.
+        if (!expectedUnitIds && removed && res.auto_allocate) {
+          throw Conflict("единицы этой брони могли быть распределены автоматически: чтобы их снять или заменить, обновите приложение и откройте список заново");
         }
-      }
-      const row = await one<ReservationRow>(
-        db,
-        `UPDATE projects.reservations SET resolved_unit_ids=$2 WHERE id=$1 RETURNING *`,
-        [id, unitIds]
-      );
-      await syncReservationAvailabilityProblems(res.model_id, res.starts_at.toISOString(), res.ends_at.toISOString());
-      return reservationDTO(row!);
+        if (!res.starts_at || !res.ends_at) throw BadRequest("сначала укажите даты проекта и отдельно подтвердите наличие");
+        // No duplicates within the selection.
+        if (new Set(unitIds).size !== unitIds.length) throw BadRequest("одна и та же единица выбрана дважды");
+        if (unitIds.length > res.qty) throw BadRequest("выбрано больше единиц, чем запланировано");
+        if (known.some((unit) => !unit)) throw BadRequest("часть выбранных единиц не найдена");
+        // Locked, so a repair or an issue at the same moment is either seen here or waits. One already in progress is refused.
+        const { model, units: selectedUnits, complete } = await equipmentMovement().lockModelUnitsInTransaction(client, res.model_id, unitIds);
+        if (!complete) throw Conflict("это оборудование прямо сейчас меняет другая операция, повторите сохранение");
+        if (model?.effectiveReservationAssignmentMode === "operations") {
+          throw BadRequest("эта модель отмечается по факту на этапе «Сбор» в Operations");
+        }
+        if (selectedUnits.some((unit) => unit.modelId !== res.model_id)) throw BadRequest("выбрана единица другой модели");
+        const unavailable = selectedUnits.find((unit) => ["in_repair", "at_contractor", "lost"].includes(unit.status));
+        if (unavailable) throw Conflict(`единица ${unavailable.assetTag} сейчас недоступна`);
+        const installedElsewhere = selectedUnits.find((unit) => unit.status === "installed" && (!project.venue_id || unit.installedVenueId !== project.venue_id));
+        if (installedElsewhere) throw Conflict(`инсталлированная единица ${installedElsewhere.assetTag} недоступна на площадке этого проекта`);
+        for (const unit of selectedUnits) {
+          if (unit.status !== "on_project" || !unit.currentProjectId || unit.currentProjectId === res.project_id) continue;
+          const currentProject = await one<ProjectRow>(client, `SELECT * FROM projects.projects WHERE id=$1`, [unit.currentProjectId]);
+          if (!currentProject || !currentProject.starts_at || !currentProject.ends_at || (currentProject.starts_at < res.ends_at && currentProject.ends_at > res.starts_at)) {
+            throw Conflict(`единица ${unit.assetTag} уже забронирована на «${currentProject?.name ?? "другой проект"}»`);
+          }
+        }
+        // A unit can't be assigned to another reservation whose time window overlaps.
+        if (unitIds.length > 0) {
+          const clash = await one<ReservationRow>(
+            client,
+            `SELECT r.* FROM projects.reservations r
+             JOIN projects.projects p ON p.id=r.project_id
+             WHERE r.id <> $1 AND r.starts_at < $3 AND r.ends_at > $2
+               AND r.resolved_unit_ids && $4::uuid[] AND p.status <> 'cancelled'
+             LIMIT 1`,
+            [id, res.starts_at, res.ends_at, unitIds]
+          );
+          if (clash) {
+            const clashProject = await one<ProjectRow>(client, `SELECT * FROM projects.projects WHERE id=$1`, [clash.project_id]);
+            throw Conflict(`часть единиц уже забронирована на «${clashProject?.name ?? "другой проект"}»`);
+          }
+        }
+        // A unit taken off by hand switches automatic assignment of this booking off for good.
+        return (await one<ReservationRow>(
+          client,
+          `UPDATE projects.reservations SET resolved_unit_ids=$2, auto_allocate=auto_allocate AND NOT $3::boolean WHERE id=$1 RETURNING *`,
+          [id, unitIds, removed]
+        ))!;
+      });
+      await syncReservationAvailabilityProblems(row.model_id, row.starts_at!.toISOString(), row.ends_at!.toISOString());
+      return reservationDTO(row);
     },
     async assignReservationUnits(id, unitIds) {
-      const res = await one<ReservationRow>(db, `SELECT * FROM projects.reservations WHERE id=$1`, [id]);
-      if (!res) throw NotFound("reservation", id);
       const selectedUnits = await loadEquipmentUnits(unitIds);
-      if (selectedUnits.some((unit) => !unit)) throw BadRequest("часть выбранных единиц не найдена");
-      if (selectedUnits.some((unit) => unit?.modelId !== res.model_id)) throw BadRequest("выбрана единица другой модели");
-      const merged = [...new Set([...res.resolved_unit_ids, ...unitIds])];
-      if (merged.length > res.qty) throw BadRequest("выбрано больше единиц, чем запланировано");
-      const row = await one<ReservationRow>(db, `UPDATE projects.reservations SET resolved_unit_ids=$2 WHERE id=$1 RETURNING *`, [id, merged]);
-      return reservationDTO(row!);
+      return tx(async client => {
+        const { row: res } = await lockReservation(client, id);
+        if (selectedUnits.some((unit) => !unit)) throw BadRequest("часть выбранных единиц не найдена");
+        if (selectedUnits.some((unit) => unit?.modelId !== res.model_id)) throw BadRequest("выбрана единица другой модели");
+        const merged = [...new Set([...res.resolved_unit_ids, ...unitIds])];
+        if (merged.length > res.qty) throw BadRequest("выбрано больше единиц, чем запланировано");
+        // No check for overlapping bookings: the units are already issued, a refusal would leave them without a booking.
+        const row = await one<ReservationRow>(client, `UPDATE projects.reservations SET resolved_unit_ids=$2 WHERE id=$1 RETURNING *`, [id, merged]);
+        return reservationDTO(row!);
+      });
     },
     async unassignReservationUnits(id, unitIds) {
-      const res = await one<ReservationRow>(db, `SELECT * FROM projects.reservations WHERE id=$1`, [id]);
-      if (!res) throw NotFound("reservation", id);
-      const removed = new Set(unitIds);
-      const remaining = res.resolved_unit_ids.filter((unitId) => !removed.has(unitId));
-      const row = await one<ReservationRow>(db, `UPDATE projects.reservations SET resolved_unit_ids=$2 WHERE id=$1 RETURNING *`, [id, remaining]);
-      return reservationDTO(row!);
+      return tx(async client => {
+        const { row: res } = await lockReservation(client, id);
+        const removed = new Set(unitIds);
+        const remaining = res.resolved_unit_ids.filter((unitId) => !removed.has(unitId));
+        // A unit that was taken off must not come back by itself.
+        const row = await one<ReservationRow>(client, `UPDATE projects.reservations SET resolved_unit_ids=$2, auto_allocate=auto_allocate AND NOT $3::boolean WHERE id=$1 RETURNING *`, [id, remaining, remaining.length !== res.resolved_unit_ids.length]);
+        return reservationDTO(row!);
+      });
     },
     async deleteReservation(id) {
       const row = await tx(async (client) => {

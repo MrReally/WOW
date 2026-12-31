@@ -100,7 +100,7 @@ const kitReservationBodySchema = z.object({
   startsAt: z.string().datetime().nullable().optional(),
   endsAt: z.string().datetime().nullable().optional(),
 });
-const resolveSchema = z.object({ unitIds: z.array(z.string().uuid()) });
+const resolveSchema = z.object({ unitIds: z.array(z.string().uuid()), expectedUnitIds: z.array(z.string().uuid()).optional() });
 const timingSchema = z.object({
   projectId: z.string().uuid(),
   title: z.string().min(1),
@@ -445,7 +445,8 @@ export function registerProjectsRoutes(
   app.post<{ Params: { id: string } }>("/api/reservations/:id/resolve", async (req) => {
     const auth = await ctx.auth(req);
     requirePermission(auth, "projects.reservation.manage");
-    return service.resolveReservation(req.params.id, resolveSchema.parse(req.body).unitIds);
+    const { unitIds, expectedUnitIds } = resolveSchema.parse(req.body);
+    return service.resolveReservation(req.params.id, unitIds, expectedUnitIds);
   });
   app.delete<{ Params: { id: string } }>("/api/reservations/:id", async (req) => {
     const auth = await ctx.auth(req);

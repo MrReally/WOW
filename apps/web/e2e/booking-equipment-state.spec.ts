@@ -25,7 +25,7 @@ test("bookings distinguishes an assignable screen at zero surplus from a real ba
     if (path === "/api/reservations/overlap") return route.fulfill({ json: url.searchParams.get("modelId") === "screen" ? [reservation] : [qtyRow,{...qtyRow,id:"other-row",projectId:other.id,qty:10}] });
     if (path === "/api/reservations/r/resolve" && req.method() === "POST") {
       writes++;
-      expect(req.postDataJSON()).toEqual({ unitIds:["screen-1"] });
+      expect(req.postDataJSON()).toEqual({ unitIds:["screen-1"], expectedUnitIds:[] });
       reservation.resolvedUnitIds = ["screen-1"];
       return route.fulfill({ json: reservation });
     }

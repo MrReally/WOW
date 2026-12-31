@@ -812,7 +812,8 @@ export interface ProjectsService {
   deleteKitReservation(id: ID): Promise<void>;
   createReservation(input: CreateReservationInput): Promise<ReservationDTO>;
   updateReservation(id: ID, input: UpdateReservationInput): Promise<ReservationDTO>;
-  resolveReservation(id: ID, unitIds: ID[]): Promise<ReservationDTO>;
+  /** `expectedUnitIds` are the units the person saw assigned: a conflict if they have changed since. Without them no unit can be taken off a booking that is still assigned automatically. Taking a unit off stops automatic assignment. */
+  resolveReservation(id: ID, unitIds: ID[], expectedUnitIds?: ID[]): Promise<ReservationDTO>;
   /** Persist serial units selected at pickup for an Operations-assigned reservation. */
   assignReservationUnits(id: ID, unitIds: ID[]): Promise<ReservationDTO>;
   /** Remove serial units from an Operations-assigned reservation after issue reversal. */

@@ -122,13 +122,14 @@ export function UnitDetailPage() {
 
   const statusOptions: Equipment.UnitStatus[] = ["in_stock", "in_repair", "at_contractor", "lost", "reserved"];
 
-  const navState = location.state as { backTo?: string; reopenReservationId?: string; selectedUnitIds?: string[] } | null;
+  const navState = location.state as { backTo?: string; reopenReservationId?: string; selectedUnitIds?: string[]; assignedUnitIds?: string[] } | null;
   const goBack = () => {
     if (navState?.backTo) {
       navigate(navState.backTo, {
         state: {
           reopenReservationId: navState.reopenReservationId,
           selectedUnitIds: navState.selectedUnitIds,
+          assignedUnitIds: navState.assignedUnitIds,
         },
       });
       return;

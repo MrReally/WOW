@@ -306,7 +306,17 @@ export function createEquipmentService(
   issueUnitsInTransaction(client: Sql, input: Equipment.IssueUnitsInput): Promise<{ issued: Equipment.EquipmentUnitDTO[]; newlyIssued: Equipment.EquipmentUnitDTO[] }>;
   publishIssuedUnits(input: Equipment.IssueUnitsInput, newlyIssued: Equipment.EquipmentUnitDTO[]): Promise<void>;
   reversePickupInTransaction(client: Sql, input: { projectId: string; unitId: string; actorId: string | null }): Promise<{warehouseId:string|null}|null>;
+  /** Reads a model and its units again and keeps them unchanged until the end of the caller's transaction. Never waits:
+   * `complete` is false when something is missing or another transaction holds it, and then nothing may be concluded. */
+  lockModelUnitsInTransaction(client: Sql, modelId: string, unitIds?: string[]): Promise<{ model: Equipment.EquipmentModelDTO | null; units: Equipment.EquipmentUnitDTO[]; complete: boolean }>;
 } {
+  async function lockModelUnitsInTransaction(client: Sql, modelId: string, unitIds?: string[]) {
+    const model = await one<ModelRow>(client, `${MODEL_SELECT} WHERE m.id=$1 FOR SHARE OF m, t SKIP LOCKED`, [modelId]);
+    const ids = unitIds ? [...new Set(unitIds)]
+      : (await query<{ id: string }>(client, `SELECT id FROM equipment.units WHERE model_id=$1 AND archived_at IS NULL`, [modelId])).map(row => row.id);
+    const units = await query<UnitRow>(client, `SELECT * FROM equipment.units WHERE id=ANY($1::uuid[]) ORDER BY id FOR NO KEY UPDATE SKIP LOCKED`, [ids]);
+    return { model: model && modelDTO(model), units: units.map(unitDTO), complete: !!model && units.length === ids.length };
+  }
   async function ensurePlaceWarehouseInTransaction(client:Sql,input:Parameters<Equipment.EquipmentService["ensurePlaceWarehouse"]>[0]) {
         // A place is an opaque venues id here. The lock makes two simultaneous
         // returns to a new venue converge on the same warehouse row.
@@ -1504,7 +1514,7 @@ export function createEquipmentService(
     },
 
     // ── Operations ──
-    issueUnitsInTransaction, publishIssuedUnits, reversePickupInTransaction,
+    issueUnitsInTransaction, publishIssuedUnits, reversePickupInTransaction, lockModelUnitsInTransaction,
     async issueUnits(input) {
       const { issued, newlyIssued } = await tx(client => issueUnitsInTransaction(client,input));
       await publishIssuedUnits(input,newlyIssued);
