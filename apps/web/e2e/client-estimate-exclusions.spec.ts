@@ -42,7 +42,9 @@ async function mock(page:Page){
     if(path===`/api/projects/${projectId}/invoice`){
       const rentalLines=lines.filter(line=>!line.hidden).map(line=>({refId:line.id,source:line.source,clientExcluded:line.clientExcluded,section:line.section,label:line.name,detail:line.comment,qty:line.qty,unitEUR:line.priceEUR,periods:1,amountEUR:line.priceEUR,costEUR:line.costEUR}));
       const total=rentalLines.filter(line=>!line.clientExcluded).reduce((sum,line)=>sum+line.amountEUR,0),cost=rentalLines.reduce((sum,line)=>sum+line.costEUR,0);
-      return route.fulfill({json:{projectId,days:1,rentalLines,laborLines:rentalLines.filter(line=>line.source==="labor"),subtotalEUR:total,discountEUR:0,rentalEUR:total,laborEUR:70,contractorCostEUR:0,recordedExpenseEUR:0,recordedIncomeEUR:0,paidEUR:0,writtenOffEUR:0,invoiceEUR:total,costEUR:cost,profitEUR:total-cost,dueEUR:total}});
+      // Like the API, laborLines refer to the project role, not to the saved row.
+      const laborLines=lines.filter(line=>!line.hidden&&line.source==="labor").map(line=>({...rentalLines.find(item=>item.refId===line.id)!,refId:line.sourceRefId,quoteRoleTitle:line.name}));
+      return route.fulfill({json:{projectId,days:1,rentalLines,laborLines,subtotalEUR:total,discountEUR:0,rentalEUR:total,laborEUR:70,contractorCostEUR:0,recordedExpenseEUR:0,recordedIncomeEUR:0,paidEUR:0,writtenOffEUR:0,invoiceEUR:total,costEUR:cost,profitEUR:total-cost,dueEUR:total}});
     }
     if(path==="/api/finance/invoice-company")return route.fulfill({json:company});
     if(path==="/api/clients")return route.fulfill({json:[{id:"c1",name:"TEST client"}]});
@@ -70,6 +72,9 @@ test("mobile estimate exclusion survives save, actual PDF download, reload and r
   await expect(page.getByText(/Keep free equipment · К/)).toBeVisible();
   await expect(page.getByText(/Internal unpaid role · К/)).toHaveCount(0);
   await expect(page.getByText(/Removed free cable · К/)).toHaveCount(0);
+  await expect(page.getByRole("textbox",{name:"Комментарий для клиента: Removed free cable"})).toHaveCount(0);
+  await expect(page.getByRole("textbox",{name:"Комментарий для клиента: Internal unpaid role"})).toHaveCount(0);
+  await page.getByRole("textbox",{name:"Комментарий для клиента: Keep free equipment"}).fill("Included with paid equipment");
   await page.screenshot({path:testInfo.outputPath("mobile-client-invoice.png"),fullPage:true});
   await page.getByRole("button",{name:"Preview"}).click();
   const download=page.waitForEvent("download",{predicate:file=>file.suggestedFilename().startsWith("SEVER_EST-")});
@@ -80,6 +85,8 @@ test("mobile estimate exclusion survives save, actual PDF download, reload and r
   expect((await readFile((await file.path())!)).subarray(0,4).toString()).toBe("%PDF");
   expect(state.pdfs.at(-1)?.lines.map(line=>line.name).sort()).toEqual(expected);
   expect(state.versions[0]?.totalEUR).toBe(140);
+  expect(state.versions[0]?.lines.find(line=>line.name==="Keep free equipment")?.comment).toBe("Included with paid equipment");
+  expect(state.pdfs.at(-1)?.lines.find(line=>line.name==="Keep free equipment")?.comment).toBe("Included with paid equipment");
   await page.reload();
   await expect(page.getByText(/Keep free equipment · К/)).toBeVisible();
   await expect(page.getByText(/Removed free cable · К/)).toHaveCount(0);
@@ -104,11 +111,16 @@ test("V2 estimate creates the saved version and real PDF omitting only requested
   expect(state.saves[0]?.lines.filter(line=>line.clientExcluded).map(line=>line.name).sort()).toEqual(["Internal compensated role","Removed free cable"]);
   await page.goto(`/backoffice-v2/projects/${projectId}?tab=proposal`);
   await page.getByRole("button",{name:"Создать версию"}).click();
+  await expect(page.getByRole("textbox",{name:"Комментарий для клиента: Removed free cable"})).toHaveCount(0);
+  await expect(page.getByRole("textbox",{name:"Комментарий для клиента: Internal unpaid role"})).toHaveCount(0);
+  await page.getByRole("textbox",{name:"Комментарий для клиента: Paid equipment"}).fill("Available during the event");
   await page.getByRole("button",{name:"Сохранить версию"}).click();
   await expect.poll(()=>state.pdfs.length).toBeGreaterThan(0);
   expect(state.versions[0]?.lines.map(line=>line.name).sort()).toEqual(expected);
   expect(state.versions[0]?.totalEUR).toBe(140);
   expect(state.pdfs.at(-1)?.lines.map(line=>line.name).sort()).toEqual(expected);
+  expect(state.versions[0]?.lines.find(line=>line.name==="Paid equipment")?.comment).toBe("Available during the event");
+  expect(state.pdfs.at(-1)?.lines.find(line=>line.name==="Paid equipment")?.comment).toBe("Available during the event");
   await page.goto(`/backoffice-v2/projects/${projectId}?tab=print`);
   // The PDF preview iframe can create a random-name blob event while
   // loading; assert the explicit toolbar download instead.

@@ -117,6 +117,24 @@ describe("billing reserve equipment", () => {
     expect(JSON.stringify(invoice)).not.toContain("Позвонить координатору");
   });
 
+  it("marks a quote role title only for structured project roles", async () => {
+    const invoiceFor = (roles: unknown[], assignments: unknown[]) => createBillingService({
+      projects: {
+        getProject: async () => ({ id: "project", startsAt: "2026-07-17T10:00:00.000Z", endsAt: "2026-07-18T10:00:00.000Z" }),
+        listReservations: async () => [], listContractorItems: async () => [], listProjects: async () => [],
+        listAssignments: async () => assignments, listProjectRoles: async () => roles,
+      },
+      equipment: { listModels: async () => [], listTypes: async () => [] },
+      finance: { listTransactions: async () => [], listProjectEstimateExclusions: async () => [], listProjectEstimateLines: async () => [], getProjectEstimateSettings: async () => ({ projectId: "project", totalDiscountType: "percent", totalDiscountValue: 0 }), listFxRates: async () => [], projectWriteoffEUR: async () => 0 },
+      people: {},
+    } as unknown as BillingDeps).projectInvoice("project");
+    const assignment = { id: "assignment", status: "accepted", roleNote: "Free text", rateEUR: 50 };
+    expect((await invoiceFor([{ id: "role", title: "Монтажник", requiredCount: 1, rateEUR: 50 }], [assignment])).laborLines).toEqual([expect.objectContaining({ refId: "role", quoteRoleTitle: "Монтажник" })]);
+    const legacy = await invoiceFor([], [assignment]);
+    expect(legacy.laborLines).toEqual([expect.objectContaining({ refId: "assignment", label: "Free text", amountEUR: 50 })]);
+    expect(legacy.laborLines[0]).not.toHaveProperty("quoteRoleTitle");
+  });
+
   it("replaces hidden source positions with one combined manual position", async () => {
     const start = "2026-07-17T10:00:00.000Z";
     const end = "2026-07-18T10:00:00.000Z";

@@ -253,6 +253,10 @@ export interface InvoiceLineDTO {
   /** Grouping section for the document (equipment type, or "Команда"). */
   section: string;
   label: string;
+  /** Set on `laborLines` only when `refId` is a structured project role: its
+   * exact title. Absent for legacy free-text assignments, whose `label` must
+   * never be printed as a role title in a client document. */
+  quoteRoleTitle?: string;
   detail: string;
   /** Structured breakdown so the line can be edited before billing. */
   qty: number;

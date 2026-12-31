@@ -135,4 +135,45 @@ describe("client exclusions through estimate/invoice routes", () => {
     expect(await finance.service.listTransactions({projectId:p.id})).toEqual(posted);
     expect((await billing.projectInvoice(p.id)).costEUR).toBe(87);
   });
+
+  it("saves a grouped quote as a new version only and prints no member, person, comment or cost", async () => {
+    const client=await projects.service.createClient({name:"TEST "+randomUUID()});
+    const p=await projects.service.createProject({name:"TEST group",clientId:client.id,startsAt:"2037-02-15T10:00:00Z",endsAt:"2037-02-15T17:00:00Z",rentalDays:1});
+    const type=await equipment.service.createType({name:"TEST "+randomUUID(),trackingMode:"serial"});
+    const model=await equipment.service.createModel({typeId:type.id,name:"Member equipment",unitCostEUR:100,dailyPriceEUR:100});
+    await equipment.service.createUnit({modelId:model.id,assetTag:randomUUID()});
+    await projects.service.createReservation({projectId:p.id,modelId:model.id,qty:1,startsAt:p.startsAt!,endsAt:p.endsAt!});
+    const role=await projects.service.createProjectRole({projectId:p.id,title:"Member role",requiredCount:1,rateEUR:40});
+    const staffRole=await people.service.createRole({name:"TEST "+randomUUID(),permissions:["projects.view"]});
+    const member=(await people.service.create({displayName:"PERSONAL NAME",roleId:staffRole.id,email:`test-${randomUUID()}@example.invalid`})).user;
+    await projects.service.addAssignment({projectId:p.id,userId:member.id,roleId:role.id});
+    const seeds:Finance.SaveProjectEstimateLineInput[]=(await billing.projectInvoice(p.id)).rentalLines.map(line=>({source:line.source,sourceRefId:line.refId,section:line.section,name:line.source==="labor"?"PERSONAL NAME":line.label,qty:line.qty,priceEUR:line.amountEUR,costEUR:line.source==="labor"?31.17:0,comment:"SECRET internal"}));
+    const saved=await save(p.id,seeds,[]); expect(saved.statusCode,saved.body).toBe(200);
+    const company=await finance.service.getInvoiceCompanySettings();
+    const post=(payload:unknown)=>app.inject({method:"POST",url:`/api/projects/${p.id}/invoice/versions`,payload:payload as object});
+    const base={documentTitle:"TEST group",date:"2037-02-15",place:"TEST",clientName:"TEST",note:"",lang:"EN",currency:"EUR",rateToEUR:1,company,totalEUR:140,totalDiscountType:"percent",totalDiscountValue:0,rentalPeriodDays:1,templateId:"sever_a4",templateVersion:1};
+    const old=(await post({...base,number:"EST-SEPARATE",lines:[{id:"old",section:"Crew",name:"Historical title",count:"1",priceEUR:140,costEUR:0,comment:""}]})).json<Finance.InvoiceVersionDTO>();
+    const internal=async()=>({
+      lines:await finance.service.listProjectEstimateLines(p.id),settings:await finance.service.getProjectEstimateSettings(p.id),exclusions:await finance.service.listProjectEstimateExclusions(p.id),
+      transactions:await finance.service.listTransactions({projectId:p.id}),roles:await projects.service.listProjectRoles(p.id),assignments:await projects.service.listAssignments(p.id),
+      reservations:await projects.service.listReservations(p.id),invoice:await billing.projectInvoice(p.id),
+    });
+    const before=await internal();
+    expect(before.invoice.laborLines).toEqual([expect.objectContaining({refId:role.id,quoteRoleTitle:"Member role"})]);
+    const line={id:"group-test",section:"Services",name:"Stage package",count:"1",priceEUR:140,originalPriceEUR:140,discountType:"percent",discountValue:0,costEUR:31.17,comment:"Client note"};
+    const response=await post({...base,number:"EST-GROUP",lines:[line]}); expect(response.statusCode,response.body).toBe(200);
+    const versions=await finance.service.listInvoiceVersions(p.id);
+    const reopened=versions.find(version=>version.number==="EST-GROUP")!;
+    expect(reopened).toMatchObject({totalEUR:140,lines:[line]});
+    expect(versions.find(version=>version.id===old.id)).toEqual(old);
+    const text=vi.spyOn(PDFDocument.prototype,"text");
+    try {
+      const pdf=await app.inject({method:"POST",url:`/api/projects/${p.id}/invoice/pdf`,payload:{...reopened,totalDiscountEUR:0}});
+      expect(pdf.statusCode,pdf.body).toBe(200);
+      const printed=text.mock.calls.map(call=>String(call[0])).join(" ");
+      for(const value of ["Stage package","Client note","140 EUR"]) expect(printed).toContain(value);
+      for(const value of ["Member equipment","Member role","PERSONAL NAME","SECRET","31.17"]) expect(printed).not.toContain(value);
+    } finally { text.mockRestore(); }
+    expect(await internal()).toEqual(before);
+  });
 });

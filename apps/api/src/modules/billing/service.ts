@@ -101,6 +101,7 @@ export function createBillingService(deps: BillingDeps): BillingService {
               source: "labor",
               section: "Crew",
               label: role.title,
+              quoteRoleTitle: role.title,
               detail: "",
               qty: role.requiredCount,
               unitEUR: round2(role.rateEUR ?? 0),
