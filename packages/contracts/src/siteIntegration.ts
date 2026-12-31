@@ -260,6 +260,8 @@ export interface SiteOrderDetailDTO {
   quote: SiteOrderQuoteDTO | null;
   /** The caller lacks finance.view; quote is null for that reason. */
   quoteHidden: boolean;
+  /** Only an authorized manager can start the separately gated manual conversion. */
+  conversion?: { canPrepare: boolean; converted: boolean };
   requestedEquipment: SiteOrderRequestedItemDTO[];
   review: { code: string | null; reasons: SiteReviewReason[]; canRetry: boolean; canDismiss: boolean };
   history: { action: "retry" | "dismiss"; at: ISODateTime; reason: string | null }[];
@@ -317,4 +319,55 @@ export function normalizePhoneIdentity(value: string): string | null {
   const normalized = value.trim().replace(/[\s().-]/g, "");
   if (!/^\+?[1-9]\d{6,14}$/.test(normalized)) return null;
   return normalized.startsWith("+") ? normalized : `+${normalized}`;
+}
+
+/** Manual conversion is an explicit manager decision, never the import worker. */
+export type SiteConversionBlocker = "project_changed" | "existing_work" | "request_changed" | "target_unavailable" | "invalid_quantity" | "stock_shortage" | "supplier_limit" | "finance_exists" | "already_converted";
+export interface SiteConversionTarget {
+  targetKind: "own_model" | "contractor_catalog";
+  targetId: ID;
+  contractorId: ID | null;
+  name: string;
+  /** Catalog maximum is not a supplier promise. */
+  maxQty: number | null;
+  availableQty: number | null;
+  referenceCostEUR: number | null;
+  warehouseId: ID | null;
+}
+export interface SiteConversionLineDTO {
+  requestId: ID;
+  siteLineId: string;
+  targetKind: "own_model" | "contractor_catalog";
+  name: string | null;
+  quantity: number;
+  freeQuantity: number | null;
+  /** One component receives the signed commercial amount; other bundle components have zero sale. */
+  priceEUR: number;
+  supplierReferenceEUR: number | null;
+  blockers: SiteConversionBlocker[];
+}
+export interface SiteConversionPreviewDTO {
+  version: string;
+  fingerprint: string;
+  projectId: ID;
+  startsAt: ISODateTime;
+  endsAt: ISODateTime;
+  lines: SiteConversionLineDTO[];
+  quoteTotalEUR: number;
+  blockers: SiteConversionBlocker[];
+  canConvert: boolean;
+}
+export interface SiteConversionConfirmInput {
+  version: string;
+  fingerprint: string;
+  /** Actual supplier TOTAL for each contractor component, not a catalog rate. No order is marked booked. */
+  supplierCostsEUR: Record<ID, number>;
+  acknowledgeSupplierPlanning: boolean;
+}
+export interface SiteConversionReceiptDTO {
+  projectId: ID;
+  convertedAt: ISODateTime;
+  reservations: ID[];
+  contractorItems: ID[];
+  quoteTotalEUR: number;
 }

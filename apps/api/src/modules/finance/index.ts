@@ -1,5 +1,6 @@
 import type { AuthContext, Finance } from "@sever/contracts";
-import { query, type Sql } from "../../core/db.js";
+import { one, query, type Sql } from "../../core/db.js";
+import { Conflict } from "../../core/errors.js";
 import type { EventBus } from "../../core/eventBus.js";
 import type { SeverModule } from "../../core/module.js";
 import { financeMigration } from "./migration.js";
@@ -44,4 +45,23 @@ export async function syncContractorEstimate(
       updated_at=GREATEST(clock_timestamp(), updated_at + interval '1 millisecond')
     WHERE ${linked}`,
     [projectId, itemId, before.qty, after.qty, before.price, after.price, before.cost, after.cost]);
+}
+
+/** The signed site estimate may initialize an untouched draft only. No transactions or invoice versions. */
+export async function siteEstimateIsEmpty(client: Sql, projectId: string, lock = false): Promise<boolean> {
+  if (lock) await query(client, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [projectId]);
+  return !(await one(client, `SELECT 1 FROM finance.project_estimate_lines WHERE project_id=$1
+    UNION ALL SELECT 1 FROM finance.project_estimate_settings WHERE project_id=$1
+    UNION ALL SELECT 1 FROM finance.invoice_versions WHERE project_id=$1
+    UNION ALL SELECT 1 FROM finance.transactions WHERE project_id=$1 LIMIT 1`, [projectId]));
+}
+export async function writeSiteEstimate(client: Sql, projectId: string, lines: { source: "equipment" | "contractor"; sourceRefId: string; name: string; qty: number; priceEUR: number; costEUR: number }[], discountEUR: number, expectedTotalCents: number) {
+  if (!await siteEstimateIsEmpty(client, projectId, true)) throw Conflict("project finances changed");
+  const cents = (amount: number) => Math.round(amount * 100);
+  if (!Number.isSafeInteger(expectedTotalCents) || lines.reduce((sum, line) => sum + cents(line.priceEUR), 0) - cents(discountEUR) !== expectedTotalCents) throw Conflict("site estimate total mismatch");
+  for (const [index, line] of lines.entries()) {
+    await query(client, `INSERT INTO finance.project_estimate_lines (project_id,source,source_ref_id,section,name,qty,price_eur,cost_eur,sort_order) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, [projectId, line.source, line.sourceRefId, "Equipment", line.name, line.qty, line.priceEUR.toFixed(2), line.costEUR.toFixed(2), index]);
+  }
+  // A fixed EUR discount preserves the exact rounded signed total. The original percent remains in the immutable site quote.
+  if (discountEUR > 0) await query(client, "INSERT INTO finance.project_estimate_settings (project_id,total_discount_type,total_discount_value) VALUES ($1,'fixed_eur',$2)", [projectId, discountEUR.toFixed(2)]);
 }

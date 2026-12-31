@@ -5,7 +5,7 @@ import { configuredDate, configuredDateTime } from "../../../lib/dateFormat.ts";
 import { eur, siteContactMethodLabel, siteOrderProblem, siteOrderStateLabel, siteOrderStateTone } from "../../../lib/labels.ts";
 
 export interface BookedLine { id: string; name: string; qty: number; note: string | null }
-export interface BookedState { status: "no-project" | "loading" | "error" | "ready"; lines: BookedLine[] }
+export interface BookedState { status: "no-project" | "loading" | "error" | "ready"; lines: BookedLine[]; planned?: BookedLine[] }
 
 /** The site sends calendar days without a time zone; noon keeps the day the same everywhere. */
 export const siteDay = (value: string) => configuredDate(`${value}T12:00:00`);
@@ -21,13 +21,14 @@ function Line({ title, detail, value }: { title: string; detail?: string | null;
   return <li className="lrow site-order__line"><div><div className="lrow__title">{title}</div>{detail && <div className="lrow__detail">{detail}</div>}</div><strong>{value}</strong></li>;
 }
 
-export function SiteOrderView({ order, booked, busy, notice, onRetry, onDismiss, onOpenProject }: {
+export function SiteOrderView({ order, booked, busy, notice, onRetry, onDismiss, onOpenProject, onPrepare }: {
   order: SiteOrderDetailDTO;
   booked: BookedState;
   busy: boolean;
   notice: string | null;
   onRetry: () => void;
   onDismiss: () => void;
+  onPrepare?: () => void;
   /** Absent on the project's own page. */
   onOpenProject?: () => void;
 }) {
@@ -40,10 +41,12 @@ export function SiteOrderView({ order, booked, busy, notice, onRetry, onDismiss,
         <div><p className="card__title">{source?.customer.name || "Данные заявки недоступны"}</p><p className="card__subtitle">Заявка {order.externalOrderId} · получена {configuredDateTime(order.receivedAt)}</p></div>
         <StatusBadge tone={siteOrderStateTone[order.state]}>{siteOrderStateLabel[order.state]}</StatusBadge>
       </div>
+      {order.conversion?.converted && <p className="card__subtitle">Перенесено в брони и планы подрядчиков</p>}
       {review.code && <p className="site-order__problem">{siteOrderProblem(review.code)}</p>}
-      {(review.canRetry || review.canDismiss || (onOpenProject && order.projectId)) && <div className="row site-order__actions">
+      {(review.canRetry || review.canDismiss || onPrepare || (onOpenProject && order.projectId)) && <div className="row site-order__actions">
         {review.canRetry && <Button disabled={busy} onClick={onRetry}>Повторить проверку</Button>}
         {review.canDismiss && <Button variant="danger" disabled={busy} onClick={onDismiss}>Отклонить</Button>}
+        {onPrepare && <Button onClick={onPrepare}>Проверить доступность и перенести</Button>}
         {onOpenProject && order.projectId && <Button variant="secondary" onClick={onOpenProject}>Открыть проект</Button>}
       </div>}
     </Card>
@@ -72,7 +75,7 @@ export function SiteOrderView({ order, booked, busy, notice, onRetry, onDismiss,
         </>}
       </Block>
 
-      <Block title="Запрошено" hint="Пожелание клиента. Оборудование не забронировано" chip={<Chip label="Не бронь" tone="warn" />}>
+      <Block title="Запрошено" hint={order.conversion?.converted ? "Исходный состав заявки" : "Пожелание клиента. Оборудование не забронировано"} chip={<Chip label="Не бронь" tone="warn" />}>
         {order.requestedEquipment.length > 0
           ? <ul className="site-order__lines">{order.requestedEquipment.map(item => <Line key={item.id} title={item.name ?? "Позиция недоступна в каталоге"} detail={item.targetKind === "contractor_catalog" ? `Подрядчик: ${item.contractorName ?? "неизвестен"}` : null} value={`${item.requestedQuantity} шт.`} />)}</ul>
           : source ? <ul className="site-order__lines">{source.items.map(item => <Line key={item.lineId} title={item.name.ru} detail="Название с сайта, ещё не сопоставлено с каталогом" value={`${item.quantity} шт.`} />)}</ul>
@@ -83,7 +86,9 @@ export function SiteOrderView({ order, booked, busy, notice, onRetry, onDismiss,
         {booked.status === "no-project" ? <p>Проекта ещё нет</p> : booked.status === "loading" ? <p>Загрузка…</p> : booked.status === "error" ? <p>Не удалось загрузить брони</p>
           : booked.lines.length === 0 ? <p>Броней нет</p>
           : <ul className="site-order__lines">{booked.lines.map(line => <Line key={line.id} title={line.name} detail={line.note} value={`${line.qty} шт.`} />)}</ul>}
+
       </Block>
+      {!!booked.planned?.length && <Block title="План подрядчиков" hint="Бронирование у подрядчика не подтверждено"><ul className="site-order__lines">{booked.planned.map(line => <Line key={line.id} title={line.name} value={`${line.qty} шт.`} />)}</ul></Block>}
     </div>
 
     {order.history.length > 0 && <Card>

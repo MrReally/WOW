@@ -171,14 +171,15 @@ export function createSiteOrderReview(db: Pool, dependencies: SiteReviewDependen
       };
     },
 
-    async detail(id: string, access: { finance: boolean; manage: boolean }): Promise<SiteOrderDetailDTO> {
+    async detail(id: string, access: { finance: boolean; manage: boolean; convert?: boolean }): Promise<SiteOrderDetailDTO> {
       const row = await load(id);
-      const [projectId, signed, frozen, history] = await Promise.all([
+      const [projectId, signed, frozen, history, converted] = await Promise.all([
         draftOf(row),
         db.query<SignedRequestRow>(`SELECT ${SIGNED_REQUEST_COLUMNS} FROM site_integration.inbox WHERE id=$1`, [id]),
         db.query<QuoteSnapshotRow>("SELECT discount_value, quoted_total, lines, raw_quote FROM site_integration.quote_snapshots WHERE inbox_id=$1", [id]),
         db.query<{ action: "retry" | "dismiss"; reason: string | null; created_at: Date }>(
           "SELECT action, reason, created_at FROM site_integration.review_actions WHERE inbox_id=$1 ORDER BY created_at, id", [id]),
+        db.query("SELECT 1 FROM site_integration.conversion_receipts WHERE inbox_id=$1", [id]),
       ]);
       const order = signedOrderOf(signed.rows[0]!);
       const snapshot = frozen.rows[0];
@@ -187,6 +188,7 @@ export function createSiteOrderReview(db: Pool, dependencies: SiteReviewDependen
         source: order && sourceOf(order),
         quote: !access.finance ? null : snapshot ? frozenQuote(snapshot) : order && signedQuote(order),
         quoteHidden: !access.finance,
+        conversion: { canPrepare: !!access.convert && !!env.siteWorker.conversionEnabled && row.status === "imported" && !!row.project_id && !converted.rowCount, converted: !!converted.rowCount },
         requestedEquipment: projectId ? await requested(projectId) : [],
         review: {
           code: row.last_error, reasons: row.review_reasons,

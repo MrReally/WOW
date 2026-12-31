@@ -728,6 +728,8 @@ export type ContractorItemKind = "equipment" | "delivery" | "setup";
 export type ContractorPricingMode = "per_day" | "flat_total";
 
 export interface ContractorItemDTO {
+  /** Converted site supplier plan, not yet booked or received; not a payable debt. */
+  sitePlanningOnly?: boolean;
   id: ID;
   projectId: ID;
   /** Opaque id of the contractor (equipment.contractors) — the source. */

@@ -219,8 +219,9 @@ export function createBillingService(deps: BillingDeps): BillingService {
       const totals = new Map<string, number>();
       for (const project of projects) {
         const [items, transactions] = await Promise.all([deps.projects.listContractorItems(project.id), deps.finance.listTransactions({ projectId: project.id, includeVoided: true })]);
-        for (const contractorId of new Set(items.map(item => item.contractorId))) {
-          const positions = items.filter(item => item.contractorId === contractorId);
+        const payable = items.filter(item => !item.sitePlanningOnly);
+        for (const contractorId of new Set(payable.map(item => item.contractorId))) {
+          const positions = payable.filter(item => item.contractorId === contractorId);
           const payments = transactions.filter(t => t.contractorId === contractorId && t.kind === "expense" && !t.voidedAt);
           const hasLedger = transactions.some(t => t.contractorId === contractorId && t.kind === "expense");
           // Legacy paid markers are respected only where no ledger payment exists.

@@ -30,6 +30,8 @@ export const env = {
     enabled: bool(process.env.SEVER_SITE_WORKER_ENABLED, false),
     /** R4 draft import, additionally opt-in. Without it orders stop at ready_for_import. */
     importEnabled: bool(process.env.SEVER_SITE_IMPORT_ENABLED, false),
+    /** R6 manager conversion remains separately opt-in and test-only. */
+    conversionEnabled: bool(process.env.SEVER_SITE_CONVERSION_ENABLED, false),
     concurrency: Math.max(1, Number(process.env.SEVER_SITE_WORKER_CONCURRENCY ?? 1)),
     pollMs: Math.max(25, Number(process.env.SEVER_SITE_WORKER_POLL_MS ?? 1_000)),
     leaseSeconds: Math.max(1, Number(process.env.SEVER_SITE_WORKER_LEASE_SECONDS ?? 30)),

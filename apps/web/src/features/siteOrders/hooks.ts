@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { SiteOrderDetailDTO, SiteOrderListState, SiteOrderPageDTO, SiteOrderSummaryDTO } from "@sever/contracts/site-integration";
+import type { SiteOrderDetailDTO, SiteOrderListState, SiteOrderPageDTO, SiteOrderSummaryDTO, SiteConversionPreviewDTO, SiteConversionConfirmInput } from "@sever/contracts/site-integration";
 import { isDenied, retryUnlessDenied, useSessionScope } from "../../app/privateQuery.ts";
 import { useSession } from "../../app/session.ts";
 import { api, ApiError } from "../../lib/api.ts";
@@ -120,4 +120,20 @@ export function useSiteOrderActions(id: string) {
 
 export class SiteOrderChangedError extends Error {
   constructor() { super("Заявка уже изменилась. Данные обновлены — проверьте их и решите заново."); }
+}
+
+/** Mount only while a manager reviews an explicit conversion. Preview never writes. */
+export function useSiteOrderConversion(id: string) {
+  const access = useAccess();
+  const { can } = useSession();
+  const allowed = access.queue && can("siteOrders.manage") && can("projects.view") && can("finance.view") && can("finance.manage");
+  const client = useQueryClient();
+  const preview = useQuery({ ...PRIVATE, enabled: allowed, queryKey: [...access.scope, "conversion", id], queryFn: () => api.get<SiteConversionPreviewDTO>(`/api/site-orders/${encodeURIComponent(id)}/conversion`) });
+  const confirm = useMutation({
+    gcTime: 0,
+    mutationFn: async (input: SiteConversionConfirmInput): Promise<void> => { await api.post(`/api/site-orders/${encodeURIComponent(id)}/convert`, input); },
+    onSettled: async () => { await Promise.all([[ROOT], ["projects"], ["finance"], ["backoffice"]].map(queryKey => client.invalidateQueries({ queryKey }))); },
+    meta: { successMessage: "Брони и план подрядчиков созданы в черновике" },
+  });
+  return { preview: { ...preview, data: allowed ? current(preview) : undefined }, confirm, allowed };
 }

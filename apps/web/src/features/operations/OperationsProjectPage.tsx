@@ -188,7 +188,7 @@ export function OperationsProjectPage({ projectId: projectIdOverride }: { projec
     for (const order of contractorOrders.data ?? []) if (!order.returnCompletedAt) contractorIssues.add(order.contractorId);
     for (const item of contractorItems.data ?? []) if (!item.orderId && item.kind === "equipment" && !item.returnedAt) contractorIssues.add(item.contractorId);
   }
-  if (canViewOperationsFinance) for (const item of contractorItems.data ?? []) if (!item.paidAt && item.costEUR > 0) contractorIssues.add(item.contractorId);
+  if (canViewOperationsFinance) for (const item of contractorItems.data ?? []) if (!item.sitePlanningOnly && !item.paidAt && item.costEUR > 0) contractorIssues.add(item.contractorId);
 
   return (
     <div className="stack nested-mobile-page operations-project-page">

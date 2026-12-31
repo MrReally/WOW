@@ -4,6 +4,7 @@ import { siteIntegrationMigration } from "./migration.js";
 import { importApprovedSiteMappings } from "./importApprovedMappings.js";
 import { createSiteImportWorker, type SiteImportDependencies } from "./importWorker.js";
 import { createSiteOrderReview, type SiteReviewDependencies } from "./review.js";
+import { createSiteConversion, type SiteConversionDependencies } from "./conversion.js";
 import { registerSiteOrderRoutes, type SiteOrderProjectReader } from "./reviewRoutes.js";
 import { registerSiteIntegrationRoutes } from "./routes.js";
 import { createSiteIntegrationService } from "./service.js";
@@ -17,12 +18,13 @@ export interface SiteIntegrationModuleService extends ReturnType<typeof createSi
   createImportWorker(options?: SiteWorkerOptions): ReturnType<typeof createSiteImportWorker>;
 }
 
-export type SiteIntegrationDependencies = SiteImportDependencies & SiteReviewDependencies & { readProject: SiteOrderProjectReader };
+export type SiteIntegrationDependencies = SiteImportDependencies & SiteReviewDependencies & { readProject: SiteOrderProjectReader; conversion: SiteConversionDependencies };
 
 export function createSiteIntegrationModule(db: Pool, dependencies: SiteIntegrationDependencies): SeverModule<SiteIntegrationModuleService> {
   const receiver = createSiteIntegrationService(db);
   const preflight = createSitePreflightHandler(db);
   const review = createSiteOrderReview(db, dependencies);
+  const conversion = createSiteConversion(db, dependencies.conversion);
   return {
     name: "siteIntegration",
     migration: siteIntegrationMigration,
@@ -34,7 +36,7 @@ export function createSiteIntegrationModule(db: Pool, dependencies: SiteIntegrat
     },
     registerRoutes: (app, ctx) => {
       registerSiteIntegrationRoutes(app, receiver);
-      registerSiteOrderRoutes(app, ctx, review, dependencies.readProject);
+      registerSiteOrderRoutes(app, ctx, review, dependencies.readProject, conversion);
     },
   };
 }

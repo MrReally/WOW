@@ -11,6 +11,6 @@ export default defineConfig({
   ],
   webServer: {
     command: "node --import tsx test/site-order-browser-harness.ts", cwd: resolve("../api"), url: "http://127.0.0.1:4587/health", reuseExistingServer: false, timeout: 30_000,
-    env: { DATABASE_URL: "postgres://sever:sever@127.0.0.1:55486/sever_test", NODE_ENV: "test", AUTH_DEV_BYPASS: "false", TELEGRAM_BOT_TOKEN: "", GOOGLE_MAPS_API_KEY: "", SEVER_SITE_WEBHOOK_TEST_SECRET: "", SYSTEM_OWNER_EMAIL: "", SYSTEM_OWNER_PASSWORD: "", SEVER_SITE_WORKER_ENABLED: "false", SEVER_SITE_IMPORT_ENABLED: "false", WEB_DIST: resolve("dist") },
+    env: { DATABASE_URL: "postgres://sever:sever@127.0.0.1:55486/sever_test", NODE_ENV: "test", AUTH_DEV_BYPASS: "false", TELEGRAM_BOT_TOKEN: "", GOOGLE_MAPS_API_KEY: "", SEVER_SITE_WEBHOOK_TEST_SECRET: "", SYSTEM_OWNER_EMAIL: "", SYSTEM_OWNER_PASSWORD: "", SEVER_SITE_WORKER_ENABLED: "false", SEVER_SITE_IMPORT_ENABLED: "false", SEVER_SITE_CONVERSION_ENABLED: "true", WEB_DIST: resolve("dist") },
   },
 });

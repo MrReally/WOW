@@ -14,8 +14,8 @@ import { phone, receive, seedSiteCatalog, siteOrder } from "./siteOrderFixtures.
  */
 const output = process.argv[2];
 if (!output) throw new Error("Output file is required.");
-const { hostname, pathname } = new URL(process.env.DATABASE_URL ?? "");
-if (hostname !== "127.0.0.1" || pathname !== "/sever_test") throw new Error("Only a local sever_test database is allowed.");
+const { hostname, pathname, port } = new URL(process.env.DATABASE_URL ?? "");
+if (hostname !== "127.0.0.1" || port !== "55486" || pathname !== "/sever_test") throw new Error("Only the isolated 55486 sever_test database is allowed.");
 
 await runMigrations();
 const wiring = createModules(new EventBus());
@@ -34,6 +34,25 @@ for (const project of ["desktop-1440", "desktop-1280", "mobile-390"]) {
   await wiring.siteIntegration.service.createWorker().processOne();
 }
 
+const conversion: Record<string, { id: string; projectId: string }> = {};
+const stockWarehouse = randomUUID();
+await pool.query("INSERT INTO equipment.warehouses(id,name) VALUES ($1,'R6 browser synthetic warehouse')", [stockWarehouse]);
+const stockModels = new Set<string>();
+for (const viewport of ["desktop-1440", "desktop-1280", "mobile-390"]) {
+  const base = siteOrder();
+  const id = await receive(wiring, {
+    customer: customer(`Браузер перенос ${viewport}`),
+    items: [base.items[0]!, { id: "rcf-art-745", name: { ru: "RCF", sr: "RCF", en: "RCF" }, qty: 1, pricePerDay: 50 }],
+    rental: { ...base.rental, discountPercent: 10 }, totals: { perDay: 74.7, total: 134.46, currency: "EUR" },
+  });
+  await wiring.siteIntegration.service.createWorker().processOne();
+  await wiring.siteIntegration.service.createImportWorker().processOne();
+  const projectId = (await wiring.projects.service.findProjectIdBySiteImport(id))!;
+  if (!projectId) throw new Error("Synthetic conversion draft missing");
+  conversion[viewport] = { id, projectId };
+  for (const item of await wiring.projects.service.listRequestedEquipment(projectId)) if (item.targetKind === "own_model") stockModels.add(item.targetId);
+}
+for (const model of stockModels) await pool.query("INSERT INTO equipment.model_stock(model_id,warehouse_id,total_qty) VALUES ($1,$2,100)", [model, stockWarehouse]);
 async function token(permissions: readonly Permission[]) {
   const role = await wiring.people.service.createRole({ name: `Browser ${randomUUID()}`, permissions: [...permissions] });
   const email = `browser-${randomUUID()}@example.test`;
@@ -47,5 +66,5 @@ const [owner, manager, crew] = [
   await token(["projects.view", "siteOrders.view"]),
 ];
 await pool.query("INSERT INTO projects.assignments (project_id, user_id, status) VALUES ($1,$2,'accepted')", [projectId, crew.id]);
-writeFileSync(output, JSON.stringify({ owner: owner.token, manager: manager.token, crew: crew.token, imported, projectId, review }));
+writeFileSync(output, JSON.stringify({ owner: owner.token, manager: manager.token, crew: crew.token, imported, projectId, review, conversion }));
 await closePool();

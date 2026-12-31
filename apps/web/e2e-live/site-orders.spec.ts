@@ -7,10 +7,10 @@ import { expect, test, type Page } from "@playwright/test";
  * output. Every run decides the seeded orders, so seed again before the next one.
  */
 const file = process.env.SITE_ORDER_SEED;
-type Seed = { owner: string; manager: string; crew: string; imported: string; projectId: string; review: Record<string, string> };
+type Seed = { owner: string; manager: string; crew: string; imported: string; projectId: string; review: Record<string, string>; conversion?: Record<string, { id: string; projectId: string }> };
 const seed = (file ? JSON.parse(readFileSync(file, "utf8")) : {}) as Seed;
 test.skip(!file, "SITE_ORDER_SEED is not set");
-test.beforeEach(async ({ baseURL, page }) => { expect(new URL(baseURL!).hostname).toBe("127.0.0.1"); await page.route("**/*", route => new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort("blockedbyclient")); });
+test.beforeEach(async ({ baseURL, page }) => { expect(new URL(baseURL!).hostname).toBe("127.0.0.1"); await page.route("**/*", route => new URL(route.request().url()).origin === "http://127.0.0.1:4587" ? route.continue() : route.abort("blockedbyclient")); });
 
 /** Signs in and records everything the page changes. */
 async function as(page: Page, token: string) {
@@ -121,5 +121,52 @@ test.describe("390 px", () => {
     await expect(page.getByText(/Заказ с сайта/).first()).toBeVisible();
     await expect(page.getByRole("link", { name: /Заявки с сайта/ })).toHaveCount(0);
     expect(changes).toEqual([]);
+  });
+});
+
+async function performConversion(page: Page, input: { id: string; projectId: string }, changes: string[], info: import("@playwright/test").TestInfo) {
+  await expect(block(page, "Забронировано").getByText("Броней нет")).toBeVisible();
+  await page.getByRole("button", { name: "Проверить доступность и перенести" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("button", { name: "Подтвердить перенос" })).toBeDisabled();
+  await expect(dialog.getByText(/Сумма с сайта:/)).toBeVisible();
+  await page.screenshot({ path: info.outputPath("conversion-preview.png"), fullPage: true });
+  expect(await fits(page)).toBe(true);
+  await dialog.getByLabel(/Фактическая стоимость подрядчика/).fill("37.25");
+  await dialog.getByRole("checkbox").check();
+  await dialog.getByRole("button", { name: "Подтвердить перенос" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("Перенесено в брони и планы подрядчиков")).toBeVisible();
+  await expect(block(page,"Забронировано").getByRole("listitem")).toHaveCount(2);
+  await expect(block(page,"План подрядчиков").getByRole("listitem")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Проверить доступность и перенести" })).toHaveCount(0);
+  expect(await fits(page)).toBe(true);
+  await page.screenshot({ path: info.outputPath("conversion-done.png"), fullPage: true });
+  const headers = { authorization: `Bearer ${seed.owner}` };
+  const invoice = await (await page.request.get(`/api/projects/${input.projectId}/invoice`, { headers })).json();
+  expect(invoice).toMatchObject({ subtotalEUR: 149.4, discountEUR: 14.94, rentalEUR: 134.46, contractorCostEUR: 37.25 });
+  expect(changes).toEqual([`POST /api/site-orders/${input.id}/convert`]);
+}
+
+test("R6 desktop: queue → verified preview → explicit conversion, exact estimate", async ({ page }, info) => {
+  test.skip(!seed.conversion, "R6 synthetic seed is missing");
+  const input = seed.conversion![info.project.name]!, changes = await as(page, seed.owner);
+  await page.goto("/backoffice-v2/projects?tab=list");
+  await page.getByRole("link", { name: /^Заявки с сайта/ }).click();
+  await page.getByRole("button", { name: "Создан черновик" }).first().click();
+  await page.getByRole("button", { name: new RegExp(`Браузер перенос ${info.project.name}`) }).click();
+  await performConversion(page, input, changes, info);
+});
+
+test.describe("R6 390 px", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test("mobile Planning → explicit conversion", async ({ page }, info) => {
+    test.skip(info.project.name !== "desktop-1440" || !seed.conversion, "one synthetic phone run");
+    const input = seed.conversion!["mobile-390"]!, changes = await as(page, seed.owner);
+    await page.goto("/projects");
+    await page.getByRole("link", { name: /^Заявки с сайта/ }).click();
+    await page.getByRole("button", { name: "Создан черновик" }).first().click();
+    await page.getByRole("button", { name: /Браузер перенос mobile-390/ }).click();
+    await performConversion(page, input, changes, info);
   });
 });

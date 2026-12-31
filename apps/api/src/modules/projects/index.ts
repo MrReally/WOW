@@ -1,4 +1,4 @@
-import type { AppSettings, Equipment, Projects } from "@sever/contracts";
+import type { AppSettings, Equipment } from "@sever/contracts";
 import type { EquipmentTransactionService } from "../equipment/index.js";
 import type { Sql } from "../../core/db.js";
 import type { EventBus } from "../../core/eventBus.js";
@@ -19,7 +19,7 @@ export function createProjectsModule(
   loadContractorCatalogItems: (ids: string[]) => Promise<{id:string;maxQty:number|null;note:string|null}[]>,
   equipment: EquipmentTransactionService,
   syncEstimate: NonNullable<Parameters<typeof createProjectsService>[8]>,
-): SeverModule<Projects.ProjectsService> {
+): SeverModule<ReturnType<typeof createProjectsService>> {
   const service = createProjectsService(db, bus, loadEquipmentUnits, loadEquipmentModels, loadEquipmentKit, appSettings, loadVenueName, loadContractorCatalogItems, syncEstimate, equipment);
   return {
     name: "projects",

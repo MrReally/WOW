@@ -233,4 +233,15 @@ CREATE INDEX IF NOT EXISTS site_integration_review_actions_inbox_idx ON site_int
 DROP TRIGGER IF EXISTS site_integration_review_action_immutable ON site_integration.review_actions;
 CREATE TRIGGER site_integration_review_action_immutable BEFORE UPDATE OR DELETE ON site_integration.review_actions
   FOR EACH ROW EXECUTE FUNCTION site_integration.reject_snapshot_mutation();
+-- R6 manual conversion receipt: same transaction as bookings and the initial signed estimate.
+CREATE TABLE IF NOT EXISTS site_integration.conversion_receipts (
+  inbox_id uuid PRIMARY KEY REFERENCES site_integration.inbox(id),
+  actor_id uuid NOT NULL,
+  request_digest text NOT NULL CHECK (request_digest ~ '^[0-9a-f]{64}$'),
+  receipt jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+DROP TRIGGER IF EXISTS site_integration_conversion_receipt_immutable ON site_integration.conversion_receipts;
+CREATE TRIGGER site_integration_conversion_receipt_immutable BEFORE UPDATE OR DELETE ON site_integration.conversion_receipts
+  FOR EACH ROW EXECUTE FUNCTION site_integration.reject_snapshot_mutation();
 `;

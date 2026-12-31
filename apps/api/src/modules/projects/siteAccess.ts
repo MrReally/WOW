@@ -25,10 +25,17 @@ const assigned = (userParam: string) =>
   `EXISTS (SELECT 1 FROM projects.assignments sa WHERE sa.project_id=p.id AND sa.user_id=${userParam} AND sa.status IN ('added','accepted'))`;
 
 const seesEverySiteProject = (viewer: Projects.ProjectViewer) => viewer.siteOrders && viewer.seesAll;
+// Conversion alone leaves a hidden draft. Once the manager separately confirms it,
+// global operational roles get a neutral project and masked site-origin customer.
+// A renamed base may contain manually entered PII, so it remains restricted.
+const OPERABLE_SITE = `(p.source_import_id IS NOT NULL AND p.status NOT IN ('draft','cancelled')
+  AND p.base_name = 'Заказ с сайта ' || left(p.source_import_id::text,8)
+  AND EXISTS (SELECT 1 FROM projects.requested_equipment r WHERE r.project_id=p.id AND r.review_status='converted')
+  AND NOT EXISTS (SELECT 1 FROM projects.requested_equipment r WHERE r.project_id=p.id AND r.review_status<>'converted'))`;
 
 /** Condition for "alias p is visible"; null when the viewer sees every site project. */
 export function visibleSiteProjectSql(viewer: Projects.ProjectViewer, userParam: string): string | null {
-  return seesEverySiteProject(viewer) ? null : `(NOT ${SITE_PROJECT} OR ${assigned(userParam)})`;
+  return seesEverySiteProject(viewer) ? null : `(NOT ${SITE_PROJECT} OR ${assigned(userParam)}${viewer.seesAll ? ` OR ${OPERABLE_SITE}` : ""})`;
 }
 
 const dto = (row: ClientRow, masked: boolean): Projects.ClientDTO => ({
@@ -49,7 +56,7 @@ export function createSiteAccess(db: Sql) {
     async listClientsForViewer(viewer: Projects.ProjectViewer): Promise<Projects.ClientDTO[]> {
       const rows = await query<ClientRow>(db,
         `SELECT c.* FROM projects.clients c
-          WHERE NOT c.site_origin OR $2 OR EXISTS (SELECT 1 FROM projects.projects p WHERE p.client_id=c.id AND ${assigned("$1")})
+          WHERE NOT c.site_origin OR $2 OR EXISTS (SELECT 1 FROM projects.projects p WHERE p.client_id=c.id AND (${assigned("$1")}${viewer.seesAll ? ` OR ${OPERABLE_SITE}` : ""}))
           ORDER BY c.site_origin AND NOT $3, CASE WHEN c.site_origin AND NOT $3 THEN c.id::text ELSE c.name END`, [viewer.userId, seesEverySiteProject(viewer), viewer.siteOrders]);
       return rows.map(row => dto(row, row.site_origin && !viewer.siteOrders));
     },

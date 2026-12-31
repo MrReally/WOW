@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { SiteOrderDetailDTO } from "@sever/contracts/site-integration";
+import type { SiteOrderDetailDTO, SiteConversionPreviewDTO } from "@sever/contracts/site-integration";
 import { useSession } from "../src/app/session.ts";
 import { useBackofficeData } from "../src/features/backoffice/hooks.ts";
 import { useOperationClients } from "../src/features/operations/hooks.ts";
@@ -278,5 +278,64 @@ describe("site order access", () => {
     replies["GET /api/projects/p1/site-order"] = () => [404, null];
     await refetch("project");
     expect(await screen.findByText("нет вкладки")).toBeTruthy();
+  });
+});
+
+describe("manual site conversion", () => {
+  const imported = () => order({ projectId: "p1", state: "imported", status: "imported", review: { code: null, reasons: [], canRetry: false, canDismiss: false }, conversion: { canPrepare: true, converted: false } });
+  const validPlan: SiteConversionPreviewDTO = {
+    version: "v1", fingerprint: "a".repeat(64), projectId: "p1", startsAt: "2030-05-10T08:00:00Z", endsAt: "2030-05-12T08:00:00Z", quoteTotalEUR: 49.4, blockers: [], canConvert: true,
+    lines: [{ requestId: "r1", siteLineId: "l1", targetKind: "own_model", name: "AKG", quantity: 2, freeQuantity: 5, priceEUR: 29.4, supplierReferenceEUR: null, blockers: [] }, { requestId: "r2", siteLineId: "l2", targetKind: "contractor_catalog", name: "RCF", quantity: 1, freeQuantity: 2, priceEUR: 20, supplierReferenceEUR: 5, blockers: [] }],
+  };
+  function enable() {
+    me.permissions = [...ALL, "finance.manage"];
+    replies["GET /api/site-orders/o1"] = () => [200, imported()];
+    replies["GET /api/site-orders/o1/conversion"] = () => [200, validPlan];
+  }
+  it("requires explicit supplier total and acknowledgement, then sends one exact fingerprint", async () => {
+    enable();
+    replies["POST /api/site-orders/o1/convert"] = () => {
+      replies["GET /api/site-orders/o1"] = () => [200, { ...imported(), conversion: { canPrepare: false, converted: true } }];
+      return [200, { projectId: "p1" }];
+    };
+    openOrder();
+    fireEvent.click(await screen.findByRole("button", { name: "Проверить доступность и перенести" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    const confirm = await dialog.findByRole("button", { name: "Подтвердить перенос" });
+    expect((confirm as HTMLButtonElement).disabled).toBe(true);
+    expect(sent()).toHaveLength(0);
+    fireEvent.change(dialog.getByLabelText(/Фактическая стоимость подрядчика/), { target: { value: "37,25" } });
+    expect((confirm as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(dialog.getByRole("checkbox"));
+    await waitFor(() => expect((confirm as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(confirm);
+    await waitFor(() => expect(sent()).toEqual([{ method: "POST", path: "/api/site-orders/o1/convert", body: { version: "v1", fingerprint: "a".repeat(64), supplierCostsEUR: { r2: 37.25 }, acknowledgeSupplierPlanning: true } }]));
+    expect(await screen.findByText("Перенесено в брони и планы подрядчиков")).toBeTruthy();
+  });
+  it("does not convert a blocked preview or when the manager cancels", async () => {
+    enable();
+    replies["GET /api/site-orders/o1/conversion"] = () => [200, { ...validPlan, canConvert: false, blockers: ["finance_exists"] }];
+    openOrder();
+    fireEvent.click(await screen.findByRole("button", { name: "Проверить доступность и перенести" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(await dialog.findByText("В проекте уже есть финансовые записи")).toBeTruthy();
+    expect((dialog.getByRole("button", { name: "Подтвердить перенос" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(dialog.getByRole("button", { name: "Отмена" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(sent()).toHaveLength(0);
+  });
+  it("does not turn a stale plan into an automatic retry", async () => {
+    enable();
+    replies["POST /api/site-orders/o1/convert"] = () => [409, null];
+    openOrder();
+    fireEvent.click(await screen.findByRole("button", { name: "Проверить доступность и перенести" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await dialog.findByRole("button", { name: "Подтвердить перенос" });
+    fireEvent.change(dialog.getByLabelText(/Фактическая стоимость подрядчика/), { target: { value: "37" } });
+    fireEvent.click(dialog.getByRole("checkbox"));
+    fireEvent.click(dialog.getByRole("button", { name: "Подтвердить перенос" }));
+    expect(await dialog.findByText("План изменился. Закройте окно и проверьте заявку заново.")).toBeTruthy();
+    expect(sent()).toHaveLength(1);
+    expect((dialog.getByRole("button", { name: "Подтвердить перенос" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
