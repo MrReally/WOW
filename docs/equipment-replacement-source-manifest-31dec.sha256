@@ -1,6 +1,6 @@
 7c3647fb166073b8eb57b9610bbc114746d677bb89bbce96cb0c5aaa199f876b  apps/api/src/modules/apex/today.ts
 37883b429c55d42094d8c537d0ec4b9da693d093080607bb9964f68e83e99174  apps/api/src/modules/equipment/service.ts
-3d506c396e41844c3210fd5eec34e8a9be15637989292bd93c5b9738397436c7  apps/api/src/modules/operations/service.ts
+e1117459c6254d24f540c5400b518c07c81312dff2ff1d6d81bf15e45bd6b715  apps/api/src/modules/operations/service.ts
 ebf19e8be91ef86d2f9ba180d86b5465ebb762442f1e2b53b28f1027ca5bb9a4  apps/api/src/modules/projects/migration.ts
 f3c60ff742f3f6f475f7d7ef1b1979ff4b86e6faa8ecd63d034314061d4dbf57  apps/api/src/modules/projects/replaceIssuedRepairSerial.ts
 d345fe720275570871b0649517a70343bd1470639c5577dd377bcf765d6bc03f  apps/api/src/modules/projects/routes.ts
