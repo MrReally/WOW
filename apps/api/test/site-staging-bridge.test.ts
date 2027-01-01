@@ -15,7 +15,6 @@ import { caller, seedSiteCatalog, siteOrder, siteTestApp } from "./siteOrderFixt
 import { buildSiteImportPlan, type PublishedMapping, SiteReviewError } from "../src/modules/siteIntegration/importPlan.js";
 import { canonicalDigest } from "../src/modules/siteIntegration/canonicalJson.js";
 import { STAGED_SITE_MAPPING_DIGESTS } from "../src/modules/siteIntegration/stagedCatalog.js";
-import { StagingSender, stagingHttp } from "../../../docs/site-integration/staging/sender.mjs";
 import { assertSiteQaDb } from "./siteQaDatabaseGuard.js";
 
 type DraftComponent = { targetKind:"own_model"|"contractor_catalog";targetId:string;contractorId?:string;qtyPerSiteUnit:number;countingUnit:"physical_unit"|"catalog_entry";representedPhysicalQtyPerCatalogUnit?:number;catalogEntryRepresentsBundle?:boolean };
@@ -86,7 +85,11 @@ describe.skipIf(process.env.SEVER_SITE_STAGING_TEST!=="1")("actual loopback HTTP
  const warehouse=randomUUID(),type=randomUUID();
  const modelIds=["invotone-dva2000","ngl-1200-haze-machine","peavey-classic-112"];
  let appUrl:string;
+ let senderModule: typeof import("../../../docs/site-integration/staging/sender.mjs");
  beforeAll(async()=>{
+  // Only the explicitly enabled Node22+ staging job loads the SQLite module.
+  // Loading failures are failures, never a reason to skip this test.
+  senderModule = await import("../../../docs/site-integration/staging/sender.mjs");
   // The test runner validates TEST_DATABASE_URL/data directory; assert again before fixture writes.
   await assertSiteQaDb(pool, "bridge");
   await runMigrations();await seedSiteCatalog(wiring);
@@ -109,6 +112,7 @@ describe.skipIf(process.env.SEVER_SITE_STAGING_TEST!=="1")("actual loopback HTTP
  },60000);
  afterAll(async()=>{env.siteWorker.conversionEnabled=savedFlag;env.siteWebhook.testSecret=savedSecret;await app.close();});
  it("durable browser intake, ambiguous transport failure after app receipt, same bytes retry; single draft and exact signed total",async()=>{
+  const { StagingSender, stagingHttp } = senderModule;
   const dir=mkdtempSync(join(tmpdir(),"sever-site-bridge-"));
   let now=Date.now(),attempts=0;
   const bodies:Buffer[]=[];const deliveries:string[]=[];

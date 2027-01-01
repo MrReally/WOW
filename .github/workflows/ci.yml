@@ -80,3 +80,55 @@ jobs:
         with:
           name: design-v2-visual-results
           path: apps/web/test-results/
+
+  # SQLite-backed synthetic sender is separate from production/core Node20.
+  # This job is mandatory on pushes and PRs; no path filter or continue-on-error.
+  site-staging:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: sever
+          POSTGRES_PASSWORD: sever
+          POSTGRES_DB: sever_test
+        ports:
+          - 55493:5432
+        options: >-
+          --health-cmd "pg_isready -U sever -d sever_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://sever:sever@127.0.0.1:55493/sever_test
+      TEST_DATABASE_URL: postgres://sever:sever@127.0.0.1:55493/sever_test
+      SEVER_TEST_PORT: "55493"
+      SEVER_TEST_PGDATA: /var/lib/postgresql/data
+      SEVER_SITE_STAGING_CI: "1"
+      SEVER_SITE_STAGING_TEST: "1"
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Verify SQLite runtime and isolated Postgres service identity
+        env:
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+        run: |
+          node --version
+          node -e "if(typeof require('node:sqlite').DatabaseSync!=='function')throw Error('SQLite unavailable')"
+          test -n "$POSTGRES_CONTAINER_ID"
+          server_ip="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$POSTGRES_CONTAINER_ID")"
+          test -n "$server_ip"
+          echo "SEVER_SITE_STAGING_DB_ADDR=$server_ip" >> "$GITHUB_ENV"
+      - name: Test durable synthetic sender
+        run: node --test docs/site-integration/staging/sender.test.mjs
+      - name: Run mandatory signed checkout-to-draft-to-conversion bridge
+        run: |
+          report="$RUNNER_TEMP/sever-site-bridge.json"
+          pnpm --filter @sever/api test -- test/site-staging-bridge.test.ts --no-file-parallelism --reporter=json --outputFile="$report"
+          node --input-type=module -e 'import fs from "node:fs"; const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); const tests=r.testResults.flatMap(s=>s.assertionResults); if(r.numTotalTests!==5 || r.numPassedTests!==5 || !tests.some(t=>t.status==="passed" && t.fullName.includes("actual loopback HTTP site sender"))) throw Error("Mandatory site bridge did not execute all five cases"); console.log("Mandatory site bridge: 5/5 executed and passed")' "$report"
