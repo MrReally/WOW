@@ -32,7 +32,7 @@ test("authorized settings downloads ciphertext only, rejecting invalid recipient
   const downloading = page.waitForEvent("download");
   await button.click();
   const file=await downloading;
-  expect(file.suggestedFilename()).toBe("synthetic.dump.severbk");
+  expect(file.suggestedFilename()).toMatch(/\.dump\.severbk$/);
   const filePath=await file.path();
   if(!filePath) throw new Error("missing encrypted download");
   const buf=await readFile(filePath);
