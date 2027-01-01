@@ -13,6 +13,7 @@ export interface EstimateRowInput {
   discountType: Finance.DiscountType;
   discountValue: number;
   hidden?: boolean;
+  clientExcluded?: boolean;
 }
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
@@ -37,11 +38,12 @@ export function priceForFinalAmount(finalAmount: number, row: Pick<EstimateRowIn
 export interface EstimateTotals { rows: number; subtotalEUR: number; discountEUR: number; clientEUR: number; costEUR: number; marginEUR: number; marginPct: number | null }
 
 export function estimateTotals(rows: EstimateRowInput[], total: { type: Finance.DiscountType; value: number }, rsdRateToEUR: number): EstimateTotals {
-  const visible = rows.filter(row => !row.hidden);
+  const accounting = rows.filter(row => !row.hidden);
+  const visible = accounting.filter(row => !row.clientExcluded);
   const subtotalEUR = round2(visible.reduce((sum, row) => sum + lineAmount(row, rsdRateToEUR), 0));
   const discountEUR = discountAmountEUR(subtotalEUR, total.type, total.value, rsdRateToEUR);
   const clientEUR = round2(subtotalEUR - discountEUR);
-  const costEUR = round2(visible.reduce((sum, row) => sum + row.costEUR, 0));
+  const costEUR = round2(accounting.reduce((sum, row) => sum + row.costEUR, 0));
   const marginEUR = round2(clientEUR - costEUR);
   return { rows: visible.length, subtotalEUR, discountEUR, clientEUR, costEUR, marginEUR, marginPct: clientEUR > 0 ? Math.round(marginEUR / clientEUR * 100) : null };
 }

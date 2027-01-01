@@ -17,7 +17,7 @@ function parseLine(line: string): string[] {
 }
 
 describe("full project export", () => {
-  it("keeps reserve rows, allocates shared payments once, and hides protected project notes", async () => {
+  it.each([false,true])("keeps reserve rows, shared payments and internal costs with client exclusion=%s", async (excluded) => {
     const createdAt = "2026-10-01T10:00:00.000Z";
     const project = {
       id: "project", name: "Project", clientId: "client", status: "confirmed", operationStage: "prep",
@@ -56,7 +56,9 @@ describe("full project export", () => {
       finance: {
         listAccounts: async () => [{ id: "account", name: "Cash", currency: "EUR", balance: 0, createdAt }],
         listFxRates: async () => [{ currency: "RSD", rateToEUR: 0.01, updatedAt: createdAt }],
-        listProjectEstimateLines: async () => [],
+        // No stored snapshot: this source was once excluded while free and has
+        // since been regenerated at its current €100 client price / €60 cost.
+        listProjectEstimateExclusions: async () => excluded ? [{source:"contractor",refId:"vendor-2"}] : [], listProjectEstimateLines: async () => [],
         getProjectEstimateSettings: async () => ({ projectId: "project", totalDiscountType: "percent", totalDiscountValue: 10 }),
         listTransactions: async () => [transaction],
         listInvoiceVersions: async () => [{ id: "invoice", number: "KP-7", date: "2026-10-01", currency: "EUR", totalEUR: 270, createdAt }],
@@ -73,7 +75,11 @@ describe("full project export", () => {
     expect(reserve?.["Резерв (да/нет)"]).toBe("да");
     expect(reserve?.["Прибыль записи, EUR"]).toBe("0");
     expect(contractorRows.reduce((sum, row) => sum + Number(row["Сколько оплачено реально, EUR"]), 0)).toBe(50);
-    expect(positions.reduce((sum, row) => sum + Number(row["Доля общей скидки, EUR"] || 0), 0)).toBe(30);
+    expect(positions.reduce((sum, row) => sum + Number(row["Доля общей скидки, EUR"] || 0), 0)).toBe(excluded?20:30);
+    const regenerated=positions.find(row=>row["Запись ID"]==="vendor-2");
+    expect(regenerated?.["Прибыль записи, EUR"]).toBe(excluded?"0":"90");
+    expect(regenerated?.["Траты записи, EUR"]).toBe("60");
+    expect(regenerated?.["Доля общей скидки, EUR"]).toBe(excluded?"0":"10");
     expect(records.every((row) => row["Заметка проекта"] === "")).toBe(true);
     expect(records.every((row) => row["Этап проекта"] === "Сбор")).toBe(true);
     expect(records.every((row) => row["Номер последнего КП"] === "KP-7")).toBe(true);

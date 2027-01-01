@@ -10,6 +10,7 @@ import { personInitials, personName } from "../../lib/people.ts";
 import { useSession } from "../../app/session.ts";
 import { useAllUnits, useAssignments, useContractorItems, useEquipmentModels, useIssueProjectQuantity, useIssueResolvedUnits, usePeople, useProject, useProjectEquipmentJournal, useProjectInvoice, useProjectVenues, useReservations, useReturnContractorItem, useReturnProjectQuantity, useSetContractorItemReceived, useSetProjectFinanceTracking, useUpdateAssignment } from "../projects/hooks.ts";
 import { useAccounts, useCreateTransaction, useTransactions, useUpdateTransaction, useVoidTransaction } from "../finance/hooks.ts";
+import { clientInvoiceLineVisible } from "@sever/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api.ts";
 import { useContractors } from "../contractors/hooks.ts";
@@ -384,8 +385,8 @@ function OperationsFinancePanel({ project, canClientView, canClientManage, canPa
         {(invoice.data?.writtenOffEUR ?? 0) > 0 && <div><p className="card__subtitle">Списано</p><p className="card__title">{money(invoice.data?.writtenOffEUR)}</p></div>}
         <div><p className="card__subtitle">{(invoice.data?.dueEUR ?? 0) >= 0 ? "Осталось" : "Переплата"}</p><p className="card__title">{money(Math.abs(invoice.data?.dueEUR ?? 0))}</p></div>
       </div>
-      {(invoice.data?.rentalLines.length ?? 0) > 0 && <div className="stack" style={{ marginTop: 10, gap: 6 }}>
-        {invoice.data!.rentalLines.map(line => <div className="row row--between" key={line.refId}><span>{line.label} · {line.qty}{line.periods > 1 ? ` × ${line.periods} дн.` : ""}</span><strong>{money(line.amountEUR)}</strong></div>)}
+      {(invoice.data?.rentalLines.filter(clientInvoiceLineVisible).length ?? 0) > 0 && <div className="stack" style={{ marginTop: 10, gap: 6 }}>
+        {invoice.data!.rentalLines.filter(clientInvoiceLineVisible).map(line => <div className="row row--between" key={line.refId}><span>{line.label} · {line.qty}{line.periods > 1 ? ` × ${line.periods} дн.` : ""}</span><strong>{money(line.amountEUR)}</strong></div>)}
       </div>}
       {can("finance.view", "finance.manage") && <Button block variant="secondary" className="operations-finance__invoice-action" onClick={() => navigate(`/projects/${projectId}/invoice`)}>Открыть смету и PDF</Button>}
       {canClientManage && <PaymentComposer accounts={accounts.data ?? []} label="Оплата клиента" pending={createTransaction.isPending} onPay={(account, amount) => createTransaction.mutate({ accountId: account.id, projectId, kind: "income", category: (invoice.data?.paidEUR ?? 0) > 0 ? "debt_settlement" : "prepayment", amount, currency: account.currency, note: "Оплата клиента из Operations" }, { onSuccess: () => invoice.refetch() })} />}

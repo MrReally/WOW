@@ -234,6 +234,8 @@ export interface ProjectEstimateLineDTO {
   comment: string;
   /** Retained source row that must not be rendered after combining positions. */
   hidden: boolean;
+  /** Explicitly omitted from client documents only; internal cost remains. */
+  clientExcluded?: boolean;
   sortOrder: number;
   createdAt: ISODateTime;
   updatedAt: ISODateTime;
@@ -257,6 +259,7 @@ export interface SaveProjectEstimateLineInput {
   discountValue?: number;
   comment?: string;
   hidden?: boolean;
+  clientExcluded?: boolean;
 }
 
 export interface ProjectEstimateSettingsDTO {
@@ -277,10 +280,16 @@ export interface SaveProjectEstimateSettingsInput {
 
 export interface InvoiceLineDTO {
   source?: ProjectEstimateLineSource;
+  /** Presentation-only exclusion, not the accounting `hidden` merge marker. */
+  clientExcluded?: boolean;
   refId: ID;
   /** Grouping section for the document (equipment type, or "Команда"). */
   section: string;
   label: string;
+  /** Set on `laborLines` only when `refId` is a structured project role: its
+   * exact title. Absent for legacy free-text assignments, whose `label` must
+   * never be printed as a role title in a client document. */
+  quoteRoleTitle?: string;
   detail: string;
   /** Structured breakdown so the line can be edited before billing. */
   qty: number;
@@ -292,6 +301,15 @@ export interface InvoiceLineDTO {
   /** Our internal cost for this line (себестоимость); 0 when unknown. */
   costEUR: number;
 }
+
+/** New client documents omit explicit exclusions and unpaid internal labor,
+ * not zero-priced equipment or manual client services. Historical document
+ * snapshots are never passed through this filter again. */
+export const clientInvoiceLineVisible = (line: Pick<InvoiceLineDTO, "source" | "section" | "amountEUR" | "clientExcluded">) =>
+  !line.clientExcluded && !((line.source === "labor" || (!line.source && line.section === "Crew")) && line.amountEUR === 0);
+
+export const clientEstimateLineVisible = (line: ProjectEstimateLineDTO, rsdRate: number) =>
+  !line.hidden && clientInvoiceLineVisible({ source: line.source, section: line.section, clientExcluded: line.clientExcluded, amountEUR: amountAfterDiscountEUR(line.priceEUR, line.discountType, line.discountValue, rsdRate) });
 
 export interface ProjectInvoiceDTO {
   projectId: ID;
@@ -543,6 +561,7 @@ export interface FinanceService {
 
   // Editable project economics (€ tab is the only writer).
   listProjectEstimateLines(projectId: ID): Promise<ProjectEstimateLineDTO[]>;
+  listProjectEstimateExclusions(projectId: ID): Promise<{ source: ProjectEstimateLineSource; refId: ID }[]>;
   reconcileManualCost(projectId: ID, lineId: ID, input: ManualCostInput, actorId: ID): Promise<ManualCostDTO>;
   /** `expectedLines` is the set of rows (id + updatedAt) the caller edited from; when given and the
    * stored set differs, the replacement is rejected with a conflict instead of overwriting others' edits. */

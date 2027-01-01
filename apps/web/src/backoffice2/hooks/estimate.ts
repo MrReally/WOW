@@ -17,17 +17,18 @@ export interface EstimateDraftRow extends EstimateRowInput {
   name: string;
   comment: string;
   hidden: boolean;
+  clientExcluded?: boolean;
 }
 
 const fromSaved = (line: Finance.ProjectEstimateLineDTO): EstimateDraftRow => ({
   key: line.id, id: line.id, source: line.source, sourceRefId: line.sourceRefId, section: line.section, zone: line.zone ?? null, dayKeys: line.dayKeys ?? null,
   isShared: line.isShared ?? false, name: line.name, qty: line.qty, priceEUR: line.priceEUR, costEUR: line.costEUR, discountType: line.discountType,
-  discountValue: line.discountValue, comment: line.comment, hidden: line.hidden,
+  discountValue: line.discountValue, comment: line.comment, hidden: line.hidden, clientExcluded: line.clientExcluded ?? false,
 });
 
 const fromDerived = (line: Finance.InvoiceLineDTO): EstimateDraftRow => ({
   key: `derived-${line.refId}`, source: line.source ?? (line.section === "Crew" ? "labor" : "equipment"), sourceRefId: line.refId, section: line.section, zone: null, dayKeys: null,
-  isShared: false, name: line.label, qty: line.qty, priceEUR: line.amountEUR, costEUR: line.costEUR, discountType: "percent", discountValue: 0, comment: line.detail, hidden: false,
+  isShared: false, name: line.label, qty: line.qty, priceEUR: line.amountEUR, costEUR: line.costEUR, discountType: "percent", discountValue: 0, comment: line.detail, hidden: false, clientExcluded: line.clientExcluded ?? false,
 });
 
 export type EstimateRowIssue = "name" | "qty" | "price" | "discount" | null;
@@ -71,7 +72,7 @@ export function useEstimateEditor(projectId: string, enabled: boolean) {
   const setAmount = (key: string, amount: number) => setRows(current => current?.map(row => row.key === key ? { ...row, ...priceForFinalAmount(amount, row, rsdRate) } : row) ?? current);
   const addManual = () => setRows(current => [...(current ?? []), { key: `manual-${Date.now()}`, source: "manual", sourceRefId: null, section: "Прочее", zone: null, dayKeys: null, isShared: false, name: "", qty: 1, priceEUR: 0, costEUR: 0, discountType: "percent", discountValue: 0, comment: "", hidden: false }]);
   const addRow = (row: Partial<EstimateDraftRow>) => setRows(current => [...(current ?? []), { key: `manual-${Date.now()}`, source: "manual", sourceRefId: null, section: "Прочее", zone: null, dayKeys: null, isShared: false, name: "", qty: 1, priceEUR: 0, costEUR: 0, discountType: "percent", discountValue: 0, comment: "", hidden: false, ...row }]);
-  const removeManual = (key: string) => setRows(current => current?.filter(row => !(row.key === key && row.source === "manual")) ?? current);
+  const removeRow = (key: string) => setRows(current => current?.flatMap(row => row.key !== key ? [row] : row.source === "manual" && row.costEUR === 0 && !lines.data?.find(line => line.id === row.id)?.manualCost ? [] : [{...row, clientExcluded: true}]) ?? current);
 
   async function save() {
     if (!rows || invalid) return;
@@ -80,7 +81,7 @@ export function useEstimateEditor(projectId: string, enabled: boolean) {
     await replace.mutateAsync({
       lines: rows.map(row => ({
         ...(row.id ? { id: row.id } : {}), source: row.source, sourceRefId: row.sourceRefId, section: row.section.trim() || "Прочее", name: row.name.trim(), qty: row.qty,
-        priceEUR: row.priceEUR, costEUR: row.costEUR, discountType: row.discountType, discountValue: row.discountValue, comment: row.comment, hidden: row.hidden,
+        priceEUR: row.priceEUR, costEUR: row.costEUR, discountType: row.discountType, discountValue: row.discountValue, comment: row.comment, hidden: row.hidden, clientExcluded: row.clientExcluded ?? false,
       })),
       settings: { totalDiscountType: total.type, totalDiscountValue: total.value },
       expectedLines,
@@ -93,7 +94,7 @@ export function useEstimateEditor(projectId: string, enabled: boolean) {
   return {
     rows, loading: !rows && !(lines.isError || settings.isError || invoice.isError), failed: lines.isError || settings.isError || invoice.isError,
     totals, total, setTotal, dirty, invalid, saving: replace.isPending, saveError: replace.error, savedAt,
-    update, setAmount, addManual, addRow, removeManual, save, reload, rsdRate,
+    update, setAmount, addManual, addRow, removeRow, save, reload, rsdRate,
     storedLines: lines.data ?? [], costOf,
     amountOf: (row: EstimateDraftRow) => lineAmount(row, rsdRate),
     unitOf: (row: EstimateDraftRow) => unitPrice(lineAmount(row, rsdRate), row.qty),

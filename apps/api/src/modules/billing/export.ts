@@ -142,7 +142,11 @@ function estimateEconomics(
   fallbackCost: number,
   saved: Finance.ProjectEstimateLineDTO | undefined,
   rsdRateToEUR: number,
+  clientExcluded = false,
 ) {
+  // Presentation exclusions zero only the client revenue; they must not
+  // remove the operational cost or be counted as a commercial discount.
+  if (clientExcluded || saved?.clientExcluded) return { revenue: 0, cost: round2(saved?.costEUR ?? fallbackCost), lineDiscount: 0 };
   if (!saved) return { revenue: round2(fallbackRevenue), cost: round2(fallbackCost), lineDiscount: 0 };
   const lineDiscount = discountAmountEUR(saved.priceEUR, saved.discountType, saved.discountValue, rsdRateToEUR);
   return {
@@ -200,7 +204,7 @@ export async function createFullExportCsv(deps: ExportDeps, canViewProjectNotes:
   const rows: ExportRow[] = [];
 
   for (const project of projects) {
-    const [reservations, assignments, roles, contractorItems, estimateLines, estimateSettings, transactions, journal, invoiceVersions] = await Promise.all([
+    const [reservations, assignments, roles, contractorItems, estimateLines, estimateSettings, transactions, journal, invoiceVersions, exclusions] = await Promise.all([
       deps.projects.listReservations(project.id),
       deps.projects.listAssignments(project.id),
       deps.projects.listProjectRoles(project.id),
@@ -210,6 +214,7 @@ export async function createFullExportCsv(deps: ExportDeps, canViewProjectNotes:
       deps.finance.listTransactions({ projectId: project.id, includeVoided: true }),
       deps.equipment.listJournal({ projectId: project.id, limit: 2000 }),
       deps.finance.listInvoiceVersions(project.id),
+      deps.finance.listProjectEstimateExclusions(project.id),
     ]);
     const common = baseRow(
       project,
@@ -219,13 +224,14 @@ export async function createFullExportCsv(deps: ExportDeps, canViewProjectNotes:
       canViewProjectNotes,
     );
     const estimatesBySource = new Map(estimateLines.filter((line) => line.sourceRefId).map((line) => [line.sourceRefId!, line]));
+    const excludedSources = new Set(exclusions.filter(item=>item.source!=="manual").map(item=>item.refId));
     const liveTransactions = transactions.filter((transaction) => !transaction.voidedAt);
     const projectDays = project.rentalDays ?? daysBetween(project.startsAt, project.endsAt);
     const positions: PositionDraft[] = [];
     const contractorEconomics = new Map(contractorItems.map((item) => {
       const saved = estimatesBySource.get(item.id);
       const periods = item.pricingMode === "per_day" ? projectDays : 1;
-      const economics = estimateEconomics(item.priceEUR * item.qty * periods, item.costEUR * item.qty * periods, saved, rsdRateToEUR);
+      const economics = estimateEconomics(item.priceEUR * item.qty * periods, item.costEUR * item.qty * periods, saved, rsdRateToEUR, excludedSources.has(item.id));
       return [item.id, saved?.hidden ? { ...economics, revenue: 0, cost: 0 } : economics] as const;
     }));
     const contractorItemsByContractor = new Map<string, Projects.ContractorItemDTO[]>();
@@ -248,14 +254,14 @@ export async function createFullExportCsv(deps: ExportDeps, canViewProjectNotes:
       const model = modelById.get(reservation.modelId);
       const saved = estimatesBySource.get(reservation.id);
       const fallbackRevenue = reservation.isReserve ? 0 : (model?.dailyPriceEUR ?? 0) * reservation.qty * projectDays;
-      const economics = reservation.isReserve ? { revenue: 0, cost: 0, lineDiscount: 0 } : estimateEconomics(fallbackRevenue, 0, saved, rsdRateToEUR);
+      const economics = reservation.isReserve ? { revenue: 0, cost: 0, lineDiscount: 0 } : estimateEconomics(fallbackRevenue, 0, saved, rsdRateToEUR, excludedSources.has(reservation.id));
       const reservationUnits = reservation.resolvedUnitIds.map((id) => unitById.get(id)).filter((unit): unit is Equipment.EquipmentUnitDTO => Boolean(unit));
       const movement = movementWarehouses(journal, warehouseById, reservation.resolvedUnitIds, reservation.modelId);
       const actual = round2(liveTransactions.filter((transaction) => transaction.unitId && reservation.resolvedUnitIds.includes(transaction.unitId))
         .reduce((sum, transaction) => sum + (transaction.kind === "income" ? transaction.amountEUR : -transaction.amountEUR), 0));
       positions.push({
         revenueBeforeProjectDiscount: saved?.hidden ? 0 : economics.revenue,
-        eligibleForProjectDiscount: !reservation.isReserve && !saved?.hidden,
+        eligibleForProjectDiscount: !reservation.isReserve && !saved?.hidden && !saved?.clientExcluded && !excludedSources.has(reservation.id),
         row: {
           ...common,
           "Тип записи": "оборудование",
@@ -311,7 +317,7 @@ export async function createFullExportCsv(deps: ExportDeps, canViewProjectNotes:
       const legacyPaid = !liveTransactions.some((transaction) => transaction.kind === "expense" && transaction.contractorId === item.contractorId) && item.paidAt ? economics.cost : 0;
       positions.push({
         revenueBeforeProjectDiscount: saved?.hidden ? 0 : economics.revenue,
-        eligibleForProjectDiscount: !saved?.hidden,
+        eligibleForProjectDiscount: !saved?.hidden && !saved?.clientExcluded && !excludedSources.has(item.id),
         row: {
           ...common,
           "Тип записи": item.kind === "equipment" ? "оборудование" : "трата",
@@ -354,7 +360,7 @@ export async function createFullExportCsv(deps: ExportDeps, canViewProjectNotes:
       : assignments.map((assignment) => ({ id: assignment.id, roleId: assignment.roleId, title: assignment.roleNote || "Участник", comment: null, qty: 1, rate: assignment.rateEUR ?? 0, startsAt: project.startsAt, endsAt: project.endsAt, assignments: [assignment], billable: isActiveAssignment(assignment), createdAt: assignment.createdAt }));
     for (const labor of laborSources) {
       const saved = estimatesBySource.get(labor.id);
-      const rawEconomics = estimateEconomics(labor.rate * labor.qty, labor.rate * labor.qty, saved, rsdRateToEUR);
+      const rawEconomics = estimateEconomics(labor.rate * labor.qty, labor.rate * labor.qty, saved, rsdRateToEUR, excludedSources.has(labor.id));
       const economics = saved?.hidden || !labor.billable ? { ...rawEconomics, revenue: 0, cost: 0 } : rawEconomics;
       const assignmentIds = new Set(labor.assignments.map((assignment) => assignment.id));
       const ledgerPaid = round2(liveTransactions.filter((transaction) => transaction.kind === "expense" && transaction.assignmentId && assignmentIds.has(transaction.assignmentId))
@@ -362,7 +368,7 @@ export async function createFullExportCsv(deps: ExportDeps, canViewProjectNotes:
       const legacyPaid = ledgerPaid === 0 ? round2(labor.assignments.reduce((sum, assignment) => sum + assignment.paidEUR, 0)) : 0;
       positions.push({
         revenueBeforeProjectDiscount: saved?.hidden || !labor.billable ? 0 : economics.revenue,
-        eligibleForProjectDiscount: !saved?.hidden && labor.billable,
+        eligibleForProjectDiscount: !saved?.hidden && labor.billable && !saved?.clientExcluded && !excludedSources.has(labor.id),
         row: {
           ...common,
           "Тип записи": "роль",
@@ -408,7 +414,7 @@ export async function createFullExportCsv(deps: ExportDeps, canViewProjectNotes:
       const economics = line.hidden ? { ...rawEconomics, revenue: 0, cost: 0 } : { ...rawEconomics, cost: line.manualCost?.effectiveEUR ?? rawEconomics.cost };
       positions.push({
         revenueBeforeProjectDiscount: line.hidden ? 0 : economics.revenue,
-        eligibleForProjectDiscount: !line.hidden,
+        eligibleForProjectDiscount: !line.hidden && !line.clientExcluded,
         row: {
           ...common,
           "Тип записи": "другая позиция",

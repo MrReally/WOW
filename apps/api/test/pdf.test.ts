@@ -91,6 +91,24 @@ describe("estimate PDF", () => {
     expect((pdf.toString("latin1").match(/\/Type \/Page\b/g) ?? []).length).toBeGreaterThan(2);
   });
 
+  it.each([
+    ["sever_a4", ["Сцена под ключ", "11 776.47", "−10.03 EUR", "10 596.47", "10 596.47 RSD"]],
+    ["legacy", ["Сцена под ключ *", "10,596.47", "−1,180"]],
+  ] as const)("prints a grouped line with exact RSD cents and no cost in %s", async (templateId, expected) => {
+    const text = vi.spyOn(PDFDocument.prototype, "text");
+    try {
+      await renderEstimatePdf({
+        number: "EST-GROUP", documentTitle: "Group", date: "2026-11-11", place: "Belgrade", clientName: "Client",
+        company: { name: "SEVER", requisites: "", phone: "", email: "", telegram: "", website: "", logoDataUrl: null },
+        lang: "RU", currency: "RSD", rateToEUR: 0.0085, note: "", totalDiscountEUR: 0, rentalPeriodDays: 1, templateId, templateVersion: 1,
+        lines: [{ id: "group-1", section: "Услуги", name: "Сцена под ключ", count: "1", priceEUR: 90.07, originalPriceEUR: 100.1, discountType: "fixed_eur", discountValue: 10.03, costEUR: 77.77, comment: "С монтажом" }],
+      });
+      const printed = text.mock.calls.map(call => String(call[0]));
+      for (const value of [...expected, "С монтажом"]) expect(printed).toContain(value);
+      expect(printed.join(" ")).not.toMatch(/77[.,]77|9[ ,]?149/);
+    } finally { text.mockRestore(); }
+  });
+
   it("keeps legacy document versions on the previous Letter renderer", async () => {
     const pdf = await renderEstimatePdf({
       number: "LEGACY", documentTitle: "Ignored by legacy", date: "2026-11-11", place: "Belgrade", clientName: "Client",

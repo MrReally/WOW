@@ -10,7 +10,7 @@ describe("billing reserve equipment", () => {
         listAssignments: async () => [], listProjectRoles: async () => [], listProjects: async () => [], listContractorItems: async () => [],
       },
       equipment: { listModels: async () => [{ id: "model", typeId: "type", name: "Follow Spot", dailyPriceEUR: 150 }], listTypes: async () => [{ id: "type", name: "Light" }] },
-      finance: { listTransactions: async () => [], listProjectEstimateLines: async () => [], getProjectEstimateSettings: async () => ({ projectId: "project", totalDiscountType: "percent", totalDiscountValue: 0 }), listFxRates: async () => [], projectWriteoffEUR: async () => 0 },
+      finance: { listTransactions: async () => [], listProjectEstimateExclusions: async () => [], listProjectEstimateLines: async () => [], getProjectEstimateSettings: async () => ({ projectId: "project", totalDiscountType: "percent", totalDiscountValue: 0 }), listFxRates: async () => [], projectWriteoffEUR: async () => 0 },
       people: {},
     } as unknown as BillingDeps);
     const invoice = await billing.projectInvoice("project");
@@ -24,7 +24,7 @@ describe("billing reserve equipment", () => {
     const billing = createBillingService({
       projects: { getProject: async () => project, listProjects: async () => [project], listReservations: async () => [], listAssignments: async () => [], listProjectRoles: async () => [], listContractorItems: async () => [] },
       equipment: { listModels: async () => [], listTypes: async () => [] },
-      finance: { listTransactions: async () => [], listProjectEstimateLines: async () => [], getProjectEstimateSettings: async () => ({ projectId: "legacy", totalDiscountType: "percent", totalDiscountValue: 0 }), listFxRates: async () => [], projectWriteoffEUR: async () => 0 },
+      finance: { listTransactions: async () => [], listProjectEstimateExclusions: async () => [], listProjectEstimateLines: async () => [], getProjectEstimateSettings: async () => ({ projectId: "legacy", totalDiscountType: "percent", totalDiscountValue: 0 }), listFxRates: async () => [], projectWriteoffEUR: async () => 0 },
       people: {},
     } as unknown as BillingDeps);
     expect(await billing.outstandingClientDebts()).toEqual([]);
@@ -52,7 +52,7 @@ describe("billing reserve equipment", () => {
       },
       finance: {
         listTransactions: async () => [],
-        listProjectEstimateLines: async () => [],
+        listProjectEstimateExclusions: async () => [], listProjectEstimateLines: async () => [],
         getProjectEstimateSettings: async () => ({ projectId: "project", totalDiscountType: "percent", totalDiscountValue: 0 }),
         listFxRates: async () => [], projectWriteoffEUR: async () => 0,
       },
@@ -77,7 +77,7 @@ describe("billing reserve equipment", () => {
         listContractorItems: async () => [{ id: "vendor", contractorId: "contractor", kind: "equipment", name: "Beam", qty: 2, priceEUR: 20, costEUR: 10, pricingMode: "per_day" }],
       },
       equipment: { listModels: async () => [{ id: "model", typeId: "type", subtype: "Цифровой микшер", name: "Flow 8", dailyPriceEUR: 5 }], listTypes: async () => [{ id: "type", name: "Звук" }] },
-      finance: { listTransactions: async () => [], listProjectEstimateLines: async () => [], getProjectEstimateSettings: async () => ({ projectId: "project", totalDiscountType: "percent", totalDiscountValue: 0 }), listFxRates: async () => [], projectWriteoffEUR: async () => 0 },
+      finance: { listTransactions: async () => [], listProjectEstimateExclusions: async () => [], listProjectEstimateLines: async () => [], getProjectEstimateSettings: async () => ({ projectId: "project", totalDiscountType: "percent", totalDiscountValue: 0 }), listFxRates: async () => [], projectWriteoffEUR: async () => 0 },
       people: {},
     } as unknown as BillingDeps);
 
@@ -104,7 +104,7 @@ describe("billing reserve equipment", () => {
       equipment: { listModels: async () => [], listTypes: async () => [] },
       finance: {
         listTransactions: async () => [],
-        listProjectEstimateLines: async () => [],
+        listProjectEstimateExclusions: async () => [], listProjectEstimateLines: async () => [],
         getProjectEstimateSettings: async () => ({ projectId: "project", totalDiscountType: "percent", totalDiscountValue: 0 }),
         listFxRates: async () => [], projectWriteoffEUR: async () => 0,
       },
@@ -115,6 +115,24 @@ describe("billing reserve equipment", () => {
 
     expect(invoice.laborLines).toEqual([expect.objectContaining({ label: "Монтажник", detail: "" })]);
     expect(JSON.stringify(invoice)).not.toContain("Позвонить координатору");
+  });
+
+  it("marks a quote role title only for structured project roles", async () => {
+    const invoiceFor = (roles: unknown[], assignments: unknown[]) => createBillingService({
+      projects: {
+        getProject: async () => ({ id: "project", startsAt: "2026-07-17T10:00:00.000Z", endsAt: "2026-07-18T10:00:00.000Z" }),
+        listReservations: async () => [], listContractorItems: async () => [], listProjects: async () => [],
+        listAssignments: async () => assignments, listProjectRoles: async () => roles,
+      },
+      equipment: { listModels: async () => [], listTypes: async () => [] },
+      finance: { listTransactions: async () => [], listProjectEstimateExclusions: async () => [], listProjectEstimateLines: async () => [], getProjectEstimateSettings: async () => ({ projectId: "project", totalDiscountType: "percent", totalDiscountValue: 0 }), listFxRates: async () => [], projectWriteoffEUR: async () => 0 },
+      people: {},
+    } as unknown as BillingDeps).projectInvoice("project");
+    const assignment = { id: "assignment", status: "accepted", roleNote: "Free text", rateEUR: 50 };
+    expect((await invoiceFor([{ id: "role", title: "Монтажник", requiredCount: 1, rateEUR: 50 }], [assignment])).laborLines).toEqual([expect.objectContaining({ refId: "role", quoteRoleTitle: "Монтажник" })]);
+    const legacy = await invoiceFor([], [assignment]);
+    expect(legacy.laborLines).toEqual([expect.objectContaining({ refId: "assignment", label: "Free text", amountEUR: 50 })]);
+    expect(legacy.laborLines[0]).not.toHaveProperty("quoteRoleTitle");
   });
 
   it("replaces hidden source positions with one combined manual position", async () => {
@@ -145,7 +163,7 @@ describe("billing reserve equipment", () => {
         listTransactions: async () => [],
         getProjectEstimateSettings: async () => ({ projectId: "project", totalDiscountType: "percent", totalDiscountValue: 0 }),
         listFxRates: async () => [], projectWriteoffEUR: async () => 0,
-        listProjectEstimateLines: async () => [
+        listProjectEstimateExclusions: async () => [], listProjectEstimateLines: async () => [
           { id: "saved-courier", projectId: "project", source: "equipment", sourceRefId: "courier", section: "Услуги", name: "Курьер", qty: 1, priceEUR: 20, costEUR: 20, discountType: "percent", discountValue: 0, comment: "", hidden: true, sortOrder: 0, createdAt: now, updatedAt: now },
           { id: "saved-installer", projectId: "project", source: "equipment", sourceRefId: "installer", section: "Услуги", name: "Монтажник", qty: 1, priceEUR: 40, costEUR: 40, discountType: "percent", discountValue: 0, comment: "", hidden: true, sortOrder: 1, createdAt: now, updatedAt: now },
           { id: "combined", projectId: "project", source: "manual", sourceRefId: null, section: "Услуги", name: "Монтаж + доставка", qty: 1, priceEUR: 60, costEUR: 60, discountType: "percent", discountValue: 0, comment: "", hidden: false, sortOrder: 2, createdAt: now, updatedAt: now },

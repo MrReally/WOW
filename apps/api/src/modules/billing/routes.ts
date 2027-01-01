@@ -47,9 +47,11 @@ const invoicePdfSchema = z.object({
   })),
 });
 
-function pdfFilename(number: string, projectId: string): string {
-  const safeNumber = (number || `estimate-${projectId}`).replace(/[^a-z0-9_-]+/gi, "-").slice(0, 80);
-  return `${safeNumber || "estimate"}.pdf`;
+function pdfFilename(number: string): string {
+  // Normalize the EST prefix once, but retain a separate legacy КП/KP number
+  // namespace so e.g. EST-4 and КП-4 don't silently get the same filename.
+  const safeNumber = number.trim().replace(/^(?:SEVER[_-])?EST[_-]/i, "").replace(/^КП([_-])/i, "KP$1").replace(/[^a-z0-9_-]+/gi, "-").replace(/^[-_]+|[-_]+$/g, "").slice(0, 80);
+  return `SEVER_EST-${safeNumber || "unnumbered"}.pdf`;
 }
 
 type SendTelegramDocument = (
@@ -88,7 +90,7 @@ export function registerBillingRoutes(
     const pdf = await renderEstimatePdf(body, await appSettings.getDateTimeSettings());
     return reply
       .header("Content-Type", "application/pdf")
-      .header("Content-Disposition", `attachment; filename="${pdfFilename(body.number, req.params.id)}"`)
+      .header("Content-Disposition", `attachment; filename="${pdfFilename(body.number)}"`)
       .send(pdf);
   });
   app.post<{ Params: { id: string } }>("/api/projects/:id/invoice/pdf/telegram", async (req) => {
@@ -97,7 +99,7 @@ export function registerBillingRoutes(
     if (!auth.telegramId) throw BadRequest("К аккаунту не привязан Telegram");
     const body = invoicePdfSchema.parse(req.body) as Finance.EstimatePdfRequestDTO;
     const pdf = await renderEstimatePdf(body, await appSettings.getDateTimeSettings());
-    const filename = pdfFilename(body.number, req.params.id);
+    const filename = pdfFilename(body.number);
     const sent = await sendTelegramDocument(auth.telegramId, pdf, filename);
     if (!sent) throw new AppError("telegram_delivery_failed", "Не удалось отправить PDF в Telegram. Убедитесь, что бот запущен и может писать вам.", 502);
     return { sent: true, filename };

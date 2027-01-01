@@ -31,7 +31,7 @@ export function createBillingService(deps: BillingDeps): BillingService {
     const project = await deps.projects.getProject(projectId);
     if (!project) throw NotFound("project", projectId);
 
-    const [reservations, kitReservations, assignments, projectRoles, models, types, txs, contractorItems, estimateLines, estimateSettings, fxRates, writtenOffEUR] = await Promise.all([
+    const [reservations, kitReservations, assignments, projectRoles, models, types, txs, contractorItems, estimateLines, estimateSettings, fxRates, writtenOffEUR, exclusions] = await Promise.all([
       deps.projects.listReservations(projectId),
       deps.projects.listKitReservations?.(projectId) ?? Promise.resolve([]),
       deps.projects.listAssignments(projectId),
@@ -44,6 +44,7 @@ export function createBillingService(deps: BillingDeps): BillingService {
       deps.finance.getProjectEstimateSettings(projectId),
       deps.finance.listFxRates(),
       deps.finance.projectWriteoffEUR(projectId),
+      deps.finance.listProjectEstimateExclusions(projectId),
     ]);
     const rsdRateToEUR = fxRates.find((rate) => rate.currency === "RSD")?.rateToEUR ?? 0;
     const modelMap = new Map(models.map((m) => [m.id, m]));
@@ -56,6 +57,7 @@ export function createBillingService(deps: BillingDeps): BillingService {
       const price = m?.dailyPriceEUR ?? 0;
       return {
         refId: r.id,
+        source: "equipment",
         section: (m && typeName.get(m.typeId)) || "Equipment",
         label: m ? [m.subtype, m.name].filter(Boolean).join(" ") : r.modelId,
         detail: "",
@@ -68,7 +70,7 @@ export function createBillingService(deps: BillingDeps): BillingService {
     });
     const kitLines: Finance.InvoiceLineDTO[] = kitReservations.filter(kit=>!kit.isReserve).map(kit=>{
       const unitEUR=kit.dailyPriceEUR ?? 0;
-      return {refId:kit.id,section:"Equipment",label:kit.kitName,detail:kit.components.map(component=>`${component.modelName} × ${component.qtyPerKit}`).join(", "),qty:kit.qty,unitEUR:round2(unitEUR),periods:projectDays,amountEUR:round2(unitEUR*kit.qty*projectDays),costEUR:0};
+      return {refId:kit.id,source:"equipment",section:"Equipment",label:kit.kitName,detail:kit.components.map(component=>`${component.modelName} × ${component.qtyPerKit}`).join(", "),qty:kit.qty,unitEUR:round2(unitEUR),periods:projectDays,amountEUR:round2(unitEUR*kit.qty*projectDays),costEUR:0};
     });
     const contractorLines: Finance.InvoiceLineDTO[] = contractorItems.map((it) => {
       const periods = it.pricingMode === "per_day" ? projectDays : 1;
@@ -96,8 +98,10 @@ export function createBillingService(deps: BillingDeps): BillingService {
           .map((role) => {
             return {
               refId: role.id,
+              source: "labor",
               section: "Crew",
               label: role.title,
+              quoteRoleTitle: role.title,
               detail: "",
               qty: role.requiredCount,
               unitEUR: round2(role.rateEUR ?? 0),
@@ -110,6 +114,7 @@ export function createBillingService(deps: BillingDeps): BillingService {
           .filter((a) => (a.status === "added" || a.status === "accepted") && a.rateEUR != null)
           .map((a) => ({
             refId: a.id,
+            source: "labor",
             section: "Crew",
             label: a.roleNote || "crew",
             detail: "",
@@ -122,11 +127,15 @@ export function createBillingService(deps: BillingDeps): BillingService {
     const laborEUR = round2(laborLines.reduce((s, l) => s + l.amountEUR, 0));
     const estimateBySource = new Map(estimateLines.filter((line) => line.sourceRefId).map((line) => [line.sourceRefId!, line]));
     const contractorItemIds = new Set(contractorItems.map((item) => item.id));
+    const excluded = new Set(exclusions.map(item => `${item.source === "manual" ? "manual" : "linked"}:${item.refId}`));
     const effectiveDerived = [...derivedRentalLines, ...laborLines].flatMap((derived) => {
       const saved = estimateBySource.get(derived.refId);
       if (saved?.hidden) return [];
+      const clientExcluded = excluded.has(`linked:${derived.refId}`);
       return [saved ? {
         refId: saved.id,
+        source: derived.source,
+        clientExcluded,
         section: saved.section,
         label: saved.name,
         detail: contractorItemIds.has(derived.refId) ? "" : saved.comment,
@@ -135,10 +144,12 @@ export function createBillingService(deps: BillingDeps): BillingService {
         periods: 1,
         amountEUR: amountAfterDiscountEUR(saved.priceEUR, saved.discountType, saved.discountValue, rsdRateToEUR),
         costEUR: saved.costEUR,
-      } : derived];
+      } : { ...derived, clientExcluded }];
     });
     const manualLines: Finance.InvoiceLineDTO[] = estimateLines.filter((line) => line.source === "manual" && !line.hidden).map((line) => ({
       refId: line.id,
+      source: "manual",
+      clientExcluded: excluded.has(`manual:${line.sourceRefId ?? line.id}`),
       section: line.section,
       label: line.name,
       detail: line.comment,
@@ -149,7 +160,7 @@ export function createBillingService(deps: BillingDeps): BillingService {
       costEUR: line.manualCost?.effectiveEUR ?? line.costEUR,
     }));
     const rentalLines: Finance.InvoiceLineDTO[] = [...effectiveDerived, ...manualLines];
-    const subtotalEUR = round2(rentalLines.reduce((sum, line) => sum + line.amountEUR, 0));
+    const subtotalEUR = round2(rentalLines.reduce((sum, line) => sum + (line.clientExcluded ? 0 : line.amountEUR), 0));
     const discountEUR = discountAmountEUR(subtotalEUR, estimateSettings.totalDiscountType, estimateSettings.totalDiscountValue, rsdRateToEUR);
     const rentalEUR = round2(subtotalEUR - discountEUR);
 

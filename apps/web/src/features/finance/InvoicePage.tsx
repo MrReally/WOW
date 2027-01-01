@@ -8,7 +8,10 @@ import { platform } from "../../app/platform/telegram.ts";
 import { useSession } from "../../app/session.ts";
 import { useProject, useClients, useProjectInvoice } from "../projects/hooks.ts";
 import { useVenues } from "../plans/hooks.ts";
-import { useCreateInvoiceVersion, useFxRates, useInvoiceCompanySettings, useInvoiceVersions, useProjectEstimateLines, useProjectEstimateSettings, useReplaceProjectEstimateLines, useSetInvoiceCompanySettings } from "./hooks.ts";
+import { useCreateInvoiceVersion, useFxRates, useInvoiceCompanySettings, useInvoiceVersions, useProjectEstimateLines, useProjectEstimateSettings, useSetInvoiceCompanySettings } from "./hooks.ts";
+import { QuoteGroupEditor } from "./components/QuoteGroupEditor.tsx";
+import { QUOTE_SOURCES_FAILED, resolveQuoteLines } from "./quotePresentation.ts";
+import { useQuoteGroups } from "./useQuoteGroups.ts";
 import "./invoice.css";
 import { useDateFormatSettings } from "../../app/dateFormat.tsx";
 import { ConfiguredDateInput } from "../../app/ConfiguredDateTimeInput.tsx";
@@ -28,6 +31,7 @@ interface Line {
   cost: number;
   comment: string;
   hidden: boolean;
+  clientExcluded?: boolean;
 }
 
 interface Company { name: string; requisites: string; phone: string; email: string; telegram: string; website: string; logoDataUrl: string | null; }
@@ -108,11 +112,13 @@ export function InvoicePage() {
   const createVersion = useCreateInvoiceVersion(id);
   const estimateLines = useProjectEstimateLines(id);
   const estimateSettings = useProjectEstimateSettings(id);
-  const replaceEstimateLines = useReplaceProjectEstimateLines(id);
 
   const [mode, setMode] = useState<"edit" | "preview">("edit");
+  const [previewed, setPreviewed] = useState("");
   const [panel, setPanel] = useState<Panel>("lines");
   const [lines, setLines] = useState<Line[]>([]);
+  // Document-only edits must never be persisted back into the project estimate.
+  const [clientComments, setClientComments] = useState<Record<string, string>>({});
   const [company, setCompany] = useState<Company>(loadCompany);
   const [companyTouched, setCompanyTouched] = useState(false);
   const [currency, setCurrency] = useState<Currency>("EUR");
@@ -129,17 +135,38 @@ export function InvoicePage() {
   const [restoredVersion, setRestoredVersion] = useState<StoredInvoiceVersion | null>(null);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfError, setPdfError] = useState("");
-  const [selectedLineIds, setSelectedLineIds] = useState<string[]>([]);
-  const [mergeName, setMergeName] = useState("");
-  const [mergeOpen, setMergeOpen] = useState(false);
+  const rsdRateToEUR = (fx.data ?? []).find((rate) => rate.currency === "RSD")?.rateToEUR ?? 0;
+  // A restored version is an immutable snapshot: only the current estimate is
+  // checked against live roles, sources and amounts.
+  const resolved = useMemo(() => {
+    if (restoredVersion) return { lines: lines.filter((line) => !line.hidden), issues: [] };
+    const known = new Set((invoice.data?.rentalLines ?? []).map((line) => line.refId));
+    // Billing leaves out saved labor whose role is gone. Report it instead of dropping it silently.
+    const orphans = (estimateLines.data ?? []).filter((line) => line.source === "labor" && !known.has(line.id) && !(line.sourceRefId && known.has(line.sourceRefId)))
+      .map((line) => lineFromEstimate(line, rsdRateToEUR));
+    const withAmount = (line: Line) => ({ ...line, amountEUR: amountAfterDiscountEUR(line.rawPrice, line.discountType, line.discountValue, rsdRateToEUR) });
+    const current = resolveQuoteLines(lines.map(withAmount), invoice.data);
+    return { lines: current.lines as Line[], issues: [...current.issues, ...resolveQuoteLines(orphans.map(withAmount), invoice.data).issues] };
+  }, [lines, restoredVersion, invoice.data, estimateLines.data, rsdRateToEUR]);
+  const visibleLines = resolved.lines;
+  const normalizedLines = useMemo(() => visibleLines.map((l) => toPdfLine({
+    ...l,
+    section: cleanText(l.section) || "Equipment",
+    name: cleanText(l.name),
+    count: cleanText(l.count) || "1",
+    comment: (clientComments[l.id] ?? (restoredVersion ? l.comment : "")).trim(),
+  })), [visibleLines, clientComments, restoredVersion]);
+  const quoteGroups = useQuoteGroups(normalizedLines, rsdRateToEUR);
+  const clearGroups = quoteGroups.clear;
 
   useEffect(() => {
     setRestoredVersion(null);
+    setClientComments({});
+    setLines([]);
     setDateTouched(false);
-    setSelectedLineIds([]);
-    setMergeOpen(false);
+    clearGroups();
     setDocumentTitle("");
-  }, [id]);
+  }, [id, clearGroups]);
 
   useEffect(() => {
     if (!project.data || dateTouched) return;
@@ -174,15 +201,15 @@ export function InvoicePage() {
   }, [serverVersions.data]);
 
   useEffect(() => {
-    if (invoice.data && estimateLines.data && !restoredVersion) {
+    if (invoice.data && estimateLines.data && !invoice.isFetching && !estimateLines.isFetching && !restoredVersion) {
       const saved = estimateLines.data;
       const invoiceSource = invoice.data.rentalLines;
       const visible = invoiceSource.map((l) => {
         const stored = saved.find((line) => line.id === l.refId || line.sourceRefId === l.refId);
         return {
           id: stored?.id ?? l.refId,
-          source: stored?.source ?? l.source ?? (l.section === "Crew" ? "labor" : "equipment"),
-          sourceRefId: stored?.sourceRefId ?? l.refId,
+          source: l.source ?? stored?.source ?? (l.section === "Crew" ? "labor" : "equipment"),
+          sourceRefId: stored ? stored.sourceRefId : l.refId,
           section: l.section,
           name: l.label,
           count: String(l.qty),
@@ -193,13 +220,13 @@ export function InvoicePage() {
           cost: l.costEUR,
           comment: l.detail,
           hidden: false,
+          clientExcluded: stored?.clientExcluded ?? l.clientExcluded ?? false,
         } satisfies Line;
       });
-      const rsdRateToEUR = (fx.data ?? []).find((rate) => rate.currency === "RSD")?.rateToEUR ?? 0;
       const hidden = saved.filter((line) => line.hidden).map((line) => lineFromEstimate(line, rsdRateToEUR));
       setLines([...visible, ...hidden]);
     }
-  }, [invoice.data, estimateLines.data, fx.data, restoredVersion]);
+  }, [invoice.data, estimateLines.data, invoice.isFetching, estimateLines.isFetching, rsdRateToEUR, restoredVersion]);
 
   useEffect(() => {
     if (project.data && !number) setNumber(`EST-${dateStr.replace(/-/g, "")}-${id.slice(0, 4).toUpperCase()}`);
@@ -222,24 +249,27 @@ export function InvoicePage() {
     }
   }, [company]);
 
-  const fxRateToEUR = currency === "EUR" ? 1 : restoredVersion?.currency === currency ? restoredVersion.rateToEUR ?? null : (fx.data ?? []).find((r) => r.currency === currency)?.rateToEUR ?? null;
+  const rateFor = (target: Currency) => target === "EUR" ? 1 : restoredVersion?.currency === target ? restoredVersion.rateToEUR ?? null : (fx.data ?? []).find((r) => r.currency === target)?.rateToEUR ?? null;
+  const fxRateToEUR = rateFor(currency);
+  const rentalPeriodDays = Math.max(1, restoredVersion ? restoredVersion.rentalPeriodDays : invoice.data?.days ?? 1);
   const convert = (valueEUR: number) => (fxRateToEUR ? round2(valueEUR / fxRateToEUR) : valueEUR);
-  const visibleLines = useMemo(() => lines.filter((line) => !line.hidden), [lines]);
   const subtotal = useMemo(() => round2(visibleLines.reduce((s, l) => s + l.price, 0)), [visibleLines]);
   const totalDiscountEUR = Math.min(subtotal, restoredVersion ? Math.max(0, round2(restoredVersion.lines.reduce((sum, line) => sum + line.price, 0) - restoredVersion.totalEUR)) : invoice.data?.discountEUR ?? 0);
   const total = round2(subtotal - totalDiscountEUR);
-  const costTotal = useMemo(() => round2(visibleLines.reduce((s, l) => s + l.cost, 0)), [visibleLines]);
+  const costTotal = useMemo(() => round2(lines.filter(line => !line.hidden).reduce((s, l) => s + l.cost, 0)), [lines]);
   const margin = round2(total - costTotal);
-  const normalizedLines = useMemo(() => visibleLines.map((l) => ({
-    ...l,
-    section: cleanText(l.section) || "Equipment",
-    name: cleanText(l.name),
-    count: cleanText(l.count) || "1",
-    comment: l.comment.trim(),
-  })), [visibleLines]);
-  const sections = useMemo(() => groupLines(normalizedLines), [normalizedLines]);
+  // The editor lists separate rows; Preview, versions, PDF and Telegram use the grouped document.
+  const documentLines = quoteGroups.lines;
+  const sections = useMemo(() => groupLines(normalizedLines.map(lineFromPdf)), [normalizedLines]);
+  const documentSections = useMemo(() => groupLines(documentLines.map(lineFromPdf)), [documentLines]);
+  const groupedIds = new Set(quoteGroups.groups.flatMap((group) => group.lineIds));
+  // A new document needs a complete, current set of sources; a restored one does not depend on them.
+  const sources = restoredVersion ? [] : [invoice, estimateLines, estimateSettings, fx];
+  const refreshing = sources.some((query) => query.isFetching || (!query.data && !query.isError));
+  const quoteProblem = refreshing ? "" : sources.some((query) => query.isError) ? QUOTE_SOURCES_FAILED : resolved.issues[0] ?? quoteGroups.issues[0]?.message ?? "";
+  const blocked = refreshing || !!quoteProblem;
 
-  if (project.isLoading || invoice.isLoading) return <Loading />;
+  if (project.isLoading || invoice.isLoading || estimateLines.isLoading) return <Loading />;
   if (invoice.error) return <ErrorState error={invoice.error} onRetry={invoice.refetch} />;
 
   const saveCompany = (patch: Partial<Company>) => {
@@ -260,11 +290,17 @@ export function InvoicePage() {
     rateToEUR: fxRateToEUR,
     note,
     totalDiscountEUR,
-    rentalPeriodDays: Math.max(1, invoice.data?.days ?? 1),
+    rentalPeriodDays,
     templateId: restoredVersion?.templateId ?? "sever_a4",
     templateVersion: restoredVersion?.templateVersion ?? 1,
-    lines: normalizedLines.map((l) => ({ id: l.id, section: l.section, name: l.name, count: l.count, priceEUR: l.price, originalPriceEUR: l.rawPrice, discountType: l.discountType, discountValue: l.discountValue, costEUR: l.cost, comment: l.comment })),
+    lines: documentLines,
   });
+  const totalDiscountType = restoredVersion?.totalDiscountType ?? estimateSettings.data?.totalDiscountType ?? "percent";
+  const totalDiscountValue = restoredVersion?.totalDiscountValue ?? estimateSettings.data?.totalDiscountValue ?? 0;
+  // Everything confirmed in Preview except the language, which only the user changes there.
+  const fingerprint = (document: Finance.EstimatePdfRequestDTO) => JSON.stringify([{ ...document, lang: null }, totalDiscountType, totalDiscountValue]);
+  const previewChanged = mode === "preview" && fingerprint(payload()) !== previewed;
+  const exportProblem = quoteProblem || (previewChanged && !refreshing ? "Документ изменился после предпросмотра. Вернитесь к редактированию, проверьте его и откройте Preview снова." : "");
   const saveVersion = async () => {
     const version: StoredInvoiceVersion = {
       id: uid(),
@@ -280,11 +316,11 @@ export function InvoicePage() {
       currency,
       lang,
       createdAt: new Date().toISOString(),
-      lines: normalizedLines,
-      totalDiscountType: restoredVersion?.totalDiscountType ?? estimateSettings.data?.totalDiscountType ?? "percent",
-      totalDiscountValue: restoredVersion?.totalDiscountValue ?? estimateSettings.data?.totalDiscountValue ?? 0,
+      lines: documentLines.map(lineFromPdf),
+      totalDiscountType,
+      totalDiscountValue,
       note,
-      rentalPeriodDays: Math.max(1, invoice.data?.days ?? 1),
+      rentalPeriodDays,
       templateId: restoredVersion?.templateId ?? "sever_a4",
       templateVersion: restoredVersion?.templateVersion ?? 1,
     };
@@ -300,18 +336,7 @@ export function InvoicePage() {
       company: version.company,
       currency: version.currency,
       lang: version.lang,
-      lines: normalizedLines.map((l) => ({
-        id: l.id,
-        section: l.section,
-        name: l.name,
-        count: l.count,
-        priceEUR: l.price,
-        originalPriceEUR: l.rawPrice,
-        discountType: l.discountType,
-        discountValue: l.discountValue,
-        costEUR: l.cost,
-        comment: l.comment,
-      })),
+      lines: documentLines,
       totalDiscountType: version.totalDiscountType,
       totalDiscountValue: version.totalDiscountValue,
       note: version.note ?? "",
@@ -325,12 +350,16 @@ export function InvoicePage() {
   };
   const preview = async () => {
     setPdfError("");
+    if (blocked) { setPdfError(quoteProblem); return; }
     if (fxRateToEUR === null) { setPdfError(`Для ${currency} нет курса. Выберите EUR или задайте курс для нового документа.`); return; }
-    try { await saveVersion(); setMode("preview"); }
+    const confirmed = fingerprint(payload());
+    try { await saveVersion(); setPreviewed(confirmed); setMode("preview"); }
     catch (error) { setPdfError(error instanceof Error ? error.message : "Не удалось сохранить версию"); }
   };
   const restoreVersion = (v: StoredInvoiceVersion) => {
     setRestoredVersion(v);
+    setClientComments({});
+    clearGroups();
     if (v.company) { setCompany(v.company); setCompanyTouched(true); }
     setNumber(v.number);
     setDocumentTitle(v.documentTitle || v.number);
@@ -346,6 +375,10 @@ export function InvoicePage() {
     setPanel("lines");
   };
   const exportPdf = async (delivery: "download" | "telegram") => {
+    if (blocked || previewChanged) {
+      setPdfError(exportProblem);
+      return;
+    }
     if (fxRateToEUR === null) {
       setPdfError(`Для ${currency} не задан курс в Settings.`);
       return;
@@ -379,74 +412,44 @@ export function InvoicePage() {
       setPdfBusy(false);
     }
   };
-  const selectedLines = visibleLines.filter((line) => selectedLineIds.includes(line.id));
-  const selectedPrice = round2(selectedLines.reduce((sum, line) => sum + line.price, 0));
-  const selectedCost = round2(selectedLines.reduce((sum, line) => sum + line.cost, 0));
-  const persistMergedLine = () => {
-    const name = cleanText(mergeName);
-    if (!name || selectedLines.length < 2) return;
-    const selectedIds = new Set(selectedLineIds);
-    const retained = lines.flatMap((line) => {
-      if (!selectedIds.has(line.id)) return [line];
-      return line.source === "manual" ? [] : [{ ...line, hidden: true }];
-    });
-    const commonSection = selectedLines.every((line) => line.section === selectedLines[0]?.section)
-      ? selectedLines[0]!.section
-      : "Услуги";
-    const next: Line[] = [...retained, {
-      id: `manual-merge-${Date.now()}`,
-      source: "manual",
-      sourceRefId: null,
-      section: commonSection,
-      name,
-      count: "1",
-      price: selectedPrice,
-      rawPrice: selectedPrice,
-      discountType: "percent",
-      discountValue: 0,
-      cost: selectedCost,
-      comment: "",
-      hidden: false,
-    }];
-    replaceEstimateLines.mutate(next.map(lineToEstimateInput), {
-      onSuccess: (saved) => {
-        const rsdRateToEUR = (fx.data ?? []).find((rate) => rate.currency === "RSD")?.rateToEUR ?? 0;
-        setLines(saved.map((line) => lineFromEstimate(line, rsdRateToEUR)));
-        setSelectedLineIds([]);
-        setMergeName("");
-        setMergeOpen(false);
-      },
-    });
-  };
 
   if (mode === "preview") {
     const labels = DOC_LABELS[lang];
     const canConvert = fxRateToEUR !== null;
+    // Export only what the user confirmed in Preview, never a background refresh.
+    const canExport = canConvert && !blocked && !previewChanged;
+    const changeCurrency = (next: Currency) => {
+      // The user's own choice is confirmed; an earlier background change stays blocked.
+      if (!previewChanged) setPreviewed(fingerprint({ ...payload(), currency: next, rateToEUR: rateFor(next) }));
+      setCurrency(next);
+    };
     return (
       <div className="stack">
         <InvoiceTopbar
           lang={lang}
           currency={currency}
           onLang={setLang}
-          onCurrency={setCurrency}
+          onCurrency={changeCurrency}
           onBack={() => setMode("edit")}
           onPdf={() => void exportPdf(telegramMiniApp ? "telegram" : "download")}
           pdfLabel={telegramMiniApp ? "PDF в Telegram" : "Скачать PDF"}
           onTelegram={!telegramMiniApp && user?.telegramId ? () => void exportPdf("telegram") : undefined}
           pdfBusy={pdfBusy}
-          canConvert={canConvert}
+          canConvert={canExport}
         />
+        {exportProblem && <p className="card__subtitle no-print" role="alert" style={{ color: "var(--warn)" }}>{exportProblem}</p>}
         {!canConvert && <p className="card__subtitle no-print" style={{ color: "var(--warn)" }}>Для {currency} не задан курс в Settings.</p>}
-        {pdfError && <p className="card__subtitle no-print" style={{ color: "var(--alert)" }}>{pdfError}</p>}
-        <PrintableInvoice labels={labels} documentTitle={cleanText(documentTitle) || project.data?.name || number} formattedDate={isInvoiceDateRange(dateStr) ? dateStr : formatDateValue(dateStr, dateTimeSettings, lang === "EN" ? "en-US" : lang === "RS" ? "sr-RS" : "ru-RU")} place={place} sections={sections} convert={convert} total={total} currency={currency} rentalPeriodDays={Math.max(1, invoice.data?.days ?? 1)} company={company} />
+        {pdfError && pdfError !== exportProblem && <p className="card__subtitle no-print" style={{ color: "var(--alert)" }}>{pdfError}</p>}
+        <PrintableInvoice labels={labels} documentTitle={cleanText(documentTitle) || project.data?.name || number} formattedDate={isInvoiceDateRange(dateStr) ? dateStr : formatDateValue(dateStr, dateTimeSettings, lang === "EN" ? "en-US" : lang === "RS" ? "sr-RS" : "ru-RU")} place={place} sections={documentSections} convert={convert} total={total} currency={currency} rentalPeriodDays={rentalPeriodDays} company={company} />
       </div>
     );
   }
 
   return (
     <div className="stack invoice-workspace">
-      {pdfError && <p role="alert">{pdfError}</p>}
-      {restoredVersion && <Card><p>Открыта сохранённая версия. Итог, курс и реквизиты взяты из неё.</p><Button variant="ghost" onClick={() => { setRestoredVersion(null); setCompanyTouched(false); }}>Вернуться к текущей смете</Button></Card>}
+      {pdfError && pdfError !== quoteProblem && <p role="alert">{pdfError}</p>}
+      {quoteProblem && <p role="alert">{quoteProblem}</p>}
+      {restoredVersion && <Card><p>Открыта сохранённая версия. Итог, курс и реквизиты взяты из неё.</p><Button variant="ghost" onClick={() => { setRestoredVersion(null); setClientComments({}); setCompanyTouched(false); }}>Вернуться к текущей смете</Button></Card>}
       {fxRateToEUR === null && <p role="alert">Для выбранной валюты нет сохранённого курса. Просмотр и экспорт доступны в EUR.</p>}
       <button className="icon-text-action" onClick={() => navigate(`/projects/${id}`)} aria-label="К проекту">
         <span>←</span><span>Проект</span>
@@ -504,24 +507,8 @@ export function InvoicePage() {
 
       {panel === "lines" && (
         <>
-          <p className="card__subtitle">Цены и себестоимость редактируются в «€». Здесь можно объединить несколько строк и задать клиентское название.</p>
-          {canManageFinance && !restoredVersion && <Card>
-            <div className="invoice-merge-toolbar">
-              <div>
-                <p className="card__title">Объединить позиции</p>
-                <p className="card__subtitle">Выбрано: {selectedLines.length} · Ц {money(selectedPrice)} · СС {money(selectedCost)}</p>
-              </div>
-              <Button variant="secondary" disabled={selectedLines.length < 2} onClick={() => { setMergeOpen(true); if (!mergeName) setMergeName(selectedLines.map((line) => line.name).join(" + ")); }}>Объединить</Button>
-            </div>
-            {mergeOpen && <div className="invoice-merge-form">
-              <Field label="Новое название для клиента"><Input autoFocus value={mergeName} onChange={(e) => setMergeName(e.target.value)} placeholder="Монтаж + доставка" /></Field>
-              <p className="card__subtitle">Цена {money(selectedPrice)} и себестоимость {money(selectedCost)} уже сложены.</p>
-              <div className="row">
-                <Button block disabled={!mergeName.trim() || replaceEstimateLines.isPending} onClick={persistMergedLine}>{replaceEstimateLines.isPending ? "Сохраняем…" : "Сохранить объединение"}</Button>
-                <Button block variant="ghost" onClick={() => setMergeOpen(false)}>Отмена</Button>
-              </div>
-            </div>}
-          </Card>}
+          <p className="card__subtitle">Цены и себестоимость редактируются в «€». Группы и комментарии действуют только в текущем клиентском документе.</p>
+          {canManageFinance && !restoredVersion && <QuoteGroupEditor lines={normalizedLines} groups={quoteGroups.groups} issues={quoteGroups.issues} disabled={createVersion.isPending || pdfBusy} onAdd={quoteGroups.add} onConfirm={quoteGroups.confirm} onUndo={quoteGroups.undo} />}
           {sections.map((sec) => (
             <Card key={sec.section}>
               <div className="row row--between">
@@ -531,10 +518,9 @@ export function InvoicePage() {
               <div className="stack" style={{ marginTop: 10 }}>
                 {sec.items.map((line) => (
                   <div className="row row--between" key={line.id} style={{ gap: 10, padding: "7px 0", borderBottom: "1px solid var(--bdr)" }}>
-                    {canManageFinance && !restoredVersion && <input type="checkbox" checked={selectedLineIds.includes(line.id)} aria-label={`Выбрать ${line.name}`} onChange={(e) => setSelectedLineIds((ids) => e.target.checked ? [...ids, line.id] : ids.filter((id) => id !== line.id))} />}
                     <div style={{ minWidth: 0, flex: 1 }}>
                       <div>{line.name || "—"} · К {line.count}</div>
-                      {line.comment && <div className="card__subtitle">{line.comment}</div>}
+                      {groupedIds.has(line.id) ? <div className="card__subtitle">В группе документа</div> : canManageFinance ? <Field label="Комментарий для клиента"><Textarea aria-label={`Комментарий для клиента: ${line.name}`} rows={2} value={clientComments[line.id] ?? (restoredVersion ? line.comment : "")} onChange={event => setClientComments(current => ({ ...current, [line.id]: event.target.value }))} /></Field> : line.comment && <div className="card__subtitle">{line.comment}</div>}
                     </div>
                     <div style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                       <div>Ц {money(line.price)}</div>
@@ -560,7 +546,7 @@ export function InvoicePage() {
           <Card>
             <p className="card__title">Итоговые строки сметы</p>
             <div className="stack" style={{ marginTop: 8 }}>
-              {sections.flatMap((section) => section.items).map((line) => (
+              {documentSections.flatMap((section) => section.items).map((line) => (
                 <div className="row row--between" key={line.id} style={{ gap: 12 }}>
                   <span style={{ minWidth: 0 }}>{line.name || "—"} · {line.count}</span>
                   <span style={{ whiteSpace: "nowrap" }}>{money(line.price)}</span>
@@ -586,9 +572,9 @@ export function InvoicePage() {
       )}
 
       <div className="invoice-bottom-actions">
-        <Button block variant="secondary" disabled={visibleLines.length === 0 || createVersion.isPending} onClick={() => void preview()}>Preview</Button>
-        <Button block disabled={visibleLines.length === 0 || pdfBusy || fxRateToEUR === null} onClick={() => void exportPdf(telegramMiniApp ? "telegram" : "download")}>{pdfBusy ? "PDF…" : telegramMiniApp ? "PDF в Telegram" : "Скачать PDF"}</Button>
-        {!telegramMiniApp && user?.telegramId && <Button block disabled={visibleLines.length === 0 || pdfBusy || fxRateToEUR === null} onClick={() => void exportPdf("telegram")}>В Telegram</Button>}
+        <Button block variant="secondary" disabled={visibleLines.length === 0 || createVersion.isPending || blocked} onClick={() => void preview()}>Preview</Button>
+        <Button block disabled={visibleLines.length === 0 || pdfBusy || fxRateToEUR === null || blocked} onClick={() => void exportPdf(telegramMiniApp ? "telegram" : "download")}>{pdfBusy ? "PDF…" : telegramMiniApp ? "PDF в Telegram" : "Скачать PDF"}</Button>
+        {!telegramMiniApp && user?.telegramId && <Button block disabled={visibleLines.length === 0 || pdfBusy || fxRateToEUR === null || blocked} onClick={() => void exportPdf("telegram")}>В Telegram</Button>}
       </div>
     </div>
   );
@@ -612,23 +598,7 @@ function versionFromDTO(v: Finance.InvoiceVersionDTO): StoredInvoiceVersion {
     currency: v.currency,
     lang: v.lang,
     createdAt: v.createdAt,
-    lines: v.lines.map((line) => ({
-      id: line.id,
-      source: "manual",
-      sourceRefId: null,
-      section: line.section,
-      name: line.name,
-      count: line.count,
-      price: line.priceEUR,
-      rawPrice: line.originalPriceEUR ?? line.priceEUR,
-      // Older saved versions only retained the calculated EUR difference.
-      // Keep that fallback while preserving the original input for new versions.
-      discountType: line.discountType ?? "fixed_eur",
-      discountValue: line.discountValue ?? Math.max(0, (line.originalPriceEUR ?? line.priceEUR) - line.priceEUR),
-      cost: line.costEUR,
-      comment: line.comment,
-      hidden: false,
-    })),
+    lines: v.lines.map(lineFromPdf),
     totalDiscountType: v.totalDiscountType,
     totalDiscountValue: v.totalDiscountValue,
     note: v.note,
@@ -636,6 +606,30 @@ function versionFromDTO(v: Finance.InvoiceVersionDTO): StoredInvoiceVersion {
     templateId: v.templateId,
     templateVersion: v.templateVersion,
   };
+}
+
+function lineFromPdf(line: Finance.EstimatePdfLineDTO): Line {
+  return {
+    id: line.id,
+    source: "manual",
+    sourceRefId: null,
+    section: line.section,
+    name: line.name,
+    count: line.count,
+    price: line.priceEUR,
+    rawPrice: line.originalPriceEUR ?? line.priceEUR,
+    // Older saved versions only retained the calculated EUR difference.
+    // Keep that fallback while preserving the original input for new versions.
+    discountType: line.discountType ?? "fixed_eur",
+    discountValue: line.discountValue ?? Math.max(0, (line.originalPriceEUR ?? line.priceEUR) - line.priceEUR),
+    cost: line.costEUR,
+    comment: line.comment,
+    hidden: false,
+  };
+}
+
+function toPdfLine(l: Line): Finance.EstimatePdfLineDTO {
+  return { id: l.id, section: l.section, name: l.name, count: l.count, priceEUR: l.price, originalPriceEUR: l.rawPrice, discountType: l.discountType, discountValue: l.discountValue, costEUR: l.cost, comment: l.comment };
 }
 
 function lineFromEstimate(line: Finance.ProjectEstimateLineDTO, rsdRateToEUR: number): Line {
@@ -653,24 +647,7 @@ function lineFromEstimate(line: Finance.ProjectEstimateLineDTO, rsdRateToEUR: nu
     cost: line.costEUR,
     comment: line.comment,
     hidden: line.hidden,
-  };
-}
-
-function lineToEstimateInput(line: Line): Finance.SaveProjectEstimateLineInput {
-  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(line.id);
-  return {
-    ...(isUuid ? { id: line.id } : {}),
-    source: line.source,
-    sourceRefId: line.sourceRefId,
-    section: cleanText(line.section) || "Прочее",
-    name: cleanText(line.name),
-    qty: Number(line.count) > 0 ? Number(line.count) : 1,
-    priceEUR: line.rawPrice,
-    costEUR: line.cost,
-    discountType: line.discountType,
-    discountValue: line.discountValue,
-    comment: line.comment.trim(),
-    hidden: line.hidden,
+    clientExcluded: line.clientExcluded ?? false,
   };
 }
 

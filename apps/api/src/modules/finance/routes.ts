@@ -142,6 +142,7 @@ const estimateLineSchema = z.object({
   discountValue: z.number().nonnegative().optional(),
   comment: z.string().optional(),
   hidden: z.boolean().optional(),
+  clientExcluded: z.boolean().optional(),
 }).refine((value) => (value.discountType ?? "percent") !== "percent" || (value.discountValue ?? 0) <= 100, {
   message: "percentage discount cannot exceed 100",
   path: ["discountValue"],
