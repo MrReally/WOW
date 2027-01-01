@@ -40,7 +40,7 @@ for(const scenario of [{path:`/operations/projects/${id}`,width:390},{path:`/bac
   await expect(page.getByRole("textbox",{name:"Причина"})).toHaveValue("Не включается");
   expect(writes).toEqual([]);
   await page.getByRole("button",{name:"Исправный прибор"}).click();
-  await page.getByRole("option",{name:"PAR-006"}).click();
+  await page.getByRole("listbox").getByRole("option",{name:"PAR-006",exact:true}).click();
   await expect(page.getByRole("button",{name:"Подтвердить замену"})).toBeDisabled();
   for(const title of ["Комплект проверен","В зоне забора","Новый прибор фактически забран","Новый прибор доставлен","Новый прибор установлен"])await page.getByRole("checkbox",{name:title}).check();
   await page.getByRole("button",{name:"Подтвердить замену"}).click();
