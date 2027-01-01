@@ -43,6 +43,8 @@ import { isUnitVisibleForProject } from "../projects/reservationUnitAvailability
 import { MapRouteButton } from "./components/MapRouteButton.tsx";
 import { contractorProgress, warehouseProgress, type EquipmentProgress, type TrackedEquipmentStage } from "./equipmentProgress.ts";
 import "./equipmentProgress.css";
+import { WarehouseTurnoverPrompt } from "./WarehouseTurnoverPrompt.tsx";
+import { confirmedWarehouseReturn } from "./warehouseReturnConfirmation.ts";
 
 type OperationsTab = "turnover" | "contractors" | "timing" | "finance";
 
@@ -64,8 +66,8 @@ const taskStatusLabel: Record<Projects.ProjectTaskStatus, string> = {
 
 const markLabel: Record<Projects.OperationUnitMarkStatus, string> = {
   kit_checked: "комплект",
-  ready: "готово",
-  packed: "сложено",
+  ready: "Комплект проверен",
+  packed: "В зоне забора",
   picked: "забрано",
   missing: "нет",
   left: "оставлено",
@@ -245,7 +247,7 @@ export function OperationsProjectPage({ projectId: projectIdOverride }: { projec
             {canOpenProject && <Button block variant="secondary" onClick={() => navigate(`/projects/${id}`)}>Проект</Button>}
           </div>
         )}
-        {!project.data.warehouseTurnoverCompletedAt && <StageEquipmentPanel projectId={id} projectName={project.data.name} venueId={project.data.venueId} stage={activeStage} supplierProgress={supplierProgress} supplierProgressUnavailable={supplierProgressUnavailable} onOpenContractors={() => setActiveTab("contractors")} />}
+        {!project.data.warehouseTurnoverCompletedAt && <StageEquipmentPanel projectId={id} projectName={project.data.name} venueId={project.data.venueId} stage={activeStage} supplierProgress={supplierProgress} supplierProgressUnavailable={supplierProgressUnavailable} onOpenContractors={() => setActiveTab("contractors")} canCompleteTurnover={can("warehouse.issue", "projects.manage", "projects.timing.manage")} turnoverPending={completeTurnover.isPending} turnoverError={completeTurnover.error} onCompleteTurnover={() => completeTurnover.mutate()} />}
         <TaskBoard projectId={id} canManage={canManage} canListPeople={canListPeople} currentUser={user ?? null} />
         <SectionHead label="Этап" />
         <Card>
@@ -483,7 +485,7 @@ function StageHistory({
 }
 
 const progressStageLabels: Record<TrackedEquipmentStage, string> = {
-  prep: "Сложено",
+  prep: "В зоне забора",
   pickup: "Забрано",
   delivery: "Доставлено",
   mount: "Монтаж отмечен",
@@ -518,7 +520,7 @@ export function StageProgressCard({ stage, owned, supplier, supplierUnavailable,
   </Card>;
 }
 
-function StageEquipmentPanel({ projectId, projectName, venueId, stage, supplierProgress, supplierProgressUnavailable, onOpenContractors }: {
+function StageEquipmentPanel({ projectId, projectName, venueId, stage, supplierProgress, supplierProgressUnavailable, onOpenContractors, canCompleteTurnover, turnoverPending, turnoverError, onCompleteTurnover }: {
   projectId: string;
   projectName: string;
   venueId: string | null;
@@ -526,9 +528,13 @@ function StageEquipmentPanel({ projectId, projectName, venueId, stage, supplierP
   supplierProgress: EquipmentProgress | null;
   supplierProgressUnavailable: boolean;
   onOpenContractors: () => void;
+  canCompleteTurnover: boolean;
+  turnoverPending: boolean;
+  turnoverError: unknown;
+  onCompleteTurnover: () => void;
 }) {
   const navigate = useLegacyNavigate();
-  const { can } = useSession();
+  const { can, user } = useSession();
   const reservations = useReservations(projectId);
   const models = useEquipmentModels();
   const units = useAllUnits();
@@ -732,8 +738,14 @@ function StageEquipmentPanel({ projectId, projectName, venueId, stage, supplierP
     }
   };
 
+  const returnDataSettled = [reservations, units, marks, journal].every(query => query.isSuccess && !query.isFetching) &&
+    !returnUnits.isPending && !setMark.isPending && !clearMark.isPending && !returnQuantity.isPending && !reverseReturn.isPending;
+  const returnCompletion = stage === "return" && returnDataSettled
+    ? confirmedWarehouseReturn(projectId, reservations.data!.flatMap(row => row.resolvedUnitIds), units.data!, marks.data!, journal.data!)
+    : null;
   return (
     <>
+      {stage === "return" && canCompleteTurnover && user?.id && <WarehouseTurnoverPrompt key={`${user.id}:${projectId}`} projectId={projectId} userId={user.id} completion={returnCompletion} pending={turnoverPending} error={turnoverError} onComplete={onCompleteTurnover} />}
       <StageProgressCard stage={stage} owned={ownedProgress} supplier={supplierProgress} supplierUnavailable={supplierProgressUnavailable} onOpenContractors={onOpenContractors} />
       <div className="row row--between" style={{ gap: 8 }}>
         <SectionHead label="По приборам" meta={title} />
@@ -853,9 +865,9 @@ function StageEquipmentPanel({ projectId, projectName, venueId, stage, supplierP
                         <p className="card__subtitle">{need.isReserve ? "ЭКСПЛУАТАЦИОННЫЙ ЗАПАС · не подключать" : outstanding > 0 ? `на проекте ${outstanding}` : assignByFact ? "количество отмечается по факту" : "на складе"}</p>
                       </div>
                       {stage === "prep" && assignByFact ? <div className="row" style={{ flexWrap: "wrap" }}>
-                        <Chip label={`Сложено ${packed} из ${need.qty}`} tone={packed === need.qty ? "ok" : "neutral"} />
-                        <Input aria-label={`Количество к сбору: ${modelName(need.modelId)}`} type="number" min={1} max={need.qty} value={packingValue} onChange={event => setPackingDraft(current => ({ ...current, [need.id]: event.target.value }))} />
-                        <Button disabled={!canPack || setPackedQuantity.isPending} onClick={() => markPacked(packingCount)}>Отметить «сложено»</Button>
+                        <Chip label={`В зоне забора: ${packed} из ${need.qty}`} tone={packed === need.qty ? "ok" : "neutral"} />
+                        <Input aria-label={`Количество в зоне забора: ${modelName(need.modelId)}`} type="number" min={1} max={need.qty} value={packingValue} onChange={event => setPackingDraft(current => ({ ...current, [need.id]: event.target.value }))} />
+                        <Button disabled={!canPack || setPackedQuantity.isPending} onClick={() => markPacked(packingCount)}>Отметить в зоне забора</Button>
                         {packed > 0 && <Button variant="secondary" disabled={setPackedQuantity.isPending} onClick={() => markPacked(0)}>Снять отметку</Button>}
                       </div> : stage === "pickup" && assignByFact ? <div className="row"><Select value={issueWarehouseId} onChange={event => setIssueWarehouseByModel(current => ({ ...current, [need.modelId]: event.target.value }))} options={(warehouses.data ?? []).map(warehouse => ({ value: warehouse.id, label: warehouse.name }))} /><Input type="number" min="1" max={remaining} value={actualQuantityByModel[need.id] ?? String(remaining || 1)} onChange={event => setActualQuantityByModel(current => ({ ...current, [need.id]: event.target.value }))} /><Button disabled={issueQuantity.isPending || actualQuantity < 1 || actualQuantity > remaining} onClick={() => issueCounted(need.id,need.modelId,issueWarehouseId,actualQuantity,()=>setActualQuantityByModel(current=>({...current,[need.id]:""})))}>Выдать {actualQuantity}</Button></div>
                         : stage === "pickup" && remaining > 0 ? <div className="row"><Select value={issueWarehouseId} onChange={event => setIssueWarehouseByModel(current => ({ ...current, [need.modelId]: event.target.value }))} options={(warehouses.data ?? []).map(warehouse => ({ value: warehouse.id, label: warehouse.name }))} /><Button disabled={issueQuantity.isPending} onClick={() => issueCounted(need.id,need.modelId,issueWarehouseId,remaining)}>Выдать {remaining}</Button></div>
