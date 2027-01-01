@@ -44,7 +44,7 @@ import { MapRouteButton } from "./components/MapRouteButton.tsx";
 import { contractorProgress, warehouseProgress, type EquipmentProgress, type TrackedEquipmentStage } from "./equipmentProgress.ts";
 import "./equipmentProgress.css";
 import { WarehouseTurnoverPrompt } from "./WarehouseTurnoverPrompt.tsx";
-import { confirmedWarehouseReturn } from "./warehouseReturnConfirmation.ts";
+import { confirmedWarehouseReturn, isResolvedReplacementDetachment } from "./warehouseReturnConfirmation.ts";
 
 type OperationsTab = "turnover" | "contractors" | "timing" | "finance";
 
@@ -663,17 +663,25 @@ function StageEquipmentPanel({ projectId, projectName, venueId, stage, supplierP
   // even after the unit itself leaves this project's list of currently issued units.
   const currentIssuedIds = new Set((units.data ?? []).filter(unit => unit.status === "on_project" && unit.currentProjectId === projectId).map(unit => unit.id));
   const returnMovements = new Map<string, Equipment.JournalEntryDTO>();
+  const ambiguousReturnMovements = new Set<string>();
   if (stage === "return") {
     for (const entry of journal.data ?? []) {
-      if (!entry.unitId || !["issued", "returned", "return_incomplete", "return_reversed"].includes(entry.action)) continue;
+      if (!entry.unitId || !["issued", "returned", "return_incomplete", "return_reversed", "replacement_detached"].includes(entry.action)) continue;
       const previous = returnMovements.get(entry.unitId);
+      if (previous && Date.parse(entry.at) === Date.parse(previous.at) && previous.id !== entry.id) ambiguousReturnMovements.add(entry.unitId);
       if (!previous || Date.parse(entry.at) > Date.parse(previous.at)) returnMovements.set(entry.unitId, entry);
     }
   }
   const returnSerialIds = new Set([...currentIssuedIds, ...returnMovements.keys(), ...(marks.data ?? []).filter(mark =>
     (mark.stage === "pickup" && mark.status === "picked") || (mark.stage === "return" && mark.status === "returned"),
   ).map(mark => mark.unitId)]);
-  const returnSerial = [...returnSerialIds].map(unitId => {
+  const currentReturnExpected = new Set([...assignedUnitIds, ...currentIssuedIds, ...(marks.data ?? []).filter(mark =>
+    (mark.stage === "pickup" && mark.status === "picked") || (mark.stage === "return" && mark.status === "returned"),
+  ).map(mark => mark.unitId)]);
+  const returnSerial = [...returnSerialIds].filter(unitId =>
+    ambiguousReturnMovements.has(unitId) ||
+    !isResolvedReplacementDetachment(projectId, unitById.get(unitId), currentReturnExpected.has(unitId), returnMovements.get(unitId))
+  ).map(unitId => {
     const movement = returnMovements.get(unitId);
     const statuses = (marksByUnit.get(unitId) ?? []).map(mark => mark.status);
     // A partial-return entry for a returned serial moves it to stock. Missing items have no destination status.

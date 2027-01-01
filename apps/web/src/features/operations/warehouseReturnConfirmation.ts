@@ -6,18 +6,26 @@ type ReturnUnit = Pick<Equipment.EquipmentUnitDTO, "id" | "status" | "currentPro
 type ReturnMark = Pick<Projects.OperationUnitMarkDTO, "unitId" | "stage" | "status">;
 type ReturnMovement = Pick<Equipment.JournalEntryDTO, "id" | "unitId" | "modelId" | "qty" | "action" | "toStatus" | "at">;
 
+/** A failed serial with an explicit latest transactional replacement-detachment
+ * is historical, not a physical warehouse return. Never hide a still assigned,
+ * still linked, or marked serial; a later issue makes it expected again. */
+export function isResolvedReplacementDetachment(projectId: string, unit: ReturnUnit | undefined, currentExpected: boolean, movement: ReturnMovement | undefined): boolean {
+  return !!unit && !currentExpected && unit.currentProjectId !== projectId &&
+    movement?.action === "replacement_detached" && movement.toStatus === "in_repair";
+}
 export function confirmedWarehouseReturn(projectId: string, resolvedUnitIds: readonly string[], units: readonly ReturnUnit[], marks: readonly ReturnMark[], journal: readonly ReturnMovement[]): ConfirmedReturn {
   // The journal endpoint is limited to 2000 rows. Never infer completion from a potentially truncated ledger.
   if (journal.length >= 2000) return null;
   const expected = new Set(resolvedUnitIds);
   for (const unit of units) if (unit.status === "on_project" && unit.currentProjectId === projectId) expected.add(unit.id);
   for (const mark of marks) if ((mark.stage === "pickup" && mark.status === "picked") || (mark.stage === "return" && mark.status === "returned")) expected.add(mark.unitId);
+  const currentExpected = new Set(expected);
   const returnedMarks = new Set(marks.filter(mark => mark.stage === "return" && mark.status === "returned").map(mark => mark.unitId));
   const latest = new Map<string, ReturnMovement>();
   const quantity = new Map<string, { issued: number; returned: number; incomplete: number }>();
   const movementIds: string[] = [];
   for (const row of journal) {
-    if (!["issued", "returned", "return_incomplete", "return_reversed"].includes(row.action)) continue;
+    if (!["issued", "returned", "return_incomplete", "return_reversed", "replacement_detached"].includes(row.action)) continue;
     if (!row.id || !Number.isFinite(Date.parse(row.at))) return null;
     movementIds.push(row.id);
     if (row.unitId) {
@@ -35,6 +43,9 @@ export function confirmedWarehouseReturn(projectId: string, resolvedUnitIds: rea
       else return null;
       quantity.set(row.modelId, totals);
     }
+  }
+  for (const [id, movement] of latest) {
+    if (isResolvedReplacementDetachment(projectId, units.find(item => item.id === id), currentExpected.has(id), movement)) expected.delete(id);
   }
   if (expected.size === 0 && quantity.size === 0) return false;
   for (const id of expected) {
