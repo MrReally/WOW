@@ -17,7 +17,10 @@ export function createOperationsService(db:Sql,equipment:EquipmentTransactionSer
  const accountingPayload=(payload:Operations.OperationPayload)=>{const {note:_,...accounting}=payload;return accounting;};
  const preservePostedEnrichment=(payload:Operations.OperationPayload,current:Operations.OperationPayload):Operations.OperationPayload=>{if(payload.kind==="transfer"&&current.kind==="transfer")return{...payload,fromWarehouseId:current.fromWarehouseId};if(payload.kind==="inventory"&&current.kind==="inventory"){const before=new Map(current.lines.map(line=>[line.unitId,line.beforeStatus]));return{...payload,lines:payload.lines.map(line=>({...line,beforeStatus:before.get(line.unitId)}))};}return payload;};
  const dateValue=(value?:string)=>{const date=value?new Date(value):new Date();if(Number.isNaN(date.getTime()))throw BadRequest("некорректная дата документа");return date;};
- const apply=async(payload:Operations.OperationPayload,actorId:string,reverse=false,requestPrefix?:string)=>{
+ const assertIssueDocumentNotRetired=async(r:Row)=>{
+  if(r.kind==='issue'&&await one(db,"SELECT id FROM projects.serial_replacement_events WHERE $1=ANY(retired_issue_document_ids) LIMIT 1",[r.id]))throw BadRequest("Cannot modify or reverse a historical issue document after equipment replacement");
+ };
+ const apply=async(payload:Operations.OperationPayload,actorId:string,reverse=false,requestPrefix?:string,issueReversalDocumentId?:string)=>{
   if(payload.kind==="issue") {
    const project=await projects.getProject(payload.projectId);
    if(!reverse&&project?.operationStage!==(payload.reservationId?"prep":"pickup"))throw BadRequest(payload.reservationId?"выбор единиц доступен только на этапе «Сбор»":"выдача доступна только на этапе «Забор»");
@@ -33,7 +36,7 @@ export function createOperationsService(db:Sql,equipment:EquipmentTransactionSer
    if(!reverse&&installedElsewhere)throw BadRequest(`${installedElsewhere.assetTag}: инсталлирован на другой площадке`);
    const movableUnitIds=payload.unitIds.filter((_,index)=>units[index]?.status!=="installed");
    let result:unknown=null;
-   if(movableUnitIds.length)result=reverse?await equipment.returnUnits({projectId:payload.projectId,returnedUnitIds:movableUnitIds,expectedUnitIds:movableUnitIds,actorId,note:"Сторно документа",confirmRecovery:false}):await equipment.issueUnits({projectId:payload.projectId,unitIds:movableUnitIds,actorId,note:payload.note??undefined});
+   if(movableUnitIds.length)result=reverse?await equipment.returnUnits({projectId:payload.projectId,returnedUnitIds:movableUnitIds,expectedUnitIds:movableUnitIds,actorId,note:"Сторно документа",confirmRecovery:false},issueReversalDocumentId):await equipment.issueUnits({projectId:payload.projectId,unitIds:movableUnitIds,actorId,note:payload.note??undefined});
    if(payload.reservationId){
     if(reverse)await projects.unassignReservationUnits(payload.reservationId,payload.unitIds);
     else await projects.assignReservationUnits(payload.reservationId,payload.unitIds);
@@ -97,12 +100,13 @@ export function createOperationsService(db:Sql,equipment:EquipmentTransactionSer
     return dto(created!);
    });
   },
-  async post(id,actorId){const r=await load(id);if(!r)throw NotFound("operation document",id);if(r.status!=="draft")throw BadRequest("only draft documents can be posted");await apply(r.payload,actorId,false,"document:"+id+":"+r.version);const updated=await one<Row>(db,`UPDATE operations.documents SET status='posted',posted_at=now(),version=version+1,updated_by=$2,updated_at=now() WHERE id=$1 AND status='draft' RETURNING *`,[id,actorId]);await revision(id,updated!.version,"posted",updated!.payload,updated!.document_at,actorId);return dto(updated!);},
+  async post(id,actorId){const r=await load(id);if(!r)throw NotFound("operation document",id);if(r.status!=="draft")throw BadRequest("only draft documents can be posted");await assertIssueDocumentNotRetired(r);await apply(r.payload,actorId,false,"document:"+id+":"+r.version);const updated=await one<Row>(db,`UPDATE operations.documents SET status='posted',posted_at=now(),version=version+1,updated_by=$2,updated_at=now() WHERE id=$1 AND status='draft' RETURNING *`,[id,actorId]);await revision(id,updated!.version,"posted",updated!.payload,updated!.document_at,actorId);return dto(updated!);},
   /** New version of a posted issue/return: moves only the difference against the current version. */
   async revise(id,payload,actorId,documentAt,expectedVersion){
    const current=await load(id);if(!current)throw NotFound("operation document",id);
    if(current.status!=="posted")throw BadRequest("новую версию можно создать только для проведённого документа");
    if(expectedVersion!==undefined&&expectedVersion!==current.version)throw BadRequest("документ изменили, обновите страницу");
+   await assertIssueDocumentNotRetired(current);
    const previous=current.payload;
    if(previous.kind!==payload.kind||(payload.kind!=="issue"&&payload.kind!=="return"))throw BadRequest("версии поддерживаются только для выдачи и возврата");
    let delta;try{delta=documentDelta(previous as never,payload as never);}catch(error){throw BadRequest(error instanceof Error?error.message:"некорректное изменение документа");}
@@ -112,7 +116,7 @@ export function createOperationsService(db:Sql,equipment:EquipmentTransactionSer
    const has=(item:Operations.OperationPayload)=>item.kind==="issue"?item.unitIds.length>0||(item.quantityLines?.length??0)>0:item.kind==="return"?item.returnedUnitIds.length>0||(item.quantityLines?.length??0)>0:false;
    const addedDone=has(added),removedDone=has(removed);
    if(addedDone)await apply(added,actorId);
-   if(removedDone){try{await apply(removed,actorId,true);}catch(error){if(addedDone)await apply(added,actorId,true).catch(()=>undefined);throw error;}}
+   if(removedDone){try{await apply(removed,actorId,true,undefined,current.id);}catch(error){if(addedDone)await apply(added,actorId,true).catch(()=>undefined);throw error;}}
    const at=documentAt?dateValue(documentAt):current.document_at;
    const updated=await one<Row>(db,`UPDATE operations.documents SET payload=$2,document_at=$3,version=version+1,updated_by=$4,updated_at=now() WHERE id=$1 AND status='posted' AND version=$5 RETURNING *`,[id,JSON.stringify(payload),at,actorId,current.version]);
    if(!updated)throw BadRequest("статус или версия документа изменились");
@@ -124,7 +128,7 @@ export function createOperationsService(db:Sql,equipment:EquipmentTransactionSer
    if(!updated)throw BadRequest("статус документа изменился");return dto(updated);
   },
   async reverse(id,actorId){const r=await load(id);if(!r)throw NotFound("operation document",id);if(r.status==="draft")return this.deleteDraft(id,actorId);
-  if(r.status!=="posted")throw BadRequest("only draft or posted documents can be deleted");await apply(r.payload,actorId,true);const updated=await one<Row>(db,`UPDATE operations.documents SET status='reversed',reversed_at=now(),version=version+1,updated_by=$2,updated_at=now() WHERE id=$1 AND status='posted' RETURNING *`,[id,actorId]);await revision(id,updated!.version,"reversed",updated!.payload,updated!.document_at,actorId);return dto(updated!);},
+  if(r.status!=="posted")throw BadRequest("only draft or posted documents can be deleted");await assertIssueDocumentNotRetired(r);await apply(r.payload,actorId,true,undefined,r.id);const updated=await one<Row>(db,`UPDATE operations.documents SET status='reversed',reversed_at=now(),version=version+1,updated_by=$2,updated_at=now() WHERE id=$1 AND status='posted' RETURNING *`,[id,actorId]);await revision(id,updated!.version,"reversed",updated!.payload,updated!.document_at,actorId);return dto(updated!);},
   async restore(id,actorId){
    const original=await load(id);if(!original)throw NotFound("operation document",id);if(original.status!=="reversed")throw BadRequest("восстановить можно только удалённый документ");if(original.kind!=="issue"&&original.kind!=="return")throw BadRequest("восстановление этого типа пока недоступно");
    const prefix={issue:"ISS",return:"RET",transfer:"TRN",inventory:"INV"}[original.kind];const number=`${prefix}-${new Date().toISOString().slice(0,10).replaceAll("-","")}-${Math.random().toString(36).slice(2,6).toUpperCase()}`;

@@ -217,6 +217,7 @@ export type JournalAction =
   | "returned" // возвращено полностью
   | "return_incomplete" // возврат с некомплектом
   | "return_reversed" // возврат отменён, единица снова на проекте
+  | "replacement_detached"
   | "sent_to_repair"
   | "back_from_repair"
   | "sent_to_contractor"

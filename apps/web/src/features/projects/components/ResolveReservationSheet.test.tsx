@@ -68,6 +68,19 @@ describe("only a press takes a unit off a booking", () => {
     expect(await sent()).toEqual({ unitIds: ["u2"], expectedUnitIds: ["u1"] });
   });
 
+  it("replaces a repaired unit among five assigned serials without changing the four other IDs", async () => {
+    const assigned = ["u1", "u2", "u3", "u4", "u5"];
+    state.get[UNITS] = [unit(1, { status: "on_project", currentProjectId: "p1" }), unit(2, { status: "in_repair", currentProjectId: "p1" }), unit(3, { status: "on_project", currentProjectId: "p1" }), unit(4, { status: "on_project", currentProjectId: "p1" }), unit(5, { status: "on_project", currentProjectId: "p1" }), unit(6)];
+    await open(booking(5, assigned));
+    expect(save().disabled).toBe(true);
+    expect(screen.getByRole("alert").textContent).toContain("M-02");
+    press("M-02");
+    press("M-06");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(save().disabled).toBe(false);
+    fireEvent.click(save());
+    expect(await sent()).toEqual({ unitIds: ["u1", "u3", "u4", "u5", "u6"], expectedUnitIds: assigned });
+  });
   it("shows that an assigned unit was issued to another project over the same dates", async () => {
     state.get[UNITS] = [unit(1, { status: "on_project", currentProjectId: "p2" }), unit(2)];
     state.get[PROJECTS] = [...state.get[PROJECTS] as object[], { id: "p2", name: "Концерт", venueId: null, startsAt, endsAt }];

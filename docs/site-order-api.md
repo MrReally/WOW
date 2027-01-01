@@ -192,3 +192,8 @@ Inbox в Telegram-пульте не является общим правом р�
 ### Сверка внутренней схемы и броней
 
 Внутренний POST `/api/reservations/from-plan` требует `projects.reservation.manage`. Сайт его не вызывает. Импорт или редактирование схемы не меняет брони. Явное действие передаёт projectId, modelId, reservationId (null для новой строки), startsAt, endsAt, expectedTotal, expectedQty и положительную добавку add. Сервер перепроверяет интервал, количество и свободный остаток. Повтор устаревшего запроса возвращает конфликт. При отсутствии обычных строк используется период проекта. Строки запаса не покрывают потребность, а компоненты комплектов учитываются без прямого изменения. Существующий контракт приёма заказов сайта не изменён.
+
+
+### Internal equipment replacement (candidate; not deployed)
+
+The authenticated internal operations route POST /api/projects/:id/replace-issued-repair is separate from site-order ingestion. It requires explicit warehouse/operations and reservation privileges and preserves quantity, rates, estimate and customer assignment. It is not part of the public site HMAC contract. No site-order payload or idempotency semantics change.

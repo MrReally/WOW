@@ -1,3 +1,4 @@
+import { IssuedRepairReplacement } from "./components/IssuedRepairReplacement.tsx";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useParams } from "react-router-dom";
 import { useLegacyNavigate } from "../../lib/legacyNav.tsx";
@@ -244,6 +245,7 @@ export function OperationsProjectPage({ projectId: projectIdOverride }: { projec
             {canOpenProject && <Button block variant="secondary" onClick={() => navigate(`/projects/${id}`)}>Проект</Button>}
           </div>
         )}
+        <IssuedRepairReplacement project={project.data} />
         {!project.data.warehouseTurnoverCompletedAt && <StageEquipmentPanel projectId={id} projectName={project.data.name} venueId={project.data.venueId} stage={activeStage} supplierProgress={supplierProgress} supplierProgressUnavailable={supplierProgressUnavailable} onOpenContractors={() => setActiveTab("contractors")} />}
         <TaskBoard projectId={id} canManage={canManage} canListPeople={canListPeople} currentUser={user ?? null} />
         <SectionHead label="Этап" />

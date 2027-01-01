@@ -1,3 +1,4 @@
+import { replaceIssuedRepairSerial } from "./replaceIssuedRepairSerial.js";
 import { assertOperationsProjectScope } from "./projectScope.js";
 import { randomUUID } from "node:crypto";
 import type { EquipmentTransactionService } from "../equipment/index.js";
@@ -517,10 +518,10 @@ export function createProjectsService(
   movementService?: EquipmentTransactionService,
 ): Projects.ProjectsService {
   const equipmentMovement = () => { if (!movementService) throw new Error("Equipment movement service unavailable"); return movementService; };
-  async function recordPickupDocument(client:Sql,projectId:string,unitId:string,actorId:string,kind:"issue"|"return",warehouseId?:string|null) {
+  async function recordPickupDocument(client:Sql,projectId:string,unitId:string,actorId:string,kind:"issue"|"return",warehouseId?:string|null,issueNote?:string) {
     const id=randomUUID(),at=new Date();
     const number=(kind==="issue"?"ISS":"RET")+"-"+at.toISOString().slice(0,10).replaceAll("-","")+"-"+id.slice(0,8).toUpperCase();
-    const payload=kind==="issue"?{kind,projectId,unitIds:[unitId],note:"Выдача по отметке «Забрано»"}:{kind,projectId,returnedUnitIds:[unitId],expectedUnitIds:[unitId],warehouseId:warehouseId??null,note:"Отмена отметки выдачи"};
+    const payload=kind==="issue"?{kind,projectId,unitIds:[unitId],note:issueNote??"Выдача по отметке «Забрано»"}:{kind,projectId,returnedUnitIds:[unitId],expectedUnitIds:[unitId],warehouseId:warehouseId??null,note:"Отмена отметки выдачи"};
     await query(client,`INSERT INTO operations.documents(id,number,kind,status,payload,document_at,created_by,updated_by,posted_at,version) VALUES($1,$2,$3,'posted',$4,$5,$6,$6,now(),2)`,[id,number,kind,JSON.stringify(payload),at,actorId]);
     await query(client,`INSERT INTO operations.document_revisions(document_id,version,action,payload,document_at,actor_id) VALUES($1,1,'created',$2,$3,$4),($1,2,'posted',$2,$3,$4)`,[id,JSON.stringify(payload),at,actorId]);
   }
@@ -1589,6 +1590,13 @@ export function createProjectsService(
         [projectId]
       );
       return rows.map(operationUnitMarkDTO);
+    },
+    async replaceIssuedRepair(input) {
+      const movement=equipmentMovement();
+      const outcome=await tx(client=>replaceIssuedRepairSerial(client,input,movement,unitId=>recordPickupDocument(client,input.projectId,unitId,input.actorId,"issue",undefined,"Замена прибора: "+input.reason)));
+      if(outcome.window) await syncReservationAvailabilityProblems(outcome.window.modelId,outcome.window.from,outcome.window.to);
+      if(outcome.newlyIssued.length) await movement.publishIssuedUnits({projectId:input.projectId,unitIds:[input.newUnitId],actorId:input.actorId,note:input.reason},outcome.newlyIssued);
+      return outcome.result;
     },
     async reconcileAndIssueQuantity(input) {
       if(input.confirmedPhysicalQuantity!==input.qty) throw BadRequest("Подтвердите всё фактически выдаваемое количество");

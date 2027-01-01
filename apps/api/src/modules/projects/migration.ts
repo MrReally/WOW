@@ -517,4 +517,13 @@ ALTER TABLE projects.requested_equipment DROP COLUMN IF EXISTS model_id;
 ALTER TABLE projects.requested_equipment DROP COLUMN IF EXISTS quantity_multiplier;
 CREATE INDEX IF NOT EXISTS requested_equipment_project_idx ON projects.requested_equipment(project_id, review_status);
 CREATE INDEX IF NOT EXISTS requested_equipment_import_idx ON projects.requested_equipment(source_import_id);
+-- Explicit departure without return to stock; immutable replacement audit.
+CREATE TABLE IF NOT EXISTS projects.serial_replacement_events (
+  id uuid PRIMARY KEY, project_id uuid NOT NULL, reservation_id uuid NOT NULL,
+  old_unit_id uuid NOT NULL, new_unit_id uuid NOT NULL, repair_id uuid NOT NULL,
+  actor_id uuid NOT NULL, fingerprint jsonb NOT NULL, prior_marks jsonb NOT NULL, result jsonb NOT NULL,
+  retired_issue_document_ids uuid[] NOT NULL DEFAULT '{}', created_at timestamptz NOT NULL DEFAULT now(), CHECK(old_unit_id<>new_unit_id)
+);
+ALTER TABLE projects.serial_replacement_events ADD COLUMN IF NOT EXISTS retired_issue_document_ids uuid[] NOT NULL DEFAULT '{}';
+CREATE INDEX IF NOT EXISTS serial_replacement_project_idx ON projects.serial_replacement_events(project_id,created_at);
 `;

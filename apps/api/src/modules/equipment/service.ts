@@ -303,6 +303,8 @@ export function createEquipmentService(
   reconcileAndIssueQuantityInTransaction(client:Sql,input:Equipment.QuantityMoveInput & {expectedTotal:number;expectedAvailable:number;reason:string;requestId:string},warehouseId:string):Promise<Equipment.ModelStockDTO>;
   issueQuantityInTransaction(client:Sql,input:Equipment.QuantityMoveInput,warehouseId:string):Promise<Equipment.ModelStockDTO>;
   returnQuantityInTransaction(client:Sql,input:Equipment.QuantityMoveInput,warehouseId:string):Promise<Equipment.ModelStockDTO>;
+  /** Only the internal Operations document service supplies a trusted reversal document ID. */
+  returnUnits(input: Equipment.ReturnUnitsInput, issueReversalDocumentId?: ID): Promise<Equipment.ReturnResult>;
   issueUnitsInTransaction(client: Sql, input: Equipment.IssueUnitsInput): Promise<{ issued: Equipment.EquipmentUnitDTO[]; newlyIssued: Equipment.EquipmentUnitDTO[] }>;
   publishIssuedUnits(input: Equipment.IssueUnitsInput, newlyIssued: Equipment.EquipmentUnitDTO[]): Promise<void>;
   reversePickupInTransaction(client: Sql, input: { projectId: string; unitId: string; actorId: string | null }): Promise<{warehouseId:string|null}|null>;
@@ -1520,7 +1522,7 @@ export function createEquipmentService(
       await publishIssuedUnits(input,newlyIssued);
       return issued;
     },
-    async returnUnits(input) {
+    async returnUnits(input,issueReversalDocumentId?:ID) {
       const targetWarehouseId = input.warehouseId ?? await defaultWarehouseId();
       await assertWarehouse(targetWarehouseId);
       const returnedSet = new Set(input.returnedUnitIds);
@@ -1534,6 +1536,17 @@ export function createEquipmentService(
             [unitId]
           );
           if (!unit) throw NotFound("unit", unitId);
+          // A reversal can race replacement and later reissue to the same project.
+          // Check the trusted original document ID while holding this serial lock.
+          if (issueReversalDocumentId && (
+            await one(client,"SELECT id FROM projects.serial_replacement_events WHERE project_id=$1 AND old_unit_id=$2 AND $3=ANY(retired_issue_document_ids) LIMIT 1",[input.projectId,unitId,issueReversalDocumentId])
+            || unit.status==="in_repair" && unit.current_project_id===input.projectId && await one(client,"SELECT id FROM equipment.repairs WHERE unit_id=$1 AND status='open' LIMIT 1",[unitId])
+          )) throw BadRequest("Cannot reverse issue document for a replaced or repairing serial");
+          // A replaced serial was detached to a real repair, not returned.
+          // An old issue document must not return it into stock again.
+          if (unit.current_project_id !== input.projectId && await one(client,"SELECT id FROM equipment.journal WHERE unit_id=$1 AND project_id=$2 AND action='replacement_detached' LIMIT 1",[unitId,input.projectId])) {
+            throw BadRequest("Replaced repair serial is no longer part of this project");
+          }
           if (unit.current_project_id && unit.current_project_id!==input.projectId) throw BadRequest(unit.asset_tag + ": прибор находится на другом проекте, оформите возврат с него.");
           await query(
             client,

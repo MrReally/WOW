@@ -549,6 +549,13 @@ export function registerProjectsRoutes(
     const { qty } = z.object({ qty: z.number().int().nonnegative() }).parse(req.body);
     return service.setReservationPackedQuantity(id, reservationId, qty);
   });
+  app.post<{ Params: { id: string } }>("/api/projects/:id/replace-issued-repair",async req=>{
+    const auth=await ctx.auth(req);
+    requirePermission(auth,"operations.view"); requirePermission(auth,"warehouse.issue");
+    requirePermission(auth,"warehouse.unit.status"); requirePermission(auth,"projects.reservation.manage");
+    const body=z.object({reservationId:z.string().uuid(),modelId:z.string().uuid(),oldUnitId:z.string().uuid(),newUnitId:z.string().uuid(),requestId:z.string().uuid(),expectedStage:z.enum(PROJECT_CHECKLIST_GROUPS as [string,...string[]]),expectedAssignedIds:z.array(z.string().uuid()).min(1),reason:z.string().trim().min(1).max(1000),confirmed:z.object({checked:z.boolean(),packed:z.boolean(),picked:z.boolean(),delivered:z.boolean(),mounted:z.boolean(),heldInReserve:z.boolean()})}).parse(req.body);
+    return service.replaceIssuedRepair({...body,expectedStage:body.expectedStage as Projects.ProjectChecklistGroup,projectId:z.string().uuid().parse(req.params.id),actorId:auth.userId,seesAll:canSeeAllOperationsProjects(auth)});
+  });
   app.post<{ Params: { id: string } }>("/api/projects/:id/reconcile-quantity-issue",async req=>{
     const auth=await ctx.auth(req);
     requirePermission(auth,"operations.view"); requirePermission(auth,"warehouse.issue"); requirePermission(auth,"operations.quantity_reconcile");
