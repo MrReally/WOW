@@ -1,6 +1,7 @@
 import { env } from "../env.js";
 import { formatDateTimeValue, projectRentalDays, type AppSettings, type Equipment, type Finance, type People, type Projects } from "@sever/contracts";
 import { evaluateTelegramAmount } from "./telegramFinance.js";
+import { issuedElsewhere } from "./issuedElsewhere.js";
 
 // Minimal Telegram bot via long polling (getUpdates) — works without a public
 // HTTPS endpoint, so it runs anywhere the container has internet. Only starts
@@ -124,6 +125,8 @@ interface ReservationSession {
   awaitingModelSearch: boolean;
   selectedReservationId: string | null;
   selectedUnitIds: string[];
+  /** What was assigned when the selection began. */
+  expectedUnitIds: string[];
   expiresAt: number;
 }
 
@@ -1213,7 +1216,7 @@ export function startTelegramBot(deps: BotDeps): () => void {
         return `• ${escapeHtml(modelLabel(models.get(reservation.modelId)))} — ${reservation.qty} шт. · распределено ${reservation.resolvedUnitIds.length}/${reservation.qty}${reservation.isReserve ? " · резерв" : ""}${availability ? ` · свободно ${availability.free}` : ""}`;
       })),
     ].join("\n");
-    reservationSessions.set(chatId, { userId, projectId, awaitingModelSearch: false, selectedReservationId: null, selectedUnitIds: [], expiresAt: Date.now() + 15 * 60_000 });
+    reservationSessions.set(chatId, { userId, projectId, awaitingModelSearch: false, selectedReservationId: null, selectedUnitIds: [], expectedUnitIds: [], expiresAt: Date.now() + 15 * 60_000 });
     await sendControl(chatId, text, { inline_keyboard: [
       ...reservations.map(reservation => [{ text: `${modelLabel(models.get(reservation.modelId))} · ${reservation.qty}`.slice(0, 60), callback_data: `nav:reservation:open:${reservation.id}` }]),
       [{ text: "＋ Добавить модель", callback_data: "nav:reservation:add" }],
@@ -1230,7 +1233,7 @@ export function startTelegramBot(deps: BotDeps): () => void {
       equipment.getModel(reservation.modelId),
       reservation.startsAt && reservation.endsAt ? projects.reservationAvailability(reservation.modelId, reservation.startsAt, reservation.endsAt) : Promise.resolve(null),
     ]);
-    session.selectedReservationId = reservation.id; session.selectedUnitIds = reservation.resolvedUnitIds; session.expiresAt = Date.now() + 15 * 60_000;
+    session.selectedReservationId = reservation.id; session.selectedUnitIds = reservation.resolvedUnitIds; session.expectedUnitIds = reservation.resolvedUnitIds; session.expiresAt = Date.now() + 15 * 60_000;
     await sendControl(chatId, [
       `<b>${escapeHtml(modelLabel(model))}</b>`,
       `Количество: <b>${reservation.qty}</b>${reservation.isReserve ? " · резерв" : ""}`,
@@ -1247,13 +1250,31 @@ export function startTelegramBot(deps: BotDeps): () => void {
     const session = reservationSessions.get(chatId);
     const reservation = session && (await projects.listReservations(session.projectId)).find(item => item.id === reservationId);
     if (!session || session.userId !== userId || !reservation || session.expiresAt < Date.now()) { await sendControl(chatId, "Выбор устарел. Откройте бронь заново."); return; }
-    const units = (await equipment.listUnits({ modelId: reservation.modelId })).filter(unit => !["in_repair", "at_contractor", "lost"].includes(unit.status)).slice(0, 24);
+    // Opened anew: start from what is assigned, not from nothing.
+    if (session.selectedReservationId !== reservation.id) session.selectedUnitIds = session.expectedUnitIds = reservation.resolvedUnitIds;
     session.selectedReservationId = reservation.id;
-    session.selectedUnitIds = session.selectedUnitIds.filter(id => units.some(unit => unit.id === id));
     const chosen = new Set(session.selectedUnitIds);
-    await sendControl(chatId, `<b>Распределение</b>\nВыбрано ${chosen.size}/${reservation.qty}. Список уже исключает ремонт, подряд и утраченные единицы; окончательная проверка пересечений выполняется сервером.`, { inline_keyboard: [
-      ...units.map(unit => [{ text: `${chosen.has(unit.id) ? "✓ " : ""}${unit.assetTag}${unit.serial ? ` · ${unit.serial}` : ""}`.slice(0, 60), callback_data: `nav:reservation:unit:${unit.id}` }]),
-      [{ text: "✅ Сохранить", callback_data: "nav:reservation:units:save" }],
+    const kept = new Set([...session.expectedUnitIds, ...session.selectedUnitIds]);
+    const all = await equipment.listUnits({ modelId: reservation.modelId });
+    const away: Partial<Record<Equipment.UnitStatus, string>> = { in_repair: "в ремонте", at_contractor: "у подрядчика", lost: "утеряна" };
+    const offered = new Set(all.filter(unit => !away[unit.status]).slice(0, 24).map(unit => unit.id));
+    // Only a press takes a unit off, so assigned and chosen units are shown beyond these limits. Telegram allows 100 buttons.
+    const rows = [
+      ...[...kept].filter(id => !all.some(unit => unit.id === id)).map(id => ({ id, label: `Единица ${id.slice(0, 6)}`, problem: "нет в списке склада" as string | undefined })),
+      ...all.filter(unit => kept.has(unit.id) || offered.has(unit.id)).sort((a, b) => Number(kept.has(b.id)) - Number(kept.has(a.id)))
+        .map(unit => ({ id: unit.id, label: `${unit.assetTag}${unit.serial ? ` · ${unit.serial}` : ""}`, problem: away[unit.status] })),
+    ];
+    const shown = rows.slice(0, 90);
+    const hidden = rows.slice(90).filter(row => chosen.has(row.id)).length;
+    // The server may refuse these. Saving without them would take them off unasked, so a person has to.
+    const blocked = rows.filter(row => chosen.has(row.id) && row.problem);
+    await sendControl(chatId, [
+      `<b>Распределение</b>\nВыбрано ${chosen.size}/${reservation.qty}. Свободные единицы в списке — без ремонта, подряда и утраченных; окончательная проверка пересечений выполняется сервером.`,
+      ...(blocked.length ? [`⚠️ Выбраны, но недоступны: ${blocked.slice(0, 20).map(row => `${escapeHtml(row.label)} (${row.problem})`).join(", ")}${blocked.length > 20 ? ` и ещё ${blocked.length - 20}` : ""}. Чтобы сохранить, снимите их сами.`] : []),
+      ...(hidden ? [`Ещё выбрано и не показано: ${hidden}. Они останутся в брони; снять их можно в приложении.`] : []),
+    ].join("\n"), { inline_keyboard: [
+      ...shown.map(row => [{ text: `${chosen.has(row.id) ? "✓ " : ""}${row.problem ? "⚠️ " : ""}${row.label}`.slice(0, 60), callback_data: `nav:reservation:unit:${row.id}` }]),
+      ...(blocked.length ? [] : [[{ text: "✅ Сохранить", callback_data: "nav:reservation:units:save" }]]),
       [{ text: "↩ К брони", callback_data: `nav:reservation:open:${reservation.id}` }],
     ] });
   };
@@ -1271,19 +1292,26 @@ export function startTelegramBot(deps: BotDeps): () => void {
       return model?.trackingMode === "serial" && (model.effectiveReservationAssignmentMode ?? "planning") === "planning" && reservation.resolvedUnitIds.length < reservation.qty;
     });
     const conflicts = problemRows.filter(problem => !problem.resolved && problem.kind === "reservation_conflict" && problem.refs.projectId === projectId);
+    const elsewhere = await issuedElsewhere(projectId, reservations, equipment, projects);
+    // Another project is named only to a person who may see it.
+    const visible = new Set(elsewhere.length ? (await visibleProjects(userId, permissions)).map(item => item.id) : []);
+    // A booking that is counted for another reason already is not counted twice.
+    const onlyElsewhere = new Set(elsewhere.filter(item => !unallocated.some(reservation => reservation.id === item.reservationId)
+      && !conflicts.some(problem => problem.refs.modelId === item.modelId)).map(item => item.reservationId));
     problemSessions.set(chatId, { userId, projectId, selectedRoleId: null, expiresAt: Date.now() + 15 * 60_000 });
     const lines = [
       `<b>Проблемы · ${escapeHtml(project.baseName)}</b>`,
-      `Прогресс: устранено ${Math.max(0, roles.length + reservations.length - missingRoles.length - unallocated.length - conflicts.length)} из ${roles.length + reservations.length || 1} проверок`,
+      `Прогресс: устранено ${Math.max(0, roles.length + reservations.length - missingRoles.length - unallocated.length - conflicts.length - onlyElsewhere.size)} из ${roles.length + reservations.length || 1} проверок`,
       ...(missingRoles.length ? [`Люди: ${missingRoles.map(role => `${role.title} — ${role.requiredCount - active.filter(item => item.roleId === role.id).length}`).join(", ")}`] : []),
       ...(unallocated.length ? [`Не распределено: ${unallocated.map(reservation => `${modelLabel(models.get(reservation.modelId))} — ${reservation.qty - reservation.resolvedUnitIds.length}`).join(", ")}`] : []),
       ...conflicts.map(problem => `Пересечение: ${problem.detail}`),
-      !missingRoles.length && !unallocated.length && !conflicts.length ? "✅ Доступных для исправления проблем сейчас нет." : "",
+      ...elsewhere.map(item => `Назначено, но выдано на другой проект: ${escapeHtml(item.assetTag)} — ${item.holder && visible.has(item.holder.id) ? `«${escapeHtml(item.holder.name)}»` : "другой проект"}`),
+      !missingRoles.length && !unallocated.length && !conflicts.length && !elsewhere.length ? "✅ Доступных для исправления проблем сейчас нет." : "",
     ].filter(Boolean);
     await sendControl(chatId, lines.join("\n"), { inline_keyboard: [
       ...(permissions.includes("projects.reservation.manage") ? unallocated.map(reservation => [{ text: `Распределить · ${modelLabel(models.get(reservation.modelId))}`.slice(0, 60), callback_data: `nav:reservation:units:${reservation.id}` }]) : []),
       ...(permissions.includes("projects.assignment.manage") ? missingRoles.map(role => [{ text: `Люди · ${role.title}`.slice(0, 60), callback_data: `nav:problem:role:${role.id}` }]) : []),
-      ...(conflicts.length && permissions.includes("projects.reservation.manage") ? [[{ text: "Проверить брони", callback_data: `nav:project:reservations:${projectId}` }]] : []),
+      ...((conflicts.length || elsewhere.length) && permissions.includes("projects.reservation.manage") ? [[{ text: "Проверить брони", callback_data: `nav:project:reservations:${projectId}` }]] : []),
       [{ text: "↻ Обновить", callback_data: `nav:project:problems:${projectId}` }, { text: "↩ К проекту", callback_data: `nav:project:open:${projectId}` }],
     ] });
   };
@@ -1569,8 +1597,11 @@ export function startTelegramBot(deps: BotDeps): () => void {
     if (reservationUnits) {
       if (!reservationSessions.get(chatId)) {
         const problemSession = problemSessions.get(chatId);
-        if (problemSession?.userId === user.id && problemSession.expiresAt >= Date.now()) reservationSessions.set(chatId, { userId: user.id, projectId: problemSession.projectId, awaitingModelSearch: false, selectedReservationId: null, selectedUnitIds: [], expiresAt: Date.now() + 15 * 60_000 });
+        if (problemSession?.userId === user.id && problemSession.expiresAt >= Date.now()) reservationSessions.set(chatId, { userId: user.id, projectId: problemSession.projectId, awaitingModelSearch: false, selectedReservationId: null, selectedUnitIds: [], expectedUnitIds: [], expiresAt: Date.now() + 15 * 60_000 });
       }
+      // Opening the list reads the booking again, so an unsaved or outdated choice does not come back.
+      const opened = reservationSessions.get(chatId);
+      if (opened?.userId === user.id) opened.selectedReservationId = null;
       await renderReservationUnits(chatId, reservationUnits[1]!, user.id, permissions); return true;
     }
     const reservationUnit = data.match(/^nav:reservation:unit:([0-9a-f-]{36})$/i);
@@ -1583,7 +1614,7 @@ export function startTelegramBot(deps: BotDeps): () => void {
     if (data === "nav:reservation:units:save") {
       const session = reservationSessions.get(chatId);
       if (!session || session.userId !== user.id || !session.selectedReservationId || session.expiresAt < Date.now() || !permissions.includes("projects.reservation.manage")) { await sendControl(chatId, "Выбор устарел."); return true; }
-      try { await projects.resolveReservation(session.selectedReservationId, session.selectedUnitIds); await renderReservation(chatId, session.selectedReservationId, user.id, permissions); }
+      try { await projects.resolveReservation(session.selectedReservationId, session.selectedUnitIds, session.expectedUnitIds); await renderReservation(chatId, session.selectedReservationId, user.id, permissions); }
       catch (error) { await sendControl(chatId, escapeHtml(error instanceof Error ? error.message : "Не удалось распределить единицы.")); }
       return true;
     }

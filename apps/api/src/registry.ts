@@ -33,6 +33,7 @@ import { formatDateTimeValue, formatDateValue, projectRentalDays, type AuthConte
 import type { DomainEvent } from "./core/eventBus.js";
 import { BadRequest, Forbidden, NotFound } from "./core/errors.js";
 import { requirePermission } from "./core/auth.js";
+import { issuedElsewhere } from "./core/issuedElsewhere.js";
 
 export function createModules(bus: EventBus = new EventBus()) {
   const people = createPeopleModule(pool, bus);
@@ -915,6 +916,8 @@ export function createModules(bus: EventBus = new EventBus()) {
       return model?.trackingMode === "serial" && (model.effectiveReservationAssignmentMode ?? "planning") === "planning" && item.resolvedUnitIds.length < item.qty;
     });
     if (unallocated.length) lines.push(`Не распределено: ${unallocated.map(item => `${modelById.get(item.modelId)?.name ?? item.modelId} — ${item.qty - item.resolvedUnitIds.length}`).join(", ")}`);
+    const elsewhere = await issuedElsewhere(project.id, reservations, equipment.service, projects.service);
+    if (elsewhere.length) lines.push(`Назначено, но выдано на другой проект: ${elsewhere.map(item => `${item.assetTag} — «${item.holder?.name ?? "другой проект"}»`).join(", ")}`);
     if (!timings.length) lines.push("Полностью отсутствует тайминг");
 
     const conflictLines = new Set<string>();

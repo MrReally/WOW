@@ -303,10 +303,22 @@ export function createEquipmentService(
   reconcileAndIssueQuantityInTransaction(client:Sql,input:Equipment.QuantityMoveInput & {expectedTotal:number;expectedAvailable:number;reason:string;requestId:string},warehouseId:string):Promise<Equipment.ModelStockDTO>;
   issueQuantityInTransaction(client:Sql,input:Equipment.QuantityMoveInput,warehouseId:string):Promise<Equipment.ModelStockDTO>;
   returnQuantityInTransaction(client:Sql,input:Equipment.QuantityMoveInput,warehouseId:string):Promise<Equipment.ModelStockDTO>;
+  /** Only the internal Operations document service supplies a trusted reversal document ID. */
+  returnUnits(input: Equipment.ReturnUnitsInput, issueReversalDocumentId?: ID): Promise<Equipment.ReturnResult>;
   issueUnitsInTransaction(client: Sql, input: Equipment.IssueUnitsInput): Promise<{ issued: Equipment.EquipmentUnitDTO[]; newlyIssued: Equipment.EquipmentUnitDTO[] }>;
   publishIssuedUnits(input: Equipment.IssueUnitsInput, newlyIssued: Equipment.EquipmentUnitDTO[]): Promise<void>;
   reversePickupInTransaction(client: Sql, input: { projectId: string; unitId: string; actorId: string | null }): Promise<{warehouseId:string|null}|null>;
+  /** Reads a model and its units again and keeps them unchanged until the end of the caller's transaction. Never waits:
+   * `complete` is false when something is missing or another transaction holds it, and then nothing may be concluded. */
+  lockModelUnitsInTransaction(client: Sql, modelId: string, unitIds?: string[]): Promise<{ model: Equipment.EquipmentModelDTO | null; units: Equipment.EquipmentUnitDTO[]; complete: boolean }>;
 } {
+  async function lockModelUnitsInTransaction(client: Sql, modelId: string, unitIds?: string[]) {
+    const model = await one<ModelRow>(client, `${MODEL_SELECT} WHERE m.id=$1 FOR SHARE OF m, t SKIP LOCKED`, [modelId]);
+    const ids = unitIds ? [...new Set(unitIds)]
+      : (await query<{ id: string }>(client, `SELECT id FROM equipment.units WHERE model_id=$1 AND archived_at IS NULL`, [modelId])).map(row => row.id);
+    const units = await query<UnitRow>(client, `SELECT * FROM equipment.units WHERE id=ANY($1::uuid[]) ORDER BY id FOR NO KEY UPDATE SKIP LOCKED`, [ids]);
+    return { model: model && modelDTO(model), units: units.map(unitDTO), complete: !!model && units.length === ids.length };
+  }
   async function ensurePlaceWarehouseInTransaction(client:Sql,input:Parameters<Equipment.EquipmentService["ensurePlaceWarehouse"]>[0]) {
         // A place is an opaque venues id here. The lock makes two simultaneous
         // returns to a new venue converge on the same warehouse row.
@@ -1504,13 +1516,13 @@ export function createEquipmentService(
     },
 
     // ── Operations ──
-    issueUnitsInTransaction, publishIssuedUnits, reversePickupInTransaction,
+    issueUnitsInTransaction, publishIssuedUnits, reversePickupInTransaction, lockModelUnitsInTransaction,
     async issueUnits(input) {
       const { issued, newlyIssued } = await tx(client => issueUnitsInTransaction(client,input));
       await publishIssuedUnits(input,newlyIssued);
       return issued;
     },
-    async returnUnits(input) {
+    async returnUnits(input,issueReversalDocumentId?:ID) {
       const targetWarehouseId = input.warehouseId ?? await defaultWarehouseId();
       await assertWarehouse(targetWarehouseId);
       const returnedSet = new Set(input.returnedUnitIds);
@@ -1524,6 +1536,17 @@ export function createEquipmentService(
             [unitId]
           );
           if (!unit) throw NotFound("unit", unitId);
+          // A reversal can race replacement and later reissue to the same project.
+          // Check the trusted original document ID while holding this serial lock.
+          if (issueReversalDocumentId && (
+            await one(client,"SELECT id FROM projects.serial_replacement_events WHERE project_id=$1 AND old_unit_id=$2 AND $3=ANY(retired_issue_document_ids) LIMIT 1",[input.projectId,unitId,issueReversalDocumentId])
+            || unit.status==="in_repair" && unit.current_project_id===input.projectId && await one(client,"SELECT id FROM equipment.repairs WHERE unit_id=$1 AND status='open' LIMIT 1",[unitId])
+          )) throw BadRequest("Cannot reverse issue document for a replaced or repairing serial");
+          // A replaced serial was detached to a real repair, not returned.
+          // An old issue document must not return it into stock again.
+          if (unit.current_project_id !== input.projectId && await one(client,"SELECT id FROM equipment.journal WHERE unit_id=$1 AND project_id=$2 AND action='replacement_detached' LIMIT 1",[unitId,input.projectId])) {
+            throw BadRequest("Replaced repair serial is no longer part of this project");
+          }
           if (unit.current_project_id && unit.current_project_id!==input.projectId) throw BadRequest(unit.asset_tag + ": прибор находится на другом проекте, оформите возврат с него.");
           await query(
             client,

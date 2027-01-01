@@ -24,7 +24,7 @@ const journalActionLabel: Record<Equipment.JournalAction, string> = { stock_corr
   returned: "Возвращено",
   return_incomplete: "Некомплект",
   return_reversed: "Возврат отменён",
-  sent_to_repair: "В ремонт",
+  replacement_detached: "Заменён на проекте (в ремонте)", sent_to_repair: "В ремонт",
   back_from_repair: "Из ремонта",
   sent_to_contractor: "Подрядчику",
   back_from_contractor: "От подрядчика",
@@ -122,13 +122,14 @@ export function UnitDetailPage() {
 
   const statusOptions: Equipment.UnitStatus[] = ["in_stock", "in_repair", "at_contractor", "lost", "reserved"];
 
-  const navState = location.state as { backTo?: string; reopenReservationId?: string; selectedUnitIds?: string[] } | null;
+  const navState = location.state as { backTo?: string; reopenReservationId?: string; selectedUnitIds?: string[]; assignedUnitIds?: string[] } | null;
   const goBack = () => {
     if (navState?.backTo) {
       navigate(navState.backTo, {
         state: {
           reopenReservationId: navState.reopenReservationId,
           selectedUnitIds: navState.selectedUnitIds,
+          assignedUnitIds: navState.assignedUnitIds,
         },
       });
       return;

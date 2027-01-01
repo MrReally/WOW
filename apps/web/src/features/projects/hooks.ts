@@ -219,11 +219,38 @@ export function useAnnounceProjectStatus() {
   });
 }
 
+type Reservations = Projects.ReservationDTO[];
+/**
+ * Puts a booking the server has just confirmed into the loaded list of its project, so it is seen even if the refresh is
+ * late. A read that began before the save is dropped first, or it would bring the old list back. A list that is not loaded
+ * stays so, and the refresh that follows still decides.
+ */
+async function showConfirmed(qc: ReturnType<typeof useQueryClient>, projectId: string, change: (rows: Reservations) => Reservations | undefined) {
+  const queryKey = ["projects", "reservations", projectId];
+  await qc.cancelQueries({ queryKey, exact: true });
+  qc.setQueryData<Reservations>(queryKey, (rows) => rows && change(rows));
+}
+/** The booking as the loaded lists show it. Lists of projects have three key parts, availability and overlaps have more. */
+function shownReservation(qc: ReturnType<typeof useQueryClient>, id: string) {
+  return qc.getQueriesData<Reservations>({ queryKey: ["projects", "reservations"], predicate: (query) => query.queryKey.length === 3 })
+    .flatMap(([, rows]) => rows ?? []).find((row) => row.id === id);
+}
+/** Replaces only the row the save began with: if it has changed meanwhile, that may be newer than this answer. */
+async function replaceConfirmed(qc: ReturnType<typeof useQueryClient>, id: string, saved: Projects.ReservationDTO, before: Projects.ReservationDTO | undefined) {
+  if (saved.id !== id || (before && saved.projectId !== before.projectId)) return;
+  await showConfirmed(qc, saved.projectId, (rows) => before && rows.includes(before) ? rows.map((row) => row === before ? saved : row) : undefined);
+}
+
 export function useCreateReservation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: Projects.CreateReservationInput) => api.post("/api/reservations", input),
-    onSuccess: () => invalidateProjects(qc),
+    mutationFn: (input: Projects.CreateReservationInput) => api.post<Projects.ReservationDTO>("/api/reservations", input),
+    onSuccess: async (saved, input) => {
+      if (saved.id && saved.projectId === input.projectId) {
+        await showConfirmed(qc, saved.projectId, (rows) => rows.some((row) => row.id === saved.id) ? undefined : [...rows, saved]);
+      }
+      invalidateProjects(qc);
+    },
   });
 }
 export function useCreateKitReservation() {
@@ -238,7 +265,11 @@ export function useUpdateReservation() {
   return useMutation({
     mutationFn: ({ id, qty }: { id: string; qty: number }) => api.patch<Projects.ReservationDTO>(`/api/reservations/${id}`, { qty }),
     meta: { successMessage: "Количество брони изменено" },
-    onSuccess: () => invalidateProjects(qc),
+    onMutate: ({ id }) => shownReservation(qc, id),
+    onSuccess: async (saved, { id }, before) => {
+      await replaceConfirmed(qc, id, saved, before);
+      invalidateProjects(qc);
+    },
   });
 }
 
@@ -591,9 +622,13 @@ export function useAllUnits() {
 export function useResolveReservation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, unitIds }: { id: string; unitIds: string[] }) =>
-      api.post(`/api/reservations/${id}/resolve`, { unitIds }),
-    onSuccess: () => {
+    /** `expectedUnitIds`: what was assigned when the choice began. The server refuses if it has changed since. */
+    mutationFn: ({ id, unitIds, expectedUnitIds }: { id: string; unitIds: string[]; expectedUnitIds: string[] }) =>
+      api.post<Projects.ReservationDTO>(`/api/reservations/${id}/resolve`, { unitIds, expectedUnitIds }),
+    onMutate: ({ id }) => shownReservation(qc, id),
+    onError: () => qc.invalidateQueries({ queryKey: ["projects", "reservations"] }),
+    onSuccess: async (saved, { id }, before) => {
+      await replaceConfirmed(qc, id, saved, before);
       qc.invalidateQueries({ queryKey: ["projects"] });
       qc.invalidateQueries({ queryKey: ["equipment"] });
     },

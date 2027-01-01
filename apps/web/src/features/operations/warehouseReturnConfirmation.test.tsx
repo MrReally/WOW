@@ -24,6 +24,20 @@ it("requires physical serial returns and every quantity issue including unplanne
   expect(confirmedWarehouseReturn(project, [unit.id], [unit], [marked], [issue])).toBe(false);
 });
 
+it("excludes only an explicit, latest detached repair from the active return, never fakes a return", () => {
+  const old = { id: "old", status: "in_repair" as const, currentProjectId: null };
+  const oldIssue = { ...event("old-issue", "issued", true, null, 1, "on_project"), unitId: old.id };
+  const detach = { ...event("detach", "replacement_detached", true, null, 2, "in_repair"), unitId: old.id };
+  const laterIssue = { ...event("reissue", "issued", true, null, 5, "on_project"), unitId: old.id };
+  const base = [oldIssue, detach, issue, returned];
+  expect(confirmedWarehouseReturn(project, [unit.id], [unit, old], [marked], base)).toBe("detach,issue,old-issue,return");
+  expect(confirmedWarehouseReturn(project, [unit.id], [unit, old], [marked], [oldIssue, detach, issue])).toBe(false);
+  expect(confirmedWarehouseReturn(project, [unit.id, old.id], [unit, old], [marked], base)).toBe(false);
+  expect(confirmedWarehouseReturn(project, [unit.id], [unit, {...old, currentProjectId: project}], [marked], base)).toBe(false);
+  expect(confirmedWarehouseReturn(project, [unit.id], [unit, old], [marked], [...base, laterIssue])).toBe(false);
+  expect(confirmedWarehouseReturn(project, [unit.id], [unit], [marked], base)).toBeNull();
+  expect(confirmedWarehouseReturn(project, [unit.id], [unit, old], [marked, {...marked, unitId: old.id}], base)).toBe(false);
+});
 it("rejects stale marks, reversed or incomplete returns, unknown and empty ledgers", () => {
   expect(confirmedWarehouseReturn(project, [unit.id], [{ ...unit, status: "on_project", currentProjectId: project }], [marked], [issue, returned])).toBe(false);
   expect(confirmedWarehouseReturn(project, [unit.id], [unit], [marked], [issue, returned, event("reverse", "return_reversed", true, null, 3)])).toBe(false);

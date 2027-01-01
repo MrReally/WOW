@@ -258,6 +258,8 @@ export function ProjectDetailPage({ projectId, embedded = false }: { projectId?:
   const [reminderTitle, setReminderTitle] = useState("");
   const [reminderNote, setReminderNote] = useState("");
   const [resolving, setResolving] = useState<Projects.ReservationDTO | null>(null);
+  // Set only on the way back from a unit card, where `resolving` carries the unsaved choice.
+  const [resolvingAssigned, setResolvingAssigned] = useState<string[]>();
   const [editOpen, setEditOpen] = useState(false);
   const [duplicateOpen, setDuplicateOpen] = useState(false);
   const [completionCheck, setCompletionCheck] = useState<ProjectCompletionCheck | null>(null);
@@ -368,15 +370,22 @@ export function ProjectDetailPage({ projectId, embedded = false }: { projectId?:
     return () => window.clearTimeout(timer);
   }, [resModelQuery]);
 
-  const reopen = location.state as { reopenReservationId?: string; selectedUnitIds?: string[] } | null;
+  const reopen = location.state as { reopenReservationId?: string; selectedUnitIds?: string[]; assignedUnitIds?: string[] } | null;
+  const reopened = useRef("");
   useEffect(() => {
-    if (!reopen?.reopenReservationId || resolving || !reservations.data) return;
+    if (!reopen?.reopenReservationId || reopened.current === location.key || resolving || !reservations.data) return;
     const found = reservations.data.find((r) => r.id === reopen.reopenReservationId);
     if (found) {
-      setResolving(reopen.selectedUnitIds ? { ...found, resolvedUnitIds: reopen.selectedUnitIds } : found);
-      navigate(location.pathname, { replace: true, state: null });
+      reopened.current = location.key;
+      // Without what the choice was based on (an entry of the previous version) it may be outdated: start from the booking.
+      const draft = reopen.assignedUnitIds && reopen.selectedUnitIds;
+      setResolvingAssigned(draft ? reopen.assignedUnitIds : undefined);
+      setResolving(draft ? { ...found, resolvedUnitIds: draft } : found);
+      // Used once, also after a reload. Not through navigate(): the router mounts the page anew for every navigation,
+      // which would close the sheet that has just been opened.
+      window.history.replaceState({ ...window.history.state, usr: null }, "");
     }
-  }, [location.pathname, navigate, reopen?.reopenReservationId, reopen?.selectedUnitIds, reservations.data, resolving]);
+  }, [location.key, reopen?.reopenReservationId, reopen?.selectedUnitIds, reopen?.assignedUnitIds, reservations.data, resolving]);
 
   if (project.isLoading) return <Loading />;
   if (project.error) return <ErrorState error={project.error} onRetry={project.refetch} />;
@@ -1390,7 +1399,8 @@ export function ProjectDetailPage({ projectId, embedded = false }: { projectId?:
       <ResolveReservationSheet
         reservation={resolving}
         model={resolving ? (models.data ?? []).find((model) => model.id === resolving.modelId) ?? null : null}
-        onClose={() => setResolving(null)}
+        assignedUnitIds={resolvingAssigned}
+        onClose={() => { setResolving(null); setResolvingAssigned(undefined); }}
       />
       <EditProjectSheet open={editOpen} project={p} clients={clients.data ?? []} onClose={() => setEditOpen(false)} />
       <DuplicateProjectSheet open={duplicateOpen} project={p} onClose={() => setDuplicateOpen(false)} />

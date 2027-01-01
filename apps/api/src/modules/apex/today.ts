@@ -153,7 +153,7 @@ export function buildQuickActions({ now, dashboard, reservations, planningSerial
 
 const JOURNAL_TITLES: Record<Equipment.JournalAction, string> = {
   created: "Единица добавлена", reserved: "Единица зарезервирована", issued: "Выдано на проект", returned: "Возвращено на склад",
-  return_incomplete: "Возврат с некомплектом", return_reversed: "Возврат отменён", sent_to_repair: "Отправлено в ремонт", back_from_repair: "Вернулось из ремонта",
+  return_incomplete: "Возврат с некомплектом", return_reversed: "Возврат отменён", replacement_detached: "Заменён на проекте (в ремонте)", sent_to_repair: "Отправлено в ремонт", back_from_repair: "Вернулось из ремонта",
   sent_to_contractor: "Отправлено подрядчику", back_from_contractor: "Вернулось от подрядчика", marked_lost: "Отмечено как утраченное",
   transferred: "Перемещено между складами", installed: "Установлено на площадке", uninstalled: "Снято с площадки", status_changed: "Статус изменён", stock_corrected: "Сверка остатка",
 };
