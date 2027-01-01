@@ -164,11 +164,12 @@ export function amountAfterDiscountEUR(amountEUR: number, type: DiscountType, va
 /** Editable project economics. This is the source of truth for both the € tab
  * and client-facing estimate; invoice versions are read-only snapshots. */
 export interface ManualCostDTO {
-  status: "legacy" | "pending" | "partial" | "confirmed" | "no_cost" | "covered";
+  /** planned: estimate-only costing, no actual obligation or cash is implied. */
+  status: "planned" | "legacy" | "pending" | "partial" | "confirmed" | "no_cost" | "covered";
   actualEUR: number;
   actualCount: number;
   version: number;
-  /** Planned until reconciliation is final; never add linked cash to it. */
+  /** Plan-only cost, or conservatively max(plan, facts) until reconciled; never add linked cash twice. */
   effectiveEUR: number;
   canCover?: boolean;
   coverageCandidates?: {id:ID;name:string;costEUR:number}[];

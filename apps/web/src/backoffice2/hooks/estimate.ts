@@ -63,7 +63,11 @@ export function useEstimateEditor(projectId: string, enabled: boolean) {
   const dirty = !!rows && (JSON.stringify([rows, total.type, total.value]) !== baseline || rows.some(row => !row.id));
   const costOf=(row:EstimateDraftRow)=>{
     const state=lines.data?.find(l=>l.id===row.id)?.manualCost;
-    return state&&(state.status==="confirmed"||state.status==="no_cost")?state.actualEUR:Math.max(row.costEUR,state?.actualEUR??0);
+    // Draft cost is still the plan. Once approved, use the server-calculated
+    // effective amount (including any non-cash transport actuals); otherwise
+    // preview the new plan conservatively alongside already recorded facts.
+    return state&&(state.status==="confirmed"||state.status==="no_cost")?state.effectiveEUR:
+      Math.max(row.costEUR,(state?.actualEUR??0)+(state?.transportNonCashEUR??0));
   };
   const totals = useMemo(() => estimateTotals((rows??[]).map(row=>({...row,costEUR:costOf(row)})), total, rsdRate), [rows,total,rsdRate,lines.data]);
   const invalid = !!rows && rows.some(row => rowIssue(row)) || (total.type === "percent" && total.value > 100);

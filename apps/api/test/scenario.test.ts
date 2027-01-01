@@ -854,7 +854,8 @@ describe("Tech pickup/return → некомплект", () => {
     const assignment = await projects.service.addAssignment({ projectId: project.id, roleId: role.id, userId: tech.id });
     const contractor = await equipment.service.createContractor({ name: "Payout supplier " + randomUUID() });
     await projects.service.addContractorItem({ projectId: project.id, contractorId: contractor.id, kind: "setup", name: "Supplier service", qty: 1, priceEUR: 20, costEUR: 20 });
-    await finance.service.replaceProjectEstimateLines(project.id, [{ source: "manual", section: "Service", name: "Agreed price", qty: 1, priceEUR: 50, costEUR: 0 }]);
+    const [planOnly] = await finance.service.replaceProjectEstimateLines(project.id, [{ source: "manual", section: "Service", name: "Agreed price", qty: 1, priceEUR: 50, costEUR: 15 }]);
+    expect(planOnly?.manualCost).toMatchObject({status:"planned",effectiveEUR:15,actualEUR:0});
     expect((await billing.projectInvoice(project.id)).invoiceEUR).toBe(100);
     const account = await finance.service.createAccount({ name: "Payout EUR " + randomUUID(), currency: "EUR" });
     const status = async () => (await projects.service.getProject(project.id))?.status;

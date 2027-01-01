@@ -38,6 +38,70 @@ const reconciled=async(p:string,l:string,operation:Finance.ManualCostAction)=>{
 const income=(p:string,accountId:string,amount:number)=>finance.service.createTransaction({accountId,projectId:p,kind:"income",category:"prepayment",amount,currency:"EUR"});
 const close=async(id:string)=>{await projects.service.setOperationStage(id,"return");await projects.service.completeWarehouseTurnover(id);};
 describe("manual expense reconciliation",()=>{
+  it("uses untouched decor and delivery plans without fictitious payments or blocking old awaiting projects",async()=>{
+    defaultPermissions();
+    const {p,account}=await createProject("untracked plan");
+    const [decor,delivery]=await finance.service.replaceProjectEstimateLines(p.id,[
+      {source:"manual",section:"Decor",name:"Decor",qty:1,priceEUR:400,costEUR:200},
+      {source:"manual",section:"Delivery",name:"Delivery",qty:1,priceEUR:100,costEUR:40},
+    ]);
+    expect(decor!.manualCost).toMatchObject({status:"planned",actualEUR:0,actualCount:0,effectiveEUR:200,version:0});
+    expect(delivery!.manualCost).toMatchObject({status:"planned",actualEUR:0,actualCount:0,effectiveEUR:40});
+    expect(await finance.service.listTransactions({projectId:p.id})).toHaveLength(0);
+    expect(await billing.projectInvoice(p.id)).toMatchObject({invoiceEUR:500,costEUR:240,profitEUR:260,dueEUR:500});
+    await income(p.id,account.id,500);await close(p.id);
+    expect(await status(p.id)).toBe("completed");
+    expect(await balance(account.id)).toBe(500);
+    expect(await finance.service.listTransactions({projectId:p.id})).toHaveLength(1);
+    expect(await finance.service.listTransportDebts()).not.toContainEqual(expect.objectContaining({projectId:p.id}));
+    // Simulate old status under the previous calculation, in the test DB only.
+    await pool.query("UPDATE projects.projects SET status='awaiting_payouts' WHERE id=$1",[p.id]);
+    await wiring.reconcileSettledProjects();
+    expect(await status(p.id)).toBe("completed");
+    expect(await balance(account.id)).toBe(500);
+    expect((await pool.query("SELECT 1 FROM finance.manual_cost_states WHERE project_id=$1",[p.id])).rowCount).toBe(0);
+    expect((await pool.query("SELECT 1 FROM finance.manual_cost_events WHERE project_id=$1",[p.id])).rowCount).toBe(0);
+  });
+  it("keeps a started manual expense tracked after the last linked cash is voided, until explicitly finalized",async()=>{
+    defaultPermissions();
+    const {p,account,line}=await createProject("void last fact");
+    await income(p.id,account.id,100);await close(p.id);
+    expect(await status(p.id)).toBe("completed");
+    expect(await reconciled(p.id,line.id,{action:"post",accountId:account.id,currency:"EUR",amount:15,final:true})).toMatchObject({status:"confirmed",effectiveEUR:15});
+    const fact=(await finance.service.listTransactions({projectId:p.id})).find(t=>t.estimateLineId===line.id)!;
+    expect(await balance(account.id)).toBe(85);
+    const voided=await app.inject({method:"POST",url:`/api/finance/transactions/${fact.id}/void`,payload:{}});
+    expect(voided.statusCode,voided.body).toBe(200);
+    expect(await getLine(p.id,line.id)).toMatchObject({manualCost:{status:"pending",actualEUR:0,effectiveEUR:40}});
+    expect(await status(p.id)).toBe("awaiting_payouts");
+    expect(await balance(account.id)).toBe(100);
+    expect(await reconciled(p.id,line.id,{action:"no_cost"})).toMatchObject({status:"no_cost",effectiveEUR:0});
+    expect(await status(p.id)).toBe("completed");
+    await reconciled(p.id,line.id,{action:"reopen",note:"Review reopened"});
+    expect(await status(p.id)).toBe("awaiting_payouts");
+    expect(await getLine(p.id,line.id)).toMatchObject({manualCost:{status:"pending",actualEUR:0,effectiveEUR:40}});
+  });
+  it("tracks only delivery with actual trips, retaining decor plan and explicit review after last trip removal",async()=>{
+    defaultPermissions();
+    const {p,account}=await createProject("mixed plans");
+    const [decor,line]=await finance.service.replaceProjectEstimateLines(p.id,[
+      {source:"manual",section:"Decor",name:"Decor",qty:1,priceEUR:100,costEUR:20},
+      {source:"manual",section:"Delivery",name:"Delivery",qty:1,priceEUR:100,costEUR:40},
+    ]) as [Finance.ProjectEstimateLineDTO,Finance.ProjectEstimateLineDTO];
+    await income(p.id,account.id,200);await close(p.id);
+    const fact=await reconciled(p.id,line.id,{action:"transport_add",fact:{kind:"taxi",date:"2027-01-01",direction:"outbound",settlement:"owed",amount:10,currency:"EUR",payee:"TEST"}});
+    expect(fact).toMatchObject({status:"partial",transportOwedEUR:10});
+    expect(await status(p.id)).toBe("awaiting_payouts");
+    expect(await getLine(p.id,decor.id)).toMatchObject({manualCost:{status:"planned",effectiveEUR:20,actualEUR:0}});
+    expect((await post(p.id,line.id,body(await getLine(p.id,line.id),{action:"finish"}))).statusCode).toBe(400);
+    await reconciled(p.id,line.id,{action:"transport_remove",factId:fact.transportFacts![0]!.id,note:"Test correction"});
+    expect(await status(p.id)).toBe("awaiting_payouts");
+    expect(await getLine(p.id,line.id)).toMatchObject({manualCost:{status:"pending",actualEUR:0,transportOwedEUR:0,effectiveEUR:40}});
+    expect(await reconciled(p.id,line.id,{action:"no_cost"})).toMatchObject({status:"no_cost",effectiveEUR:0});
+    expect(await status(p.id)).toBe("completed");
+    expect(await billing.projectInvoice(p.id)).toMatchObject({costEUR:20,invoiceEUR:200});
+    expect(await balance(account.id)).toBe(200);
+  });
   it("records mixed delivery legs and due amounts, links the actual payment without a second cash debit, and preserves the quote",async()=>{
     defaultPermissions();
     const {p,account,line}=await createProject("transport mixed");
@@ -137,7 +201,7 @@ describe("manual expense reconciliation",()=>{
     ]) as [Finance.ProjectEstimateLineDTO,Finance.ProjectEstimateLineDTO];
     await income(p.id,account.id,100);await close(p.id);
     await finance.service.createTransaction({accountId:account.id,projectId:p.id,assignmentId:assignment.id,kind:"expense",category:"salary",amount:40,currency:"EUR"});
-    expect(await status(p.id)).toBe("awaiting_payouts");
+    expect(await status(p.id)).toBe("completed"); // untouched estimate, actual role paid
     const coverage:Finance.ManualCostAction={action:"covered",sourceLineIds:[hidden.id],note:"Legacy whole-line coverage"};
     const base={date:"2027-01-01",direction:"outbound" as const};
     const internal=await reconciled(p.id,line.id,{action:"transport_add",fact:{...base,kind:"own_car",settlement:"internal",amount:5,currency:"EUR"}});
@@ -169,7 +233,8 @@ describe("manual expense reconciliation",()=>{
     expect(await finance.service.listTransactions({projectId:p.id})).toHaveLength(0);
     expect(await billing.projectInvoice(p.id)).toMatchObject({invoiceEUR:100,costEUR:40,profitEUR:60});
     await income(p.id,account.id,100);await close(p.id);
-    expect(await status(p.id)).toBe("awaiting_payouts");
+    expect(await status(p.id)).toBe("completed"); // no facts yet, no mandatory reconciliation
+    expect(line.manualCost).toMatchObject({status:"planned",actualEUR:0,effectiveEUR:40,version:0});
     expect(await balance(account.id)).toBe(100);
     const partial=body(line,{action:"post",accountId:account.id,currency:"EUR",amount:10,final:false});
     permissions=["finance.manage"];
@@ -187,6 +252,7 @@ describe("manual expense reconciliation",()=>{
     expect((await app.inject({method:"GET",url:`/api/projects/${p.id}/estimate-lines`})).statusCode).toBe(403);
     expect((await post(p.id,line.id,partial)).statusCode).toBe(403);defaultPermissions();
     expect(await getLine(p.id,line.id)).toMatchObject({manualCost:{status:"partial",actualEUR:10,effectiveEUR:40,version:1}});
+    expect(await status(p.id)).toBe("awaiting_payouts"); // first partial fact reopens automatic settlement
     expect(await billing.projectInvoice(p.id)).toMatchObject({invoiceEUR:100,costEUR:40,profitEUR:60});
     expect((await post(p.id,line.id,{...partial,requestKey:randomUUID()})).statusCode).toBe(409);
     const rsd=await finance.service.createAccount({name:"TEST RSD "+randomUUID(),currency:"RSD"});
@@ -269,7 +335,7 @@ describe("manual expense reconciliation",()=>{
     expect((await post(p.id,combined.id,body(combined,{action:"covered",sourceLineIds:[hidden.id],note:"Crew role"}))).statusCode).toBe(400);
     await finance.service.createTransaction({accountId:account.id,projectId:p.id,assignmentId:a.id,kind:"expense",category:"salary",amount:30,currency:"EUR"});
     expect(await reconciled(p.id,combined.id,{action:"covered",sourceLineIds:[hidden.id],note:"Hidden Crew fully paid"})).toMatchObject({status:"covered",effectiveEUR:30,actualEUR:0});
-    expect(await status(p.id)).toBe("awaiting_payouts");
+    expect(await status(p.id)).toBe("completed"); // untouched delivery remains planned
     expect((await post(p.id,delivery.id,body(await getLine(p.id,delivery.id),{action:"covered",sourceLineIds:[hidden.id],note:"Duplicate claim"}))).statusCode).toBe(400);
     await reconciled(p.id,delivery.id,{action:"post",accountId:account.id,currency:"EUR",amount:15,final:true});
     expect(await billing.projectInvoice(p.id)).toMatchObject({invoiceEUR:100,costEUR:45,profitEUR:55});

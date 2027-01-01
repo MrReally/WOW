@@ -11,8 +11,8 @@ const row=(n:number,name:string,source:Finance.ProjectEstimateLineSource,priceEU
 const expected=["Keep free equipment","Mount internal title","Paid equipment"];
 const draft=[row(1,"Removed free cable","equipment",0),row(2,"Keep free equipment","equipment",0),row(3,"Paid equipment","equipment",100),row(4,"Mount internal title","labor",40,40),row(5,"Internal unpaid role","labor",0),row(6,"Internal compensated role","labor",0,30)];
 
-async function mock(page:Page){
-  let lines=draft.map(line=>({...line}));
+async function mock(page:Page,initial=draft,extraPermissions:string[]=[]){
+  let lines=initial.map(line=>({...line}));
   let settings:Finance.ProjectEstimateSettingsDTO={projectId,totalDiscountType:"percent",totalDiscountValue:0};
   let versions:Finance.InvoiceVersionDTO[]=[];
   const saves: {lines:Finance.SaveProjectEstimateLineInput[];expectedLines?:Finance.ExpectedEstimateLine[]}[]=[];
@@ -20,7 +20,7 @@ async function mock(page:Page){
   let conflict=false;
   await page.route("**/api/**",async route=>{
     const req=route.request(),path=new URL(req.url()).pathname,method=req.method();
-    if(path==="/api/people/me")return route.fulfill({json:{user:{id:"u",displayName:"Test",mustChangePassword:false},permissions:["backoffice.access","projects.view","projects.manage","finance.view","finance.manage","people.view"],isOwner:false}});
+    if(path==="/api/people/me")return route.fulfill({json:{user:{id:"u",displayName:"Test",mustChangePassword:false},permissions:["backoffice.access","projects.view","projects.manage","finance.view","finance.manage","people.view",...extraPermissions],isOwner:false}});
     if(path===`/api/backoffice/projects/${projectId}`||path===`/api/projects/${projectId}`)return route.fulfill({json:project});
     if(path===`/api/projects/${projectId}/estimate-lines`){
       if(method==="PUT"){
@@ -145,4 +145,37 @@ test("mobile estimate does not generate a stale PDF when another editor changed 
   await expect(page).toHaveURL(/tab=finance/);
   expect(state.versions).toHaveLength(0);expect(state.pdfs).toHaveLength(0);
   await expect(page.getByText("Исключено из счёта (1)")).toBeVisible();
+});
+
+for(const mobile of [false,true]){
+  test(`manual plan-only expense shows optional factual tracking on ${mobile?"mobile":"desktop"}`,async({page},testInfo)=>{
+    await page.setViewportSize(mobile?{width:390,height:844}:{width:1440,height:900});
+    const decor:Finance.ProjectEstimateLineDTO={...row(1,"Decor","manual",400,200),sourceRefId:null,section:"Decor",
+      manualCost:{status:"planned",actualEUR:0,actualCount:0,effectiveEUR:200,version:0}};
+    await mock(page,[decor],["finance.manual_cost.reconcile"]);
+    await page.goto(mobile?`/projects/${projectId}?tab=finance`:`/backoffice-v2/projects/${projectId}?tab=estimate`,{waitUntil:"domcontentloaded"});
+    await expect(page.getByText(/По смете:.*Факт не ведётся/)).toBeVisible();
+    const add=page.getByRole("button",{name:"Добавить фактический расход: Decor"});
+    // This action is intentionally unavailable while a quote draft is dirty.
+    if(!await add.isVisible()){
+      await page.getByRole("button",{name:"Сохранить",exact:true}).click();
+    }
+    await expect(add).toBeVisible();
+    await add.click();
+    await expect(page.getByText(/Это не проводка в кассе/)).toBeVisible();
+    await expect(page.getByLabel("Это окончательная сумма")).not.toBeChecked();
+    await page.screenshot({path:testInfo.outputPath("manual-plan-only.png"),fullPage:true});
+  });
+}
+test("desktop settlement cost includes confirmed noncash actuals, not only cash",async({page})=>{
+  await page.setViewportSize({width:1440,height:900});
+  const delivery:Finance.ProjectEstimateLineDTO={...row(1,"Delivery","manual",100,40),sourceRefId:null,section:"Delivery",
+    manualCost:{status:"confirmed",actualEUR:10,actualCount:1,effectiveEUR:25,version:2,transportNonCashEUR:15,transportOwedEUR:0,transportFacts:[]}};
+  await mock(page,[delivery],["finance.manual_cost.reconcile"]);
+  await page.goto(`/backoffice-v2/projects/${projectId}?tab=estimate`,{waitUntil:"domcontentloaded"});
+  const footer=page.locator(".bo2-estimate-footer");
+  await expect(footer).toBeVisible();
+  // Effective cost 25 on revenue 100 gives margin 75%, not 90% from cash only.
+  await expect(footer).toContainText("75%");
+  await expect(footer).not.toContainText("90%");
 });

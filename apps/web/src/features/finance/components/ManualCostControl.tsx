@@ -7,7 +7,7 @@ import { Button, Field, Input, Select, Sheet } from "../../../ui-kit/index.ts";
 import { api } from "../../../lib/api.ts";
 
 const labels: Record<Finance.ManualCostDTO["status"],string> = {
-  pending:"Не сверено", partial:"Частично", confirmed:"Подтверждено", no_cost:"Расхода не было",
+  planned:"По смете, без учёта факта", pending:"Не сверено", partial:"Частично", confirmed:"Подтверждено", no_cost:"Расхода не было",
   covered:"Учтено в других выплатах (план)", legacy:"Историческая строка — не сверялась",
 };
 const money=(n:number)=>new Intl.NumberFormat("ru-RU",{style:"currency",currency:"EUR"}).format(n);
@@ -40,7 +40,7 @@ export function ManualCostControl({line, disabled=false}:{line:Finance.ProjectEs
   const [amount,setAmount]=useState("");
   const [note,setNote]=useState("");
   const [sources,setSources]=useState<string[]>([]);
-  const [final,setFinal]=useState(true);
+  const [final,setFinal]=useState(false);
   const [busy,setBusy]=useState(false);
   const sending=useRef(false);
   const [error,setError]=useState("");
@@ -60,7 +60,7 @@ export function ManualCostControl({line, disabled=false}:{line:Finance.ProjectEs
   const coverageTotal=(cost.coverageCandidates??[]).filter(c=>sources.includes(c.id)).reduce((sum,c)=>sum+c.costEUR,0);
   const confirmable=!disabled&&allowed;
   const start=()=>{
-    setError("");setNote("");setSources([]);setAmount("");setAccountId("");setTransactionId("");setFinal(true);
+    setError("");setNote("");setSources([]);setAmount("");setAccountId("");setTransactionId("");setFinal(false);
     setTransportKind("taxi");setDate(belgradeDate(Date.now()));setDirection("outbound");setPayee("");setFactCurrency("RSD");setSettlement("owed");setFactId("");setSourceLineId("");setPaymentKind("link");setSeparateConfirmed(false);
     setMode(locked?"reopen":delivery?"transport_add":"post");setOpen(true);
     // An expense may have just been registered in another tab; the cached
@@ -110,12 +110,12 @@ export function ManualCostControl({line, disabled=false}:{line:Finance.ProjectEs
     finally{sending.current=false;setBusy(false);}
   };
   return <div className="stack" style={{gap:4,marginTop:6,textAlign:"left"}}>
-    <div className="card__subtitle">Факт: {money(cost.actualEUR)} · {labels[cost.status]}</div>
+    <div className="card__subtitle">{cost.status==="planned"?`По смете: ${money(cost.effectiveEUR)} · Факт не ведётся`:`Факт: ${money(cost.actualEUR)} · ${labels[cost.status]}`}</div>
     {delivery&&facts.length>0&&<div className="card__subtitle">Поездок: {facts.length} · Себестоимость без движения кассы: {money(cost.transportNonCashEUR??0)} · К оплате: {money(cost.transportOwedEUR??0)}</div>}
-    {confirmable && <button type="button" className="text-action" onClick={start} aria-label={`Сверить расход: ${line.name}`}>{locked?"Пересмотреть":"Сверить расход"}</button>}
+    {confirmable && <button type="button" className="text-action" onClick={start} aria-label={`${cost.status==="planned"?"Добавить фактический расход":"Сверить расход"}: ${line.name}`}>{locked?"Пересмотреть":cost.status==="planned"?"Добавить фактический расход":"Сверить расход"}</button>}
     <Sheet open={open} title={`Расход: ${line.name}`} onClose={()=>{if(!busy)setOpen(false);}}>
       <div className="stack">
-        <p>План: {money(line.costEUR)} · Фактически проведено: {money(cost.actualEUR)}</p>
+        <p>План: {money(line.costEUR)} · Фактически проведено: {money(cost.actualEUR)}</p>{cost.status==="planned"&&<p className="card__subtitle">Пока фактические расходы не записаны, используется сумма сметы. Это не проводка в кассе. Добавьте расходы только если хотите вести факт отдельно.</p>}
         {delivery&&<Button variant="ghost" disabled={busy||transactions.isFetching} onClick={()=>{void transactions.refetch();void accounts.refetch();void estimate.refetch();}}>Обновить журнал расходов</Button>}
         {delivery&&transactions.error&&<p role="alert">Не удалось загрузить журнал расходов. Обновите его перед сверкой оплаты.</p>}
         {locked || cost.status==="legacy" ? <p className="card__subtitle">{labels[cost.status]}</p> : null}

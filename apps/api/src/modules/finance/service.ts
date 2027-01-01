@@ -204,6 +204,7 @@ interface ManualCostRow extends ProjectEstimateLineRow {
   version: number | null;
   actual_eur: string;
   actual_count: string;
+  has_actual_history: boolean;
   coverage_candidates: {id:string;name:string;costEUR:number}[];
   transport_facts: Finance.TransportCostFactDTO[];
 }
@@ -219,8 +220,14 @@ const manualCostDTO = (r: ManualCostRow): Finance.ManualCostDTO => {
   // never hide a real transport payable or an invalid payment/source link.
   const inconsistent=facts.length>0&&(unsettled||!!r.legacy_exempt||r.resolution==="covered");
   const transportRequiresReopen=inconsistent&&(r.resolution==="covered"||r.resolution==="final");
+  // A plan-only row has never entered factual reconciliation. The plan remains
+  // its economical cost, not a payment, payable, or cash transaction. Once a
+  // fact, ledger link or reconciliation event exists, even an empty remainder
+  // (after void, unlink or removing a trip) still requires explicit closure.
+  const pristine = r.version == null && !actualCount && !facts.length && !r.has_actual_history;
   const status: Finance.ManualCostDTO["status"] = inconsistent ? "partial"
-    : r.legacy_exempt || (r.version==null && Number(r.cost_eur)===0 && !actualCount && !facts.length) ? "legacy"
+    : r.legacy_exempt && !actualCount && !facts.length && !r.has_actual_history ? "legacy"
+    : pristine ? "planned"
     : r.resolution === "covered" ? "covered"
     : r.resolution === "final" && !unsettled ? (actualCount || facts.length ? "confirmed" : "no_cost")
     : actualCount || facts.length ? "partial" : "pending";
@@ -231,6 +238,7 @@ const manualCostDTO = (r: ManualCostRow): Finance.ManualCostDTO => {
 };
 const manualCostSelect = `SELECT l.*,EXISTS(SELECT 1 FROM finance.project_estimate_exclusions e WHERE e.project_id=l.project_id AND (e.source='manual')=(l.source='manual') AND e.ref_id=COALESCE(l.source_ref_id,l.id)) AS client_excluded,s.resolution,s.legacy_exempt,s.version,
   COALESCE(t.actual_eur,0)::text AS actual_eur,COALESCE(t.actual_count,0)::text AS actual_count,
+  (COALESCE(t.ever_count,0)>0 OR (s.version IS NULL AND EXISTS(SELECT 1 FROM finance.manual_cost_events e WHERE e.project_id=l.project_id AND e.line_id=l.id))) AS has_actual_history,
   COALESCE((SELECT jsonb_agg(jsonb_build_object('id',h.id,'name',h.name,'costEUR',h.cost_eur) ORDER BY h.sort_order,h.id)
     FROM finance.project_estimate_lines h WHERE h.project_id=l.project_id AND h.is_hidden AND h.source IN ('labor','contractor')
     AND h.source_ref_id IS NOT NULL AND h.cost_eur>0 AND NOT EXISTS(SELECT 1 FROM finance.manual_cost_coverage c WHERE c.project_id=h.project_id AND c.source_ref_id=h.source_ref_id)), '[]'::jsonb) AS coverage_candidates,
@@ -238,9 +246,10 @@ const manualCostSelect = `SELECT l.*,EXISTS(SELECT 1 FROM finance.project_estima
     'linkedValid',CASE WHEN f.settlement='covered' THEN EXISTS(SELECT 1 FROM finance.project_estimate_lines x WHERE x.id=f.source_line_id AND x.project_id=f.project_id AND x.source='labor' AND x.source_ref_id IS NOT NULL AND x.is_hidden=false AND x.cost_eur=f.amount_eur) WHEN f.settlement='paid' THEN EXISTS(SELECT 1 FROM finance.transactions x WHERE x.id=f.transaction_id AND x.project_id=f.project_id AND x.estimate_line_id=f.line_id AND x.voided_at IS NULL AND x.amount=f.amount AND x.currency=f.currency) ELSE true END) ORDER BY f.fact_date,f.id) FROM finance.transport_cost_facts f WHERE f.project_id=l.project_id AND f.line_id=l.id),'[]'::jsonb) AS transport_facts
   FROM finance.project_estimate_lines l
   LEFT JOIN finance.manual_cost_states s ON s.line_id=l.id AND s.project_id=l.project_id
-  LEFT JOIN LATERAL (SELECT SUM(amount_eur) AS actual_eur, COUNT(*) AS actual_count FROM finance.transactions
-    WHERE estimate_line_id=l.id AND project_id=l.project_id AND voided_at IS NULL) t ON true`;
-const isManualCost = (r: ManualCostRow) => r.source === "manual" && r.source_ref_id == null && !r.is_hidden && (Number(r.cost_eur)>0 || r.version != null || Number(r.actual_count)>0 || transportEligible(r) || !!r.transport_facts?.length);
+  LEFT JOIN LATERAL (SELECT SUM(amount_eur) FILTER(WHERE voided_at IS NULL) AS actual_eur,
+    COUNT(*) FILTER(WHERE voided_at IS NULL) AS actual_count, COUNT(*) AS ever_count FROM finance.transactions
+    WHERE estimate_line_id=l.id AND project_id=l.project_id) t ON true`;
+const isManualCost = (r: ManualCostRow) => r.source === "manual" && r.source_ref_id == null && !r.is_hidden && (Number(r.cost_eur)>0 || r.version != null || Number(r.actual_count)>0 || r.has_actual_history || transportEligible(r) || !!r.transport_facts?.length);
 const estimateLineDTO = (r: ProjectEstimateLineRow): Finance.ProjectEstimateLineDTO => ({
 
   id: r.id,

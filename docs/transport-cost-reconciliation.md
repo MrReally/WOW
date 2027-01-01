@@ -2,9 +2,15 @@
 
 Candidate, not a production migration. The existing reconciliation of a saved, visible manual estimate line named/sectioned `Доставка`, `Delivery`, `Transport`, `Prevoz` or `Dostava` is extended rather than duplicated. A new fact is not a new client line, does not change the estimate price, and is not copied when a project is duplicated.
 
+## Plan-only and fact-tracked estimate rows
+
+A visible manual estimate row (including delivery or decor) with no previous reconciliation, linked expense, or trip is returned as `manualCost.status = "planned"`. Its effective cost equals the estimate; it is not a payment, does not create a transaction or a payable, and does not block automatic project settlement. Existing role-assignment and contractor-payment checks still apply independently. The ordinary startup and domain-event settlement check also picks up older awaiting projects with only untouched plan costs.
+
+To record facts, use **Добавить фактический расход**; the first post, link, or trip opts that row into tracking. The existing explicit final confirmation, no-cost confirmation, partial, covered, and reopening rules are retained. Removing or voiding the last fact, unlinking a transaction, or reopening a confirmation does not silently return a tracked row to planned. Generic expenses without a row link are not automatically guessed or matched.
+
 ## Operator flow
 
-Open the project estimate on mobile/legacy or Backoffice V2 and open **Сверить расход** under the saved delivery line. Add legs as needed (dates and directions are separate). The form defaults to a structured trip, not a cash debit. The ordinary reconciliation actions are retained for existing legacy data before any structured trip is recorded.
+Open the project estimate on mobile/legacy or Backoffice V2 and open **Добавить фактический расход** (or **Сверить расход** after tracking starts) under the saved delivery line. Add legs as needed (dates and directions are separate). The form defaults to a structured trip, not a cash debit. The ordinary reconciliation actions are retained for existing legacy data before any structured trip is recorded.
 
 * Taxi / external carrier / manual courier outside a team role: enter date, direction, native currency, fact amount and optionally payee. Select `Ещё к оплате` or link an already posted expense from this project. A debtor record is not a payment and does not touch account balances. On actual payment, link the existing matching transaction or record the newly paid amount from a same-currency account. A matching unclassified posted amount/currency in this project (including another estimate line or a payroll/provider payment) blocks a second debit or a new debt, unless the operator explicitly confirms the trip is separate. Payroll/provider payments cannot be linked as another delivery expense.
 * Own car / depreciation: enter the actual internal cost, no payee and no cash or debt. A fuel receipt already paid should be linked separately, not included twice in depreciation. Mileage estimates are not automatically carried over from the delivery calculator.
