@@ -62,6 +62,9 @@ export function ManualCostControl({line, disabled=false}:{line:Finance.ProjectEs
     setError("");setNote("");setSources([]);setAmount("");setAccountId("");setTransactionId("");setFinal(true);
     setTransportKind("taxi");setDate(belgradeDate(Date.now()));setDirection("outbound");setPayee("");setFactCurrency("RSD");setSettlement("owed");setFactId("");setSourceLineId("");setPaymentKind("link");setSeparateConfirmed(false);
     setMode(locked?"reopen":delivery?"transport_add":"post");setOpen(true);
+    // An expense may have just been registered in another tab; the cached
+    // journal must not encourage a duplicate payment during its stale window.
+    if(delivery&&confirmable){void transactions.refetch();void accounts.refetch();void estimate.refetch();}
   };
   const submit=async()=>{
     if(sending.current || !confirmable) return;
@@ -112,6 +115,8 @@ export function ManualCostControl({line, disabled=false}:{line:Finance.ProjectEs
     <Sheet open={open} title={`Расход: ${line.name}`} onClose={()=>{if(!busy)setOpen(false);}}>
       <div className="stack">
         <p>План: {money(line.costEUR)} · Фактически проведено: {money(cost.actualEUR)}</p>
+        {delivery&&<Button variant="ghost" disabled={busy||transactions.isFetching} onClick={()=>{void transactions.refetch();void accounts.refetch();void estimate.refetch();}}>Обновить журнал расходов</Button>}
+        {delivery&&transactions.error&&<p role="alert">Не удалось загрузить журнал расходов. Обновите его перед сверкой оплаты.</p>}
         {locked || cost.status==="legacy" ? <p className="card__subtitle">{labels[cost.status]}</p> : null}
         {facts.map(f=><div key={f.id} className="stack" style={{gap:3}}><strong>{kinds[f.kind]} · {f.amount} {f.currency}</strong><span className="card__subtitle">{f.date} · {directions[f.direction]}{f.payee?` · ${f.payee}`:""} · {f.linkedValid===false?"Связь изменилась — проверить":settlementLabels[f.settlement]}{f.note?` · ${f.note}`:""}</span></div>)}
         {linked.filter(t=>!facts.some(f=>f.transactionId===t.id)).map(t=><div key={t.id} className="card__subtitle">{t.amount} {t.currency} · {t.note??"Расход"}</div>)}
@@ -152,7 +157,7 @@ export function ManualCostControl({line, disabled=false}:{line:Finance.ProjectEs
         {mode==="no_cost"&&<p className="card__subtitle">Фактическая себестоимость станет 0 €. С кассы ничего не спишется.</p>}
         {mode==="link"&&<p className="card__subtitle">Деньги уже проведены. Связь не меняет остаток кассы.</p>}
         {error&&<p role="alert">{error}</p>}
-        <Button block disabled={busy||!confirmable||(mode==="post"&&(!account||!(Number(amount)>0)))||(mode==="link"&&!transactionId)||((mode==="covered"||mode==="unlink")&&!note.trim())||(mode==="covered"&&(!sources.length||Math.abs(coverageTotal-line.costEUR)>0.005))||(mode==="unlink"&&!transactionId)||(mode==="transport_add"&&(!date||(transportKind==="team_courier"?!sourceLineId:transportKind!=="own_car"&&settlement==="paid"?!transactionId:!(Number(amount)>0))||(transportKind!=="own_car"&&transportKind!=="team_courier"&&settlement==="owed"&&duplicateCandidates.length>0&&!separateConfirmed)))||(mode==="transport_pay"&&(!selectedFact||(paymentKind==="link"?!transactionId:!account||duplicateCandidates.length>0&&!separateConfirmed)))||(mode==="transport_remove"&&(!factId||!note.trim()))} onClick={()=>void submit()}>{busy?"Сохраняем…":mode==="post"?"Провести и подтвердить":mode==="link"?"Связать и подтвердить":mode==="transport_add"?"Добавить поездку":"Подтвердить"}</Button>
+        <Button block disabled={busy||!confirmable||(mode==="post"&&(!account||!(Number(amount)>0)))||(mode==="link"&&!transactionId)||((mode==="covered"||mode==="unlink")&&!note.trim())||(mode==="covered"&&(!sources.length||Math.abs(coverageTotal-line.costEUR)>0.005))||(mode==="unlink"&&!transactionId)||(mode==="transport_add"&&(!date||(transportKind==="team_courier"?!sourceLineId:transportKind!=="own_car"&&settlement==="paid"?!transactionId:!(Number(amount)>0))||(transportKind!=="own_car"&&transportKind!=="team_courier"&&(transactions.isFetching||!!transactions.error||settlement==="owed"&&duplicateCandidates.length>0&&!separateConfirmed))))||(mode==="transport_pay"&&(transactions.isFetching||!!transactions.error||!selectedFact||(paymentKind==="link"?!transactionId:!account||duplicateCandidates.length>0&&!separateConfirmed)))||(mode==="transport_remove"&&(!factId||!note.trim()))} onClick={()=>void submit()}>{busy?"Сохраняем…":mode==="post"?"Провести и подтвердить":mode==="link"?"Связать и подтвердить":mode==="transport_add"?"Добавить поездку":"Подтвердить"}</Button>
       </div>
     </Sheet>
   </div>;

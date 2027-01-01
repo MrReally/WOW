@@ -765,17 +765,17 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
           if(f.settlement==="covered") {
             const source=await one<ProjectEstimateLineRow>(client,"SELECT * FROM finance.project_estimate_lines WHERE id=$1 AND project_id=$2 AND source='labor' AND source_ref_id IS NOT NULL AND is_hidden=false AND cost_eur>0",[f.sourceLineId,projectId]);
             if(!source||await one(client,"SELECT 1 FROM finance.transport_cost_facts WHERE source_line_id=$1",[f.sourceLineId])) throw BadRequest("Выберите отдельную, ещё не связанную строку работы курьера из сметы");
-            await query(client,"INSERT INTO finance.transport_cost_facts(project_id,line_id,kind,fact_date,direction,payee,amount,currency,amount_eur,settlement,source_line_id,note) VALUES($1,$2,$3,$4,$5,$6,$7,'EUR',$7,'covered',$8,$9)",[projectId,lineId,f.kind,f.date,f.direction,f.payee?.trim()||source.name,source.cost_eur,source.id,f.note?.trim()||""]);
+            await query(client,"INSERT INTO finance.transport_cost_facts(project_id,line_id,kind,fact_date,direction,payee,amount,currency,amount_eur,settlement,source_line_id,note,id) VALUES($1,$2,$3,$4,$5,$6,$7,'EUR',$7,'covered',$8,$9,$10)",[projectId,lineId,f.kind,f.date,f.direction,f.payee?.trim()||source.name,source.cost_eur,source.id,f.note?.trim()||"",input.requestKey]);
           } else if(f.settlement==="paid") {
             const expense=await transportLink(f.transactionId);
             if(facts.some(x=>x.settlement==="owed"&&x.currency===expense.currency&&x.amount===Number(expense.amount)))throw BadRequest("Есть неоплаченная поездка с той же суммой: используйте оплату существующей поездки");
-            await query(client,"INSERT INTO finance.transport_cost_facts(project_id,line_id,kind,fact_date,direction,payee,amount,currency,amount_eur,settlement,transaction_id,note) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'paid',$10,$11)",[projectId,lineId,f.kind,f.date,f.direction,f.payee?.trim()||"",expense.amount,expense.currency,expense.amount_eur,expense.id,f.note?.trim()||""]);
+            await query(client,"INSERT INTO finance.transport_cost_facts(project_id,line_id,kind,fact_date,direction,payee,amount,currency,amount_eur,settlement,transaction_id,note,id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'paid',$10,$11,$12)",[projectId,lineId,f.kind,f.date,f.direction,f.payee?.trim()||"",expense.amount,expense.currency,expense.amount_eur,expense.id,f.note?.trim()||"",input.requestKey]);
           } else {
             if(!Number.isFinite(f.amount)||f.amount<=0||f.amount>=1e12||Math.abs(f.amount*100-Math.round(f.amount*100))>0.000001) throw BadRequest("Некорректная сумма поездки");
             const rate=await currentRate(f.currency);
             if(f.settlement==="owed"&&!f.separateConfirmed&&await duplicateCandidate(f.currency,f.amount))throw BadRequest("Найден уже проведённый расход с такой же суммой. Свяжите его либо явно подтвердите, что это другая поездка");
             if(f.amount*rate>=1e12) throw BadRequest("Некорректная сумма расхода в EUR");
-            await query(client,"INSERT INTO finance.transport_cost_facts(project_id,line_id,kind,fact_date,direction,payee,amount,currency,amount_eur,settlement,note) VALUES($1,$2,$3,$4,$5,$6,$7,$8,ROUND($7::numeric*$9::numeric,2),$10,$11)",[projectId,lineId,f.kind,f.date,f.direction,f.settlement==="internal"?"":f.payee?.trim()||"",f.amount,f.currency,rate,f.settlement,f.note?.trim()||""]);
+            await query(client,"INSERT INTO finance.transport_cost_facts(project_id,line_id,kind,fact_date,direction,payee,amount,currency,amount_eur,settlement,note,id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,ROUND($7::numeric*$9::numeric,2),$10,$11,$12)",[projectId,lineId,f.kind,f.date,f.direction,f.settlement==="internal"?"":f.payee?.trim()||"",f.amount,f.currency,rate,f.settlement,f.note?.trim()||"",input.requestKey]);
           }
         } else if(input.action==="transport_pay") {
           const f=facts.find(f=>f.id===input.factId&&f.settlement==="owed");

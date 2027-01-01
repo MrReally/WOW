@@ -51,6 +51,7 @@ describe("manual expense reconciliation",()=>{
     expect(await balance(account.id)).toBe(100);
     const owed=await reconciled(p.id,line.id,{action:"transport_add",fact:{...base,direction:"return",kind:"external_carrier",settlement:"owed",currency:"RSD",amount:1000,payee:"TEST carrier"}});
     const fact=owed.transportFacts!.find(f=>f.settlement==="owed")!;
+    expect((await pool.query("SELECT input->>'action' AS action FROM finance.manual_cost_events WHERE request_key=$1",[fact.id])).rows).toEqual([{action:"transport_add"}]);
     expect(await finance.service.listTransportDebts()).toContainEqual(expect.objectContaining({projectId:p.id,lineId:line.id,id:fact.id,payee:"TEST carrier",amount:1000,currency:"RSD"}));
     expect(owed).toMatchObject({transportNonCashEUR:15,transportOwedEUR:10,actualEUR:0});
     expect(await balance(rsd.id)).toBe(0);
