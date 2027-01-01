@@ -18,3 +18,5 @@ Release blockers:
 5. Keep isolated PGDATA files separate from source patch; do not commit them.
 
 Operator interaction: contextual “Replace device” only appears on assigned in-repair serial with active physical project linkage. Operator selects free same-model serial, reason from existing repair (editable), and explicitly confirms actual steps. It preserves stage and other serials. UI never claims steps by copying old marks. No extra controls visible in ordinary projects.
+
+1 Jan: added same real PG route and transactional regression parameterized for delivery and EJE-style rollback to prep, preserving actual issue and repair history; guarded disposable loopback test cluster 55479 confirmed 15/15 (2 PG and 13 planner). The cluster was stopped. No production connection.

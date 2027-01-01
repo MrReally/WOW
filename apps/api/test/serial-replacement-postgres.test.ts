@@ -15,7 +15,7 @@ describe.skipIf(!isolated)("repair serial direct replacement", {timeout:60000},(
   const realFetch=globalThis.fetch, token=env.auth.telegramBotToken;
   beforeAll(async()=>{env.auth.telegramBotToken="";globalThis.fetch=async()=>{throw Error("network disabled")};await runMigrations()});
   afterAll(async()=>{globalThis.fetch=realFetch;env.auth.telegramBotToken=token;await closePool()});
-  it("replaces only failed 002 with free 006 and preserves active operation, history, commercial result; failure rolls back",async()=>{
+  it.each(["delivery","prep"] as const)("replaces only failed 002 with free 006 from %s preserving operation, history, commercial result; failure rolls back",async(expectedStage)=>{
     const key=randomUUID().slice(0,8);
     const home=await equipment.createWarehouse({name:"Home "+key}), typ=await equipment.createType({name:"PAR "+key,trackingMode:"serial",reservationAssignmentMode:"planning"});
     const model=await equipment.createModel({typeId:typ.id,name:"UV "+key,unitCostEUR:5,dailyPriceEUR:10});
@@ -38,9 +38,11 @@ describe.skipIf(!isolated)("repair serial direct replacement", {timeout:60000},(
     // Old issue reversal must not turn an open repair into free stock even before the swap commits.
     await expect(wiring.operations.service.reverse(oldDoc.id,actor)).rejects.toThrow("replaced or repairing serial");
     expect(await equipment.getUnit(ids[1]!)).toMatchObject({status:"in_repair",currentProjectId:p.id});
+    // EJE rollback case: operator rolls back from delivery/pickup to prep, without pretending the repair serial returned.
+    if(expectedStage==="prep"){await projects.setOperationStage(p.id,"pickup",actor);await projects.setOperationStage(p.id,"prep",actor);}
     const stale=(await pool.query<{id:string}>("INSERT INTO projects.problems(kind,severity,title,detail,refs) VALUES('reservation_conflict','warning','synthetic stale projection','synthetic',$1) RETURNING id",[JSON.stringify({reservationId:booking.id,projectId:p.id,modelId:model.id})])).rows[0]!.id;
     const projection=async()=> (await pool.query<{resolved:boolean}>("SELECT resolved FROM projects.problems WHERE id=$1",[stale])).rows[0]!.resolved;
-    const input:Projects.ReplaceIssuedRepairInput={projectId:p.id,reservationId:booking.id,modelId:model.id,oldUnitId:ids[1]!,newUnitId:ids[5]!,requestId:randomUUID(),actorId:actor,seesAll:true,expectedStage:"delivery",expectedAssignedIds:ids.slice(0,5),reason:"does not power on",confirmed:{checked:true,packed:true,picked:true,delivered:true,mounted:false,heldInReserve:false}};
+    const input:Projects.ReplaceIssuedRepairInput={projectId:p.id,reservationId:booking.id,modelId:model.id,oldUnitId:ids[1]!,newUnitId:ids[5]!,requestId:randomUUID(),actorId:actor,seesAll:true,expectedStage,expectedAssignedIds:ids.slice(0,5),reason:"does not power on",confirmed:{checked:true,packed:true,picked:true,delivered:expectedStage==="delivery",mounted:false,heldInReserve:false}};
     const invoice=await wiring.billing.projectInvoice(p.id);
     const prior=await equipment.getUnitJournal(ids[1]!);
     const marks=await projects.listOperationUnitMarks(p.id);
@@ -72,11 +74,11 @@ describe.skipIf(!isolated)("repair serial direct replacement", {timeout:60000},(
     expect(await equipment.getUnit(ids[1]!)).toMatchObject({status:"in_repair",currentProjectId:null});
     expect(await equipment.getUnit(ids[5]!)).toMatchObject({status:"on_project",currentProjectId:p.id});
     expect((await equipment.listRepairs(ids[1]!)).map(r=>[r.id,r.status])).toEqual([[repair.id,"open"]]);
-    expect((await projects.getProject(p.id))?.operationStage).toBe("delivery");
+    expect((await projects.getProject(p.id))?.operationStage).toBe(expectedStage);
     expect((await wiring.billing.projectInvoice(p.id)).invoiceEUR).toBe(invoice.invoiceEUR);
     const afterMarks=await projects.listOperationUnitMarks(p.id);
     expect(afterMarks.filter(m=>m.unitId!==ids[5])).toEqual(marks.filter(m=>m.unitId!==ids[1]));
-    expect(afterMarks.filter(m=>m.unitId===ids[5]).map(m=>m.status).sort()).toEqual(["delivered","packed","picked","ready"]);
+    expect(afterMarks.filter(m=>m.unitId===ids[5]).map(m=>m.status).sort()).toEqual(expectedStage==="delivery"?["delivered","packed","picked","ready"]:["packed","picked","ready"]);
     const history=await equipment.getUnitJournal(ids[1]!);
     expect(history).toHaveLength(prior.length+1);
     expect(history.some(j=>j.action==="replacement_detached")).toBe(true);
