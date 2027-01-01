@@ -1,6 +1,7 @@
 import type { Projects } from "@sever/contracts";
 import { one, query, tx, type Sql } from "../../core/db.js";
 import { BadRequest, Conflict } from "../../core/errors.js";
+import { assertSiteWriteEnvironment, assertSiteWriteDatabase } from "../../core/siteWriteGate.js";
 
 interface ImportedRow { id: string; client_id: string; source_import_client_id: string | null; source_import_digest: string | null; source_import_environment: string | null }
 interface IdentityRow { identity_type: "phone" | "instagram"; client_id: string; name: string }
@@ -49,8 +50,10 @@ export const siteDraftName = (sourceImportId: string) => `Заказ с сайт
  * cannot notify anyone or trigger another module.
  */
 export async function importSiteDraft(input: Projects.ImportSiteDraftInput, displayName: string): Promise<Projects.ImportSiteDraftResult> {
+  assertSiteWriteEnvironment();
   if (!input.equipment.length) throw BadRequest("site draft requires requested equipment");
   return tx<Projects.ImportSiteDraftResult>(async client => {
+    await assertSiteWriteDatabase(client);
     // Bounded well below a worker lease, so an abandoned import cannot linger.
     await query(client, "SET LOCAL lock_timeout='5s'");
     await query(client, "SET LOCAL statement_timeout='10s'");

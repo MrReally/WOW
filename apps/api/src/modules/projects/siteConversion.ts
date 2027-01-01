@@ -2,6 +2,7 @@ import type { Projects } from "@sever/contracts";
 import type { SiteConversionBlocker, SiteConversionLineDTO, SiteConversionTarget } from "@sever/contracts/site-integration";
 import { one, query, type Sql } from "../../core/db.js";
 import { Conflict } from "../../core/errors.js";
+import { assertSiteWriteDatabase } from "../../core/siteWriteGate.js";
 
 export interface SiteConversionDraft {
   projectId: string;
@@ -39,6 +40,7 @@ const sameInstant = (value: Date | null, expected: string) => value?.getTime() =
 export function createProjectSiteConversion(deps: Dependencies) {
   /** Take the allocation locks before target-row locks: models (sorted), project, reservations. */
   async function lockWrites(sql: Sql, input: SiteConversionDraft): Promise<void> {
+    await assertSiteWriteDatabase(sql);
     await deps.lockModels(sql, input.draft.equipment.filter(row => row.targetKind === "own_model").map(row => row.targetId));
     await query(sql, "SELECT id FROM projects.projects WHERE id=$1 FOR NO KEY UPDATE", [input.projectId]);
     await query(sql, "LOCK TABLE projects.reservations IN SHARE ROW EXCLUSIVE MODE");
@@ -91,6 +93,7 @@ export function createProjectSiteConversion(deps: Dependencies) {
 
   /** Executes only a plan just rebuilt inside the same transaction. Existing domain row primitives are reused. */
   async function save(sql: Sql, input: SiteConversionDraft, prepared: SiteConversionPrepared, targets: SiteConversionTarget[], supplierCostsEUR: Record<string, number>): Promise<SiteConversionSaved> {
+    await assertSiteWriteDatabase(sql);
     if (prepared.blockers.length || prepared.lines.some(line => line.blockers.length)) throw Conflict("conversion plan is blocked");
     const rows = await query<RequestRow>(sql, "SELECT * FROM projects.requested_equipment WHERE project_id=$1 ORDER BY source_site_line_id,source_mapping_component_key", [input.projectId]);
     const result: SiteConversionSaved = { reservations: [], contractorItems: [], estimate: [] };

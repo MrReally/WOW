@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Pool } from "pg";
+import { assertSiteWriteEnvironment, assertSiteWriteDatabase } from "../../core/siteWriteGate.js";
 import type { SiteWebhookPayloadDTO } from "@sever/contracts/site-integration";
 
 const SITE_SOURCE = "sever-website";
@@ -17,10 +18,12 @@ export function createSiteIntegrationService(db: Pool) {
       return !!(await db.query("SELECT 1 FROM site_integration.inbox LIMIT 1")).rowCount;
     },
     async receiveWebhook(input: { deliveryId: string; payload: SiteWebhookPayloadDTO; rawBody: Buffer }): Promise<InboxWriteResult> {
+      assertSiteWriteEnvironment();
       const digest = createHash("sha256").update(input.rawBody).digest("hex");
       const client = await db.connect();
       try {
         await client.query("BEGIN");
+        await assertSiteWriteDatabase(client);
         const inserted = await client.query<{ id: string }>(
           `INSERT INTO site_integration.inbox
              (source, environment, external_order_id, delivery_id, raw_payload, raw_body, payload_digest)

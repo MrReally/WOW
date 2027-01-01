@@ -6,6 +6,7 @@ import type {
 } from "@sever/contracts/site-integration";
 import { BadRequest, Conflict, NotFound } from "../../core/errors.js";
 import { env } from "../../env.js";
+import { assertSiteWriteDatabase } from "../../core/siteWriteGate.js";
 import { lineId, SiteReviewError } from "./importPlan.js";
 import { SIGNED_REQUEST_COLUMNS, verifySignedOrder, type SignedRequestRow } from "./signedOrder.js";
 import { PermanentSiteWorkerError } from "./worker.js";
@@ -118,6 +119,7 @@ export function createSiteOrderReview(db: Pool, dependencies: SiteReviewDependen
     const client = await db.connect();
     try {
       await client.query("BEGIN");
+      await assertSiteWriteDatabase(client);
       const row = (await client.query<InboxRow>(`SELECT ${COLUMNS} FROM site_integration.inbox WHERE id=$1 AND ${SCOPE} FOR UPDATE`, [id])).rows[0];
       if (!row) throw NotFound("site order", id);
       if (row.version !== input.version) throw Conflict("site order changed, reload it");

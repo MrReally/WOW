@@ -85,6 +85,7 @@ export function createSiteConversion(db: Pool, deps: SiteConversionDependencies)
       return (await plan(db, row, false)).preview;
     },
     async confirm(id: string, actorId: string, input: SiteConversionConfirmInput): Promise<SiteConversionReceiptDTO> {
+      if (env.isProd) throw NotFound("site conversion", id);
       const client = await db.connect();
       try {
         await client.query("BEGIN");

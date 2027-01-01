@@ -3,6 +3,7 @@ import { Transform } from "node:stream";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { parseSiteWebhookPayload } from "@sever/contracts/site-integration";
 import { env } from "../../env.js";
+import { SiteWritesDisabledError } from "../../core/siteWriteGate.js";
 import type { createSiteIntegrationService } from "./service.js";
 
 const MAX_BODY_BYTES = 256 * 1024;
@@ -86,11 +87,12 @@ export function registerSiteIntegrationRoutes(app: FastifyInstance, service: Pic
     if (!rawBody || !validSignature(env.siteWebhook.testSecret, timestamp, rawBody, signature)) return reject(reply, 401, "invalid_webhook_signature");
     let payload;
     try { payload = parseSiteWebhookPayload(request.body); } catch { return reject(reply, 422, "invalid_webhook_payload"); }
-    if (payload.source !== "test") return reject(reply, 403, "site_webhook_environment_disabled");
+    if (payload.source !== "test" || env.isProd) return reject(reply, 403, "site_webhook_environment_disabled");
     let result;
     try {
       result = await service.receiveWebhook({ deliveryId, payload, rawBody });
-    } catch {
+    } catch (error) {
+      if (error instanceof SiteWritesDisabledError) return reject(reply, 403, "site_webhook_environment_disabled");
       return reply.code(500).send({ error: { code: "site_webhook_persistence_failed", message: "site webhook rejected" } });
     }
     if (result.outcome === "conflict") return reject(reply, 409, "duplicate_payload_conflict");

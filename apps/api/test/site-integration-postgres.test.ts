@@ -275,10 +275,11 @@ describe.sequential("R2 webhook PostgreSQL invariants", () => {
     await Promise.all([service.receiveWebhook({ deliveryId: "r2-test", payload: base, rawBody: Buffer.from(JSON.stringify(base)) }), service.receiveWebhook({ deliveryId: "r2-live", payload: { ...base, source: "live" }, rawBody: Buffer.from(JSON.stringify({ ...base, source: "live" })) })]);
     expect(Number((await pool.query("SELECT count(*) FROM site_integration.inbox WHERE source='sever-website' AND external_order_id=$1", [id])).rows[0]!.count)).toBe(2);
     const queries: string[] = [];
-    const failing = createSiteIntegrationService({ connect: async () => ({ query: async (sql: string) => { queries.push(sql); if (sql.startsWith("INSERT")) throw new Error("insert failed"); return { rowCount: 0, rows: [] }; }, release: () => undefined }) } as never);
+    const failing = createSiteIntegrationService({ connect: async () => ({ query: async (sql: string) => { queries.push(sql); if (sql === "SELECT current_database() AS name") return { rowCount: 1, rows: [{name:"sever_test"}] }; if (sql.startsWith("INSERT")) throw new Error("insert failed"); return { rowCount: 0, rows: [] }; }, release: () => undefined }) } as never);
     await expect(failing.receiveWebhook({ deliveryId: "r2-failure", payload: base, rawBody: Buffer.from("{}") })).rejects.toThrow("insert failed");
-    expect(queries).toEqual(["BEGIN", expect.stringContaining("INSERT INTO site_integration.inbox"), "ROLLBACK"]);
+    expect(queries).toEqual(["BEGIN", "SELECT current_database() AS name", expect.stringContaining("INSERT INTO site_integration.inbox"), "ROLLBACK"]);
     const commitFailing = createSiteIntegrationService({ connect: async () => ({ query: async (sql: string) => {
+      if (sql === "SELECT current_database() AS name") return { rowCount: 1, rows: [{name:"sever_test"}] };
       if (sql === "COMMIT") throw new Error("commit failed");
       if (sql.startsWith("INSERT")) return { rowCount: 1, rows: [{ id: "uncommitted" }] };
       return { rowCount: 0, rows: [] };

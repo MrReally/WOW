@@ -1,4 +1,5 @@
 import type { Pool, PoolClient } from "pg";
+import { assertSiteWriteEnvironment } from "../../core/siteWriteGate.js";
 import { z } from "zod";
 
 const uuid = z.string().uuid();
@@ -85,6 +86,7 @@ async function assertTestDatabase(client: PoolClient): Promise<void> {
  * existing but different version is a diagnostic conflict requiring review.
  */
 export async function importApprovedSiteMappings(db: Pool, value: unknown): Promise<ApprovedMappingImportResult> {
+  assertSiteWriteEnvironment();
   const document = parseApprovedSiteMappingDocument(value);
   const client = await db.connect();
   try {

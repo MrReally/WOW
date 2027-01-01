@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Pool, QueryResultRow } from "pg";
+import { assertSiteWriteDatabase } from "../../core/siteWriteGate.js";
 import { parseSiteWebhookPayload, type SiteInboxDTO, type SiteReviewReason } from "@sever/contracts/site-integration";
 import { buildSiteImportPlan, loadPublishedMappings, SiteReviewError } from "./importPlan.js";
 
@@ -173,6 +174,7 @@ export function createLeasedInboxWorker(
   }
 
   async function processOne(): Promise<SiteWorkerResult> {
+    await assertSiteWriteDatabase(db);
     await guard();
     const inbox = await claim();
     if (!inbox) return "idle";

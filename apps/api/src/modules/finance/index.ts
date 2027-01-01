@@ -1,6 +1,7 @@
 import type { AuthContext, Finance } from "@sever/contracts";
 import { one, query, type Sql } from "../../core/db.js";
 import { Conflict } from "../../core/errors.js";
+import { assertSiteWriteDatabase } from "../../core/siteWriteGate.js";
 import type { EventBus } from "../../core/eventBus.js";
 import type { SeverModule } from "../../core/module.js";
 import { financeMigration } from "./migration.js";
@@ -68,6 +69,7 @@ export async function siteEstimateIsEmpty(client: Sql, projectId: string, lock =
     UNION ALL SELECT 1 FROM finance.transport_cost_facts WHERE project_id=$1 LIMIT 1`, [projectId]));
 }
 export async function writeSiteEstimate(client: Sql, projectId: string, lines: { source: "equipment" | "contractor"; sourceRefId: string; name: string; qty: number; priceEUR: number; costEUR: number }[], discountEUR: number, expectedTotalCents: number) {
+  await assertSiteWriteDatabase(client);
   if (!await siteEstimateIsEmpty(client, projectId, true)) throw Conflict("project finances changed");
   const cents = (amount: number) => Math.round(amount * 100);
   if (!Number.isSafeInteger(expectedTotalCents) || lines.reduce((sum, line) => sum + cents(line.priceEUR), 0) - cents(discountEUR) !== expectedTotalCents) throw Conflict("site estimate total mismatch");
