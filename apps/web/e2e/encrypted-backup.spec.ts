@@ -19,7 +19,7 @@ test("authorized settings downloads ciphertext only, rejecting invalid recipient
     if (path === "/api/app-settings/date-time") return route.fulfill({json:{dateFormat:"DD.MM.YYYY",timeFormat:"24h"}});
     return route.fulfill({json:[]});
   });
-  await page.goto("/backoffice-v2/settings",{waitUntil:"domcontentloaded",timeout:90000});
+  await page.goto((page.viewportSize()?.width ?? 1440) < 1200 ? "/settings" : "/backoffice-v2/settings",{waitUntil:"domcontentloaded",timeout:90000});
   await page.getByRole("button",{name:"Данные",exact:true}).click();
   const keyInput = page.getByLabel("Открытый ключ для резервной копии");
   const button = page.getByRole("button",{name:"Скачать зашифрованную копию"});
