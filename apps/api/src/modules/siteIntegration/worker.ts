@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Pool, QueryResultRow } from "pg";
-import { assertSiteWriteDatabase } from "../../core/siteWriteGate.js";
+import { assertSiteWriteEnvironment, assertSiteWriteDatabase } from "../../core/siteWriteGate.js";
 import { parseSiteWebhookPayload, type SiteInboxDTO, type SiteReviewReason } from "@sever/contracts/site-integration";
 import { buildSiteImportPlan, loadPublishedMappings, SiteReviewError } from "./importPlan.js";
 
@@ -121,6 +121,7 @@ export function createLeasedInboxWorker(
     const token = randomUUID();
     try {
       await client.query("BEGIN");
+      await assertSiteWriteDatabase(client);
       // A short transaction locks one eligible row; the phase runs after COMMIT.
       const result = await client.query<ClaimedInbox>(
         `WITH candidate AS (
@@ -174,7 +175,7 @@ export function createLeasedInboxWorker(
   }
 
   async function processOne(): Promise<SiteWorkerResult> {
-    await assertSiteWriteDatabase(db);
+    assertSiteWriteEnvironment();
     await guard();
     const inbox = await claim();
     if (!inbox) return "idle";

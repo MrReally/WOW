@@ -76,4 +76,12 @@ it("checks actual connection identity for webhook and worker when node environme
   const stamp=String(Math.floor(Date.now()/1000)), old=env.siteWebhook.testSecret;env.siteWebhook.testSecret="synthetic-dark-key";
   try{const res=await app.inject({method:"POST",url:"/api/integrations/site/webhook",payload:rawBody,headers:{"content-type":"application/json","x-sever-event":"order.created","x-sever-delivery":randomUUID(),"x-sever-timestamp":stamp,"x-sever-signature":"sha256="+createHmac("sha256",env.siteWebhook.testSecret).update(stamp).update(".").update(rawBody).digest("hex")}});expect(res.statusCode).toBe(403);expect(res.json().error.code).toBe("site_webhook_environment_disabled");}
   finally{env.siteWebhook.testSecret=old;await app.close();}
+  // A failed identity query must stop before claim/insert, not fall back to the configured URL.
+  const uncertainQueries:string[]=[];
+  const uncertainQuery=async(sql:string)=>{uncertainQueries.push(sql);if(sql==="SELECT current_database() AS name")throw new Error("identity unavailable");return {rowCount:0,rows:[]};};
+  const uncertain={query:uncertainQuery,connect:async()=>({query:uncertainQuery,release:()=>undefined})} as never;
+  await expect(createSiteIntegrationWorker(uncertain,handler).processOne()).rejects.toThrow("identity unavailable");
+  await expect(createSiteIntegrationService(uncertain).receiveWebhook({deliveryId:randomUUID(),payload,rawBody})).rejects.toThrow("identity unavailable");
+  expect(uncertainQueries).toEqual(["BEGIN","SELECT current_database() AS name","ROLLBACK","BEGIN","SELECT current_database() AS name","ROLLBACK"]);
+  expect(handler.preflight).not.toHaveBeenCalled();
 });
