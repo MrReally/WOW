@@ -109,6 +109,21 @@ describe("manual expense reconciliation",()=>{
     defaultPermissions();
     expect((await app.inject({method:"GET",url:"/api/finance/transport-debts"})).statusCode).toBe(200);
   });
+  it("warns about a same-amount team payment instead of silently recording another courier debt",async()=>{
+    defaultPermissions();
+    const {p,account,line}=await createProject("transport existing payroll");
+    const role=await projects.service.createProjectRole({projectId:p.id,title:"Courier",requiredCount:1,rateEUR:15});
+    const techRole=(await people.service.getRoleByName("Монтажник"))!;
+    const tech=(await people.service.create({displayName:"TEST "+randomUUID(),roleId:techRole.id,telegramId:"tg-"+randomUUID()})).user;
+    const assignment=await projects.service.addAssignment({projectId:p.id,roleId:role.id,userId:tech.id});
+    const payroll=await finance.service.createTransaction({accountId:account.id,projectId:p.id,assignmentId:assignment.id,kind:"expense",category:"salary",amount:15,currency:"EUR"});
+    const latest=await getLine(p.id,line.id);
+    const common={kind:"manual_courier" as const,date:"2027-01-01",direction:"outbound" as const};
+    expect((await post(p.id,line.id,body(latest,{action:"transport_add",fact:{...common,settlement:"paid",transactionId:payroll.id}}))).statusCode).toBe(400);
+    expect((await post(p.id,line.id,body(latest,{action:"transport_add",fact:{...common,settlement:"owed",amount:15,currency:"EUR"}}))).statusCode).toBe(400);
+    expect(await reconciled(p.id,line.id,{action:"transport_add",fact:{...common,settlement:"owed",amount:15,currency:"EUR",separateConfirmed:true,note:"Separate external journey"}})).toMatchObject({transportOwedEUR:15,actualEUR:0});
+    expect(await balance(account.id)).toBe(-15);
+  });
   it("a quote and close never debit cash; partial and final replace plan, retries, currency and audit",async()=>{
     defaultPermissions();
     const {p,account,line}=await createProject("manual");
