@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { People, Finance, AppSettings } from "@sever/contracts";
 import { api, authenticatedFetch } from "../../lib/api.ts";
+import { encryptBackup, importBackupRecipient } from "./encryptedBackup.ts";
 
 export interface BackupStatus {
   available: boolean;
@@ -145,6 +146,19 @@ export function useCreateBackup() {
   });
 }
 
+export function useCreateEncryptedBackup() {
+  return useMutation({
+    mutationFn: async (publicKey: string) => {
+      // Validate the public recipient before requesting any production data.
+      const recipient = await importBackupRecipient(publicKey);
+      const response = await authenticatedFetch("/api/admin/backup", { cache: "no-store" });
+      const encrypted = await encryptBackup(await response.arrayBuffer(), recipient);
+      return { blob: new Blob([encrypted], { type: "application/octet-stream" }), filename: downloadFilename(response.headers.get("content-disposition")) + ".severbk" };
+    },
+    meta: { successMessage: "Зашифрованная резервная копия создана" },
+    gcTime: 0,
+  });
+}
 export function useSendBackupToTelegram() {
   return useMutation({
     mutationFn: () => api.post<{ sent: true; filename: string; size: number }>("/api/admin/backup/telegram", {}),
