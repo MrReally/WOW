@@ -88,7 +88,9 @@ export function workspacesFor(can: Can): Workspace[] {
 }
 
 export function currentWorkspace(pathname: string): Workspace {
-  const match = WORKSPACES.find((w) => pathname === w.route || pathname.startsWith(w.route + "/"));
+  // Site orders belong to Planning: they are opened from the project list.
+  const path = /^\/site-orders(\/|$)/.test(pathname) ? "/projects" : pathname;
+  const match = WORKSPACES.find((w) => path === w.route || path.startsWith(w.route + "/"));
   return match ?? WORKSPACES[0]!;
 }
 

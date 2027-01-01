@@ -7,6 +7,8 @@ export const SITE_IMPORT_STATUSES = [
   "received",
   "processing",
   "needs_review",
+  /** R3 preflight completed; R4 is the only phase allowed to import business objects. */
+  "ready_for_import",
   "imported",
   "failed",
   "retryable_failure",
@@ -25,7 +27,11 @@ export type SiteReviewReason =
   | "invalid_quote"
   | "invalid_payload"
   | "duplicate_payload_conflict"
-  | "manual_review_required";
+  | "manual_review_required"
+  /** Contact data matches existing clients inconsistently; never resolved by guessing. */
+  | "ambiguous_contact_identity"
+  /** An approved mapping points to a missing or archived catalog entry. */
+  | "unavailable_product_target";
 
 export interface SiteOrderIdentity {
   source: string;
@@ -131,6 +137,8 @@ export interface SiteWebhookPayloadDTO {
   event: "order.created";
   createdAt: ISODateTime;
   source: "test" | "live";
+  /** Explicit actual website pricing variant; accepted only by isolated staging. */
+  quoteRule?: "sever_checkout_v1";
   lang: "sr" | "ru" | "en";
   items: Array<{ id: string; name: { sr: string; ru: string; en: string }; qty: number; pricePerDay: number }>;
   rental: { start: string; end: string; pickupTime: string; returnTime: string; days: number; discountPercent: number };
@@ -180,6 +188,89 @@ export function parseSiteWebhookPayload(value: unknown): SiteWebhookPayloadDTO {
     customer: { name: contact("name"), telegram: contact("telegram"), phone: contact("phone"), instagram: contact("instagram"), other: contact("other"), preferred: customer.preferred as Array<"call" | "whatsapp" | "viber" | "other"> },
     ...body,
   };
+}
+
+// ── Site order review (R5) ───────────────────────────────────────────────────
+
+export const SITE_ORDER_LIST_STATES = ["attention", "waiting", "imported", "dismissed"] as const;
+/** attention: a person has to look; waiting: the workers will continue on their own. */
+export type SiteOrderListState = (typeof SITE_ORDER_LIST_STATES)[number];
+
+export interface SiteOrderSummaryDTO {
+  /** False outside the isolated test database: the queue does not exist there. */
+  enabled: boolean;
+  needsAttention: number;
+}
+
+export interface SiteOrderListItemDTO {
+  id: ID;
+  externalOrderId: string;
+  state: SiteOrderListState;
+  status: SiteImportStatus;
+  /** Stable diagnostic code, never an internal error message. */
+  code: string | null;
+  /** Read from the verified signed request; null when it is missing or damaged. */
+  summary: { customerName: string; itemCount: number; rentalStart: string; rentalEnd: string } | null;
+  projectId: ID | null;
+  receivedAt: ISODateTime;
+}
+
+export interface SiteOrderPageDTO { items: SiteOrderListItemDTO[]; nextCursor: ID | null }
+
+/** The site's own calculation exactly as signed: neither an estimate nor an invoice. */
+export interface SiteOrderQuoteDTO {
+  currency: "EUR";
+  /** One priced line per ordered site product, even when it maps to several models. */
+  lines: { lineId: string; name: { sr: string; ru: string; en: string }; quantity: number; unitDailyPrice: number }[];
+  perDay: number;
+  rentalDays: number;
+  discountPercent: number;
+  /** Advertised percentage may describe a fractional-day rule rather than exact percent math. */
+  quoteRule?: "sever_checkout_v1";
+  total: number;
+  /** True: read from the immutable snapshot frozen for import. False: signed by the site, not checked by SEVER. */
+  verified: boolean;
+}
+
+export interface SiteOrderRequestedItemDTO {
+  id: ID;
+  lineId: string;
+  targetKind: "own_model" | "contractor_catalog";
+  name: string | null;
+  contractorName: string | null;
+  siteQuantity: number;
+  requestedQuantity: number;
+}
+
+/** Customer data read from the signed request, not from any later copy. */
+export interface SiteOrderSourceDTO {
+  createdAt: ISODateTime;
+  lang: "sr" | "ru" | "en";
+  customer: SiteWebhookPayloadDTO["customer"];
+  delivery: SiteWebhookPayloadDTO["delivery"];
+  rental: { start: string; end: string; pickupTime: string; returnTime: string; days: number };
+  items: { lineId: string; name: { sr: string; ru: string; en: string }; quantity: number }[];
+}
+
+export interface SiteOrderDetailDTO {
+  id: ID;
+  externalOrderId: string;
+  state: SiteOrderListState;
+  status: SiteImportStatus;
+  receivedAt: ISODateTime;
+  projectId: ID | null;
+  /** Null when the signed request is missing or damaged. */
+  source: SiteOrderSourceDTO | null;
+  quote: SiteOrderQuoteDTO | null;
+  /** The caller lacks finance.view; quote is null for that reason. */
+  quoteHidden: boolean;
+  /** Only an authorized manager can start the separately gated manual conversion. */
+  conversion?: { canPrepare: boolean; converted: boolean };
+  requestedEquipment: SiteOrderRequestedItemDTO[];
+  review: { code: string | null; reasons: SiteReviewReason[]; canRetry: boolean; canDismiss: boolean };
+  history: { action: "retry" | "dismiss"; at: ISODateTime; reason: string | null }[];
+  /** Opaque; send it back unchanged with an action. */
+  version: string;
 }
 
 export interface ClientContactIdentityDTO {
@@ -232,4 +323,55 @@ export function normalizePhoneIdentity(value: string): string | null {
   const normalized = value.trim().replace(/[\s().-]/g, "");
   if (!/^\+?[1-9]\d{6,14}$/.test(normalized)) return null;
   return normalized.startsWith("+") ? normalized : `+${normalized}`;
+}
+
+/** Manual conversion is an explicit manager decision, never the import worker. */
+export type SiteConversionBlocker = "project_changed" | "client_binding_changed" | "existing_work" | "request_changed" | "target_unavailable" | "invalid_quantity" | "stock_shortage" | "supplier_limit" | "finance_exists" | "already_converted";
+export interface SiteConversionTarget {
+  targetKind: "own_model" | "contractor_catalog";
+  targetId: ID;
+  contractorId: ID | null;
+  name: string;
+  /** Catalog maximum is not a supplier promise. */
+  maxQty: number | null;
+  availableQty: number | null;
+  referenceCostEUR: number | null;
+  warehouseId: ID | null;
+}
+export interface SiteConversionLineDTO {
+  requestId: ID;
+  siteLineId: string;
+  targetKind: "own_model" | "contractor_catalog";
+  name: string | null;
+  quantity: number;
+  freeQuantity: number | null;
+  /** One component receives the signed commercial amount; other bundle components have zero sale. */
+  priceEUR: number;
+  supplierReferenceEUR: number | null;
+  blockers: SiteConversionBlocker[];
+}
+export interface SiteConversionPreviewDTO {
+  version: string;
+  fingerprint: string;
+  projectId: ID;
+  startsAt: ISODateTime;
+  endsAt: ISODateTime;
+  lines: SiteConversionLineDTO[];
+  quoteTotalEUR: number;
+  blockers: SiteConversionBlocker[];
+  canConvert: boolean;
+}
+export interface SiteConversionConfirmInput {
+  version: string;
+  fingerprint: string;
+  /** Actual supplier TOTAL for each contractor component, not a catalog rate. No order is marked booked. */
+  supplierCostsEUR: Record<ID, number>;
+  acknowledgeSupplierPlanning: boolean;
+}
+export interface SiteConversionReceiptDTO {
+  projectId: ID;
+  convertedAt: ISODateTime;
+  reservations: ID[];
+  contractorItems: ID[];
+  quoteTotalEUR: number;
 }

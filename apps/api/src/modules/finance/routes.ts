@@ -159,7 +159,7 @@ export function registerFinanceRoutes(
   app: FastifyInstance,
   ctx: RouteContext,
   service: Finance.FinanceService,
-  authorizeProject?: (auth: AuthContext, projectId: string) => Promise<void>
+  authorizeProject?: (auth: AuthContext, projectId: string) => Promise<void>, excludedSiteFinanceProjects?: (auth: AuthContext) => Promise<string[]>, excludedSiteTransportProjects?: (auth: AuthContext) => Promise<string[]>
 ): void {
   // ── FX (admin only) ──
   app.get("/api/finance/fx", async (req) => {
@@ -225,7 +225,7 @@ export function registerFinanceRoutes(
       const filter = z.object({ projectId: z.string().uuid().optional(), unitId: z.string().uuid().optional(), includeVoided: z.enum(["true", "false"]).optional() }).parse(req.query);
       if (!fullRead(auth) && !filter.projectId) throw BadRequest("для просмотра операций укажите проект");
       if (filter.projectId) await authorizeProject?.(auth, filter.projectId);
-      const rows = await service.listTransactions({ ...filter, includeVoided: filter.includeVoided === "true" });
+      const rows = await service.listTransactions({ ...filter, includeVoided: filter.includeVoided === "true", excludedProjectIds: await excludedSiteFinanceProjects?.(auth) });
       if (fullRead(auth)) return rows;
       const payroll = auth.permissions.some(p => p === "operations.payroll.view" || p === "operations.payroll.manage");
       const client = auth.permissions.some(p => p === "operations.finance.view" || p === "operations.finance.manage");
@@ -239,7 +239,7 @@ export function registerFinanceRoutes(
     requirePermission(auth, "finance.view", "finance.manage");
     const filter = z.object({ limit: z.coerce.number().int().min(1).max(100).default(30), cursor: z.string().uuid().optional(), accountId: z.string().uuid().optional(), from: z.string().datetime({offset:true}).optional(), to: z.string().datetime({offset:true}).optional(), includeVoided: z.enum(["true","false"]).optional(), q: z.string().trim().max(200).optional() }).parse(req.query);
     if (filter.from && filter.to && Date.parse(filter.from) >= Date.parse(filter.to)) throw BadRequest("неверный период");
-    return service.listTransactionsPage({ ...filter, includeVoided: filter.includeVoided === "true" });
+    return service.listTransactionsPage({ ...filter, includeVoided: filter.includeVoided === "true", excludedProjectIds: await excludedSiteFinanceProjects?.(auth) });
   });
   app.post("/api/finance/transactions", async (req) => {
     const auth = await ctx.auth(req);
@@ -286,17 +286,18 @@ export function registerFinanceRoutes(
     const auth = await ctx.auth(req);
     requirePermission(auth, "finance.view", "finance.manage");
     const query = z.object({ from: z.string().datetime({ offset: true }), to: z.string().datetime({ offset: true }), bucket: z.enum(["day", "week", "month"]).default("day") }).parse(req.query);
-    return service.profitSeries(query);
+    return service.profitSeries({...query, excludedProjectIds: await excludedSiteFinanceProjects?.(auth)});
   });
   app.get("/api/finance/debts", async (req) => {
     const auth = await ctx.auth(req);
     requirePermission(auth, "finance.view", "finance.manage");
-    return service.outstandingDebts();
+    const skip=await excludedSiteFinanceProjects?.(auth)??[]; return (await service.outstandingDebts()).filter(row=>!skip.includes(row.projectId));
   });
   app.get("/api/finance/transport-debts", async (req) => {
     const auth=await ctx.auth(req);
     requirePermission(auth,"finance.view","finance.manage");
-    return service.listTransportDebts();
+    const hidden = new Set(await excludedSiteTransportProjects?.(auth) ?? []);
+    return (await service.listTransportDebts()).filter(row => !hidden.has(row.projectId));
   });
   app.get<{ Params: { id: string } }>("/api/projects/:id/estimate-lines", async (req) => {
     const auth = await ctx.auth(req);

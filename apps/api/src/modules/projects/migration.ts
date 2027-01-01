@@ -432,6 +432,17 @@ ALTER TABLE projects.projects ADD CONSTRAINT projects_source_import_environment_
   CHECK (source_import_environment IS NULL OR source_import_environment IN ('test','live'));
 CREATE UNIQUE INDEX IF NOT EXISTS projects_one_project_per_source_import
   ON projects.projects(source_import_id) WHERE source_import_id IS NOT NULL;
+-- Digest of the frozen order: a replay must describe the same draft.
+ALTER TABLE projects.projects ADD COLUMN IF NOT EXISTS source_import_digest text;
+-- Original client association is recorded at import, never inferred from a later reassignment.
+-- Older drafts with no original binding stay unconvertible until an explicit identity review.
+ALTER TABLE projects.projects ADD COLUMN IF NOT EXISTS source_import_client_id uuid;
+CREATE OR REPLACE FUNCTION projects.reject_site_client_binding_mutation() RETURNS trigger AS $$
+BEGIN RAISE EXCEPTION 'site import client binding is immutable'; END; $$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS projects_site_client_binding_immutable ON projects.projects;
+CREATE TRIGGER projects_site_client_binding_immutable BEFORE UPDATE ON projects.projects
+  FOR EACH ROW WHEN (OLD.source_import_client_id IS NOT NULL AND OLD.source_import_client_id IS DISTINCT FROM NEW.source_import_client_id)
+  EXECUTE FUNCTION projects.reject_site_client_binding_mutation();
 
 -- The legacy contacts field remains untouched for existing clients. Structured identities are
 -- an additive exact-match index for future imports only.
@@ -445,6 +456,20 @@ CREATE TABLE IF NOT EXISTS projects.client_contact_identities (
   UNIQUE(identity_type, normalized_value)
 );
 CREATE INDEX IF NOT EXISTS client_contact_identities_client_idx ON projects.client_contact_identities(client_id);
+-- Site provenance is written only by the guarded importer for new clients.
+-- Existing imports may contain historical names and need separately reviewed repair.
+-- The legacy structured contact identity table is site-import-only: the ordinary
+-- client creation and editing paths never wrote it. Same timestamp detects an
+-- importer-created client even if its original project was deleted.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='projects' AND table_name='clients' AND column_name='site_origin') THEN
+    IF EXISTS (SELECT 1 FROM projects.projects WHERE source_import_id IS NOT NULL)
+       OR EXISTS (SELECT 1 FROM projects.client_contact_identities i JOIN projects.clients c ON c.id=i.client_id AND i.created_at=c.created_at) THEN
+      RAISE EXCEPTION 'site_origin upgrade blocked: historical site provenance requires separately approved review';
+    END IF;
+    ALTER TABLE projects.clients ADD COLUMN site_origin boolean NOT NULL DEFAULT false;
+  END IF;
+END $$;
 CREATE INDEX IF NOT EXISTS client_contact_identities_exact_lookup_idx
   ON projects.client_contact_identities(identity_type, normalized_value);
 

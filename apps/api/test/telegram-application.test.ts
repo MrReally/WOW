@@ -27,6 +27,7 @@ describe("Telegram crew application", () => {
     const projects = {
       listProjectsForUser: vi.fn().mockResolvedValue([project]),
       listProjects: vi.fn().mockResolvedValue([project]),
+      hiddenSiteProjectIds: vi.fn().mockResolvedValue([]),
       listClients: vi.fn().mockResolvedValue([{ id: project.clientId, name: "Acme", contacts: null, createdAt: "2026-01-01T00:00:00.000Z" }]),
       setStatus: vi.fn().mockResolvedValue({ ...project, status: "in_progress" }),
       setOperationStage: vi.fn(),

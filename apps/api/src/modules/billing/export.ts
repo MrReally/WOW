@@ -177,7 +177,7 @@ function movementWarehouses(
  * position rows; cash movements stay on transaction rows so neither is hidden
  * and linked payouts are not counted twice as project costs.
  */
-export async function createFullExportCsv(deps: ExportDeps, canViewProjectNotes: boolean): Promise<string> {
+export async function createFullExportCsv(deps: ExportDeps, canViewProjectNotes: boolean, excludedProjectIds: string[] = []): Promise<string> {
   const [projects, clients, venues, models, types, units, warehouses, contractors, people, accounts, fxRates] = await Promise.all([
     deps.projects.listProjects(),
     deps.projects.listClients(),
@@ -203,7 +203,7 @@ export async function createFullExportCsv(deps: ExportDeps, canViewProjectNotes:
   const rsdRateToEUR = fxRates.find((rate) => rate.currency === "RSD")?.rateToEUR ?? 0;
   const rows: ExportRow[] = [];
 
-  for (const project of projects) {
+  for (const project of projects.filter(project => !excludedProjectIds.includes(project.id))) {
     const [reservations, assignments, roles, contractorItems, estimateLines, estimateSettings, transactions, journal, invoiceVersions, exclusions] = await Promise.all([
       deps.projects.listReservations(project.id),
       deps.projects.listAssignments(project.id),
@@ -235,7 +235,7 @@ export async function createFullExportCsv(deps: ExportDeps, canViewProjectNotes:
       return [item.id, saved?.hidden ? { ...economics, revenue: 0, cost: 0 } : economics] as const;
     }));
     const contractorItemsByContractor = new Map<string, Projects.ContractorItemDTO[]>();
-    for (const item of contractorItems) contractorItemsByContractor.set(item.contractorId, [...(contractorItemsByContractor.get(item.contractorId) ?? []), item]);
+    for (const item of contractorItems) if (!item.sitePlanningOnly) contractorItemsByContractor.set(item.contractorId, [...(contractorItemsByContractor.get(item.contractorId) ?? []), item]);
     const allocatedContractorPayments = new Map<string, number>();
     for (const [contractorId, items] of contractorItemsByContractor) {
       const ledgerPaid = round2(liveTransactions.filter((transaction) => transaction.kind === "expense" && transaction.contractorId === contractorId)
@@ -337,10 +337,10 @@ export async function createFullExportCsv(deps: ExportDeps, canViewProjectNotes:
           "Цена за единицу, EUR": saved ? (saved.qty ? round2(saved.priceEUR / saved.qty) : saved.priceEUR) : item.priceEUR,
           "Траты записи, EUR": economics.cost,
           "Сколько оплачено реально, EUR": round2(paid + legacyPaid),
-          "Остаток к оплате, EUR": Math.max(0, round2(economics.cost - paid - legacyPaid)),
+          "Остаток к оплате, EUR": item.sitePlanningOnly ? 0 : Math.max(0, round2(economics.cost - paid - legacyPaid)),
           "Подрядчик ID": item.contractorId,
           "Подрядчик": contractorById.get(item.contractorId)?.name ?? item.contractorId,
-          "Подтверждено у подрядчика (да/нет)": item.booked,
+          "Подтверждено у подрядчика (да/нет)": item.booked && !item.sitePlanningOnly,
           "Дата оплаты подрядчику": item.paidAt,
           "Дата возврата подрядчику": item.returnedAt,
           "Резерв (да/нет)": false,

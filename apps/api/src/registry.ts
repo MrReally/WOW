@@ -10,9 +10,9 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 
 import { createPeopleModule } from "./modules/people/index.js";
-import { createEquipmentModule } from "./modules/equipment/index.js";
+import { createEquipmentModule, siteOwnTargets, siteContractorIds } from "./modules/equipment/index.js";
 import { createProjectsModule } from "./modules/projects/index.js";
-import { createFinanceModule, syncContractorEstimate } from "./modules/finance/index.js";
+import { hasSupplierPayment, createFinanceModule, syncContractorEstimate, siteEstimateIsEmpty, writeSiteEstimate } from "./modules/finance/index.js";
 import { createVenuesModule } from "./modules/venues/index.js";
 import { createPlansModule } from "./modules/plans/index.js";
 import { createNotificationsModule } from "./modules/notifications/index.js";
@@ -21,10 +21,11 @@ import { createOperationsModule } from "./modules/operations/index.js";
 import { createAuditModule } from "./modules/audit/index.js";
 import { createTransportModule } from "./modules/transport/index.js";
 import { createAppSettingsModule } from "./modules/appSettings/index.js";
-import { createContractorsModule } from "./modules/contractors/index.js";
+import { createContractorsModule, siteContractorTargets } from "./modules/contractors/index.js";
 import { createSuppliesModule } from "./modules/supplies/index.js";
 import { createSiteIntegrationModule } from "./modules/siteIntegration/index.js";
-import { createApexService } from "./modules/apex/service.js";
+import { createApexService, type ApexDeps } from "./modules/apex/service.js";
+import { forSiteViewer, registerSiteProjectGuard } from "./siteProjectGuard.js";
 import { registerApexRoutes } from "./modules/apex/routes.js";
 import { createBillingService } from "./modules/billing/service.js";
 import { registerBillingRoutes } from "./modules/billing/routes.js";
@@ -32,7 +33,7 @@ import { editTelegramMessage, sendTelegramDocument, sendTelegramMessage, sendTel
 import { formatDateTimeValue, formatDateValue, projectRentalDays, type AuthContext, type Notifications, type People, type Projects } from "@sever/contracts";
 import type { DomainEvent } from "./core/eventBus.js";
 import { BadRequest, Forbidden, NotFound } from "./core/errors.js";
-import { requirePermission } from "./core/auth.js";
+import { projectViewer, requirePermission } from "./core/auth.js";
 import { issuedElsewhere } from "./core/issuedElsewhere.js";
 
 export function createModules(bus: EventBus = new EventBus()) {
@@ -52,20 +53,31 @@ export function createModules(bus: EventBus = new EventBus()) {
     async (venueId) => venueId ? (await venues.service.get(venueId))?.name ?? null : null,
     async (ids) => (await contractors.service.listEquipment()).filter(item=>ids.includes(item.id)).map(item=>({id:item.id,maxQty:item.maxQty,note:item.note})),
     equipment.service,
-    syncContractorEstimate,
+    syncContractorEstimate, hasSupplierPayment,
   );
   bus.on("app_settings.project_name_template.updated", async () => projects.service.refreshProjectNames());
   const authorizeFinanceProject = async (auth: AuthContext, projectId: string) => {
     if (!await projects.service.getProject(projectId)) throw NotFound("project", projectId);
+    // Transactions are addressed by their own ID, so the site rule is applied here as well.
+    if ((await projects.service.hiddenSiteProjectIds(projectViewer(auth.userId, auth.permissions), projectId)).length) throw NotFound("project", projectId);
+    if (!auth.permissions.includes("finance.view") && (await projects.service.siteConvertedProjectIds([projectId])).length) throw Forbidden("site project finance requires finance.view");
     if (auth.permissions.some(p => p === "finance.view" || p === "finance.manage" || p === "projects.manage") || auth.operationsShowAllProjects) return;
     const assignments = await projects.service.listAssignments(projectId);
     if (!assignments.some(a => a.userId === auth.userId && (a.status === "added" || a.status === "accepted"))) throw Forbidden("Нет доступа к финансам этого проекта");
   };
+  const validateSupplier = async (input: import("@sever/contracts").Finance.CreateTransactionInput) => {
+    if (input.contractorId) {
+      const items = (await projects.service.listContractorItems(input.projectId!)).filter(item => item.contractorId === input.contractorId);
+      if (!items.length) throw BadRequest("подрядчик не имеет позиций в проекте");
+      if (input.kind === "expense" && items.every(item => item.sitePlanningOnly)) throw BadRequest("Заказ подрядчика с сайта пока только в плане. Сначала подтвердите бронирование.");
+    }
+  };
+  const excludedSiteFinanceProjects = (auth: AuthContext) => auth.permissions.includes("finance.view") ? Promise.resolve([]) : projects.service.siteConvertedProjectIds();
   const finance = createFinanceModule(pool, bus, async (input) => {
     if (input.projectId && !await projects.service.getProject(input.projectId)) throw NotFound("project", input.projectId);
     if (input.unitId && !await equipment.service.getUnit(input.unitId)) throw NotFound("unit", input.unitId);
     if (input.assignmentId && !(await projects.service.listAssignments(input.projectId!)).some(a => a.id === input.assignmentId)) throw BadRequest("назначение не принадлежит проекту");
-    if (input.contractorId && !(await projects.service.listContractorItems(input.projectId!)).some(item => item.contractorId === input.contractorId)) throw BadRequest("подрядчик не имеет позиций в проекте");
+    await validateSupplier(input);
   }, authorizeFinanceProject, async (projectId, transactions, hiddenRefs) => {
     const project = await projects.service.getProject(projectId);
     if(!project || !hiddenRefs.length) throw BadRequest("No hidden underlying obligations");
@@ -89,6 +101,9 @@ export function createModules(bus: EventBus = new EventBus()) {
         if(ledger.filter(t=>!t.voidedAt).reduce((s,t)=>s+t.amountEUR,0)+0.005<owed) throw BadRequest("Hidden contractor costs are not settled");
       }
     }
+  }, validateSupplier, excludedSiteFinanceProjects, async auth => {
+    const [hidden, financeOnly] = await Promise.all([projects.service.hiddenSiteProjectIds(projectViewer(auth.userId, auth.permissions)), excludedSiteFinanceProjects(auth)]);
+    return [...new Set([...hidden,...financeOnly])];
   });
   bus.on("reservation.deleted", async (event) => {
     await finance.service.removeProjectEstimateLinesBySourceRef(event.reservationId);
@@ -127,7 +142,45 @@ export function createModules(bus: EventBus = new EventBus()) {
   const operations = createOperationsModule(pool, equipment.service, projects.service, venues.service, appSettings.service);
   const audit = createAuditModule(pool);
   const transport = createTransportModule(pool);
-  const siteIntegration = createSiteIntegrationModule(pool);
+  const siteIntegration = createSiteIntegrationModule(pool, {
+    conversion: {
+      lockWrites: (...args) => projects.service.siteConversion.lockWrites(...args),
+      targets: async (sql, draft, lock) => {
+        const own = await siteOwnTargets(sql, draft.equipment.filter(row => row.targetKind === "own_model").map(row => row.targetId), lock);
+        const external = await siteContractorTargets(sql, draft.equipment.filter(row => row.targetKind === "contractor_catalog").map(row => row.targetId), lock);
+        const existingIds = await siteContractorIds(sql, external.flatMap(row => row.contractorId ? [row.contractorId] : []), lock);
+        return [...own, ...external.filter(row => row.contractorId && existingIds.includes(row.contractorId))];
+      },
+      prepare: (...args) => projects.service.siteConversion.prepare(...args),
+      save: (...args) => projects.service.siteConversion.save(...args),
+      financeEmpty: siteEstimateIsEmpty,
+      writeEstimate: writeSiteEstimate,
+    },
+    importDraft: input => projects.service.importSiteDraft(input),
+    targetsAvailable: async targets => {
+      const contractorItems = await contractors.service.listEquipment(); // archived items excluded
+      const found = await Promise.all(targets.map(async target => {
+        if (target.targetKind === "contractor_catalog") return contractorItems.some(item => item.id === target.targetId && item.contractorId === target.contractorId);
+        const model = await equipment.service.getModel(target.targetId);
+        return !!model && !model.archivedAt;
+      }));
+      return found.every(Boolean);
+    },
+    findProjectId: importId => projects.service.findProjectIdBySiteImport(importId),
+    requestedEquipment: projectId => projects.service.listRequestedEquipment(projectId),
+    readProject: (projectId, userId) => projects.service.getProjectReadOnly(projectId, userId),
+    targetName: async target => {
+      if (target.targetKind === "own_model") return { name: (await equipment.service.getModel(target.targetId))?.name ?? null, contractorName: null };
+      const [items, suppliers] = await Promise.all([contractors.service.listEquipment(), equipment.service.listContractors()]);
+      return {
+        name: items.find(item => item.id === target.targetId)?.name ?? null,
+        contractorName: suppliers.find(supplier => supplier.id === target.contractorId)?.name ?? null,
+      };
+    },
+  });
+  // A site draft is an unreviewed request, so nobody is notified about it until
+  // a manager moves it out of draft.
+  const isSiteDraft = (project: Projects.ProjectDTO) => project.status === "draft" && !!project.sourceImportId;
 
   setTelegramMessageLogger(async (message) => {
     await people.service.logTelegramDialogMessage(message);
@@ -140,7 +193,7 @@ export function createModules(bus: EventBus = new EventBus()) {
     people: people.service,
     venues: venues.service,
   });
-  const apex = createApexService({
+  const apexDeps: ApexDeps = {
     equipment: equipment.service,
     projects: { ...projects.service, contractorDebts: () => billing.contractorDebts() },
     finance: {
@@ -153,7 +206,22 @@ export function createModules(bus: EventBus = new EventBus()) {
     },
     people: people.service,
     venues: venues.service,
-  });
+  };
+  const apex = createApexService(apexDeps);
+  const apexFor = (viewer: Projects.ProjectViewer, canSeeSiteFinance: boolean) => {
+    const visible = forSiteViewer(viewer, apexDeps);
+    if (canSeeSiteFinance) return createApexService({ ...apexDeps, ...visible });
+    const excluded = projects.service.siteConvertedProjectIds();
+    excluded.catch(() => undefined);
+    return createApexService({ ...apexDeps, ...visible,
+      projects: { ...visible.projects, contractorDebts: async () => billing.contractorDebts(await excluded) },
+      finance: { ...apexDeps.finance,
+        projectFinance: async id => { if ((await excluded).includes(id)) throw Forbidden("site project finance requires finance.view"); return apexDeps.finance.projectFinance(id); },
+        outstandingDebts: async () => { const [rows, ids] = await Promise.all([apexDeps.finance.outstandingDebts(), excluded]); return rows.filter(row => !ids.includes(row.projectId)); },
+        listTransactionsPage: async filter => apexDeps.finance.listTransactionsPage({...filter, excludedProjectIds: await excluded}),
+      }
+    });
+  };
   // Keep legacy aggregate endpoints on the same economics as billing and Apex.
   finance.service.outstandingDebts = () => billing.outstandingClientDebts();
   finance.service.projectFinance = async (projectId) => {
@@ -192,7 +260,7 @@ export function createModules(bus: EventBus = new EventBus()) {
           // Same ledger/legacy precedence and rental-day arithmetic as contractor debts.
           const days = project.rentalDays ?? projectRentalDays(project.startsAt, project.endsAt);
           const contractorSettled = [...new Set(contractorItems.map(item => item.contractorId))].every(contractorId => {
-            const items = contractorItems.filter(item => item.contractorId === contractorId);
+            const items = contractorItems.filter(item => item.contractorId === contractorId && !item.sitePlanningOnly);
             const ledger = transactions.filter(tx => tx.contractorId === contractorId && tx.kind === "expense");
             const owed = items.reduce((sum, item) => sum + (ledger.length || !item.paidAt ? item.costEUR * item.qty * (item.pricingMode === "per_day" ? days : 1) : 0), 0);
             const paid = ledger.filter(tx => !tx.voidedAt).reduce((sum, tx) => sum + tx.amountEUR, 0);
@@ -218,7 +286,7 @@ export function createModules(bus: EventBus = new EventBus()) {
     }
     if (event.contractorId) {
       const project = await projects.service.getProject(event.projectId);
-      const items = (await projects.service.listContractorItems(event.projectId)).filter(item => item.contractorId === event.contractorId);
+      const items = (await projects.service.listContractorItems(event.projectId)).filter(item => item.contractorId === event.contractorId && !item.sitePlanningOnly);
       const days = project?.rentalDays ?? projectRentalDays(project?.startsAt ?? null, project?.endsAt ?? null);
       const dueEUR = items.reduce((sum, item) => sum + item.costEUR * item.qty * (item.pricingMode === "per_day" ? days : 1), 0);
       const paidEUR = transactions
@@ -951,7 +1019,7 @@ export function createModules(bus: EventBus = new EventBus()) {
       projects.service.listProblems(),
     ]);
     if (!recipients.length || !intervalsMinutes.length) return;
-    const upcoming = allProjects.filter(project => project.startsAt && !["completed", "cancelled"].includes(project.status) && Date.parse(project.startsAt) > now);
+    const upcoming = allProjects.filter(project => project.startsAt && !["completed", "cancelled"].includes(project.status) && !isSiteDraft(project) && Date.parse(project.startsAt) > now);
     for (const project of upcoming) {
       const remainingMinutes = (Date.parse(project.startsAt!) - now) / 60_000;
       // Pick the nearest crossed threshold. This catches up after downtime
@@ -994,7 +1062,7 @@ export function createModules(bus: EventBus = new EventBus()) {
       appSettings.service.getDateTimeSettings(),
     ]);
     if (!recipients.length || (!draftIntervalsMinutes.length && !confirmedIntervalsMinutes.length)) return;
-    const upcoming = allProjects.filter(project => project.startsAt && Date.parse(project.startsAt) > now && (project.status === "draft" || project.status === "confirmed"));
+    const upcoming = allProjects.filter(project => project.startsAt && Date.parse(project.startsAt) > now && (project.status === "draft" || project.status === "confirmed") && !isSiteDraft(project));
     const triggered: Array<{ project: Projects.ProjectDTO; kind: "draft" | "confirmed"; intervalMinutes: number }> = [];
     for (const project of upcoming) {
       const kind = project.status === "draft" ? "draft" : "confirmed";
@@ -1056,7 +1124,7 @@ export function createModules(bus: EventBus = new EventBus()) {
 
   const modules = [appSettings, people, equipment, contractors, projects, finance, venues, plans, notifications, catalog, supplies, operations, transport, audit, siteIntegration];
 
-  return { bus, appSettings, people, equipment, contractors, projects, finance, venues, plans, notifications, catalog, supplies, operations, transport, audit, siteIntegration, apex, billing, modules, authorizeFinanceProject, handleTelegramCallback, startReminderScheduler, startProjectProblemScheduler, startClientFollowupScheduler, startInventoryScheduler, reconcileSettledProjects, completeProjectWhenSettled };
+  return { bus, appSettings, people, equipment, contractors, projects, finance, venues, plans, notifications, catalog, supplies, operations, transport, audit, siteIntegration, apex, apexFor, billing, modules, authorizeFinanceProject, excludedSiteFinanceProjects, handleTelegramCallback, startReminderScheduler, startProjectProblemScheduler, startClientFollowupScheduler, startInventoryScheduler, reconcileSettledProjects, completeProjectWhenSettled };
 }
 
 export type Wiring = ReturnType<typeof createModules>;
@@ -1066,6 +1134,7 @@ export function registerAllRoutes(
   wiring: Wiring,
   ctx: RouteContext
 ): void {
+  registerSiteProjectGuard(app, ctx, { projects: wiring.projects.service, plans: wiring.plans.service, operations: wiring.operations.service, equipment: wiring.equipment.service });
   for (const m of wiring.modules) m.registerRoutes(app, ctx);
 
   // Manual project completion is coordinated here, rather than in Projects:
@@ -1099,7 +1168,7 @@ export function registerAllRoutes(
       for (const [contractorId, items] of byContractor) {
         const days = project.rentalDays ?? projectRentalDays(project.startsAt, project.endsAt);
         const itemCost = (item: typeof items[number]) => item.costEUR * item.qty * (item.pricingMode === "per_day" ? days : 1);
-        const unpaid = items.filter(item => !item.paidAt && itemCost(item) > 0);
+        const unpaid = items.filter(item => !item.sitePlanningOnly && !item.paidAt && itemCost(item) > 0);
         if (unpaid.length) issues.push({ code: "contractor_payment", title: "Не оплачен подрядчик", detail: `${unpaid.length} поз. · ${unpaid.reduce((sum, item) => sum + itemCost(item), 0).toFixed(2)} EUR`, autoResolvable: true });
         const unreturned = items.filter(item => item.kind === "equipment" && !item.orderId && item.receivedAt && !item.returnedAt);
         if (unreturned.length) issues.push({ code: "contractor_return", title: "Не возвращено оборудование подрядчику", detail: unreturned.map(item => `${item.name} × ${item.qty}`).join(", "), autoResolvable: true });
@@ -1149,7 +1218,7 @@ export function registerAllRoutes(
       for (const item of contractorItems) byContractor.set(item.contractorId, [...(byContractor.get(item.contractorId) ?? []), item]);
       for (const [contractorId, items] of byContractor) {
         const days = check.project.rentalDays ?? projectRentalDays(check.project.startsAt, check.project.endsAt);
-        const due = items.filter(item => !item.paidAt).reduce((sum, item) => sum + item.costEUR * item.qty * (item.pricingMode === "per_day" ? days : 1), 0);
+        const due = items.filter(item => !item.sitePlanningOnly && !item.paidAt).reduce((sum, item) => sum + item.costEUR * item.qty * (item.pricingMode === "per_day" ? days : 1), 0);
         if (due > 0.005) await wiring.finance.service.createTransaction({ accountId: account.id, projectId: req.params.id, contractorId, kind: "expense", category: "other", amount: due, currency: "EUR", note: "Ручное завершение проекта: подтверждена оплата подрядчику", createdByUserId: auth.userId });
         if (items.some(item => item.kind === "equipment" && !item.orderId && !item.returnedAt)) await wiring.projects.service.returnContractorItems(req.params.id, contractorId);
       }
@@ -1163,8 +1232,8 @@ export function registerAllRoutes(
     if (check.issues.length) throw BadRequest("после урегулирования остались обязательства", check.issues);
     return wiring.projects.service.setStatus(req.params.id, "completed", auth.userId);
   });
-  registerApexRoutes(app, ctx, wiring.apex);
-  registerBillingRoutes(app, ctx, wiring.billing, wiring.appSettings.service, sendTelegramDocument, wiring.authorizeFinanceProject);
+  registerApexRoutes(app, ctx, auth => wiring.apexFor(projectViewer(auth.userId, auth.permissions), auth.permissions.includes("finance.view")));
+  registerBillingRoutes(app, ctx, wiring.billing, wiring.appSettings.service, sendTelegramDocument, wiring.authorizeFinanceProject, wiring.excludedSiteFinanceProjects);
 }
 
 /** Used by the migration runner — collects each module's DDL. */

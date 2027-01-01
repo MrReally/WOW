@@ -44,7 +44,7 @@ async function press(callbacks: string[], permissions: string[], projects: Recor
     list: vi.fn().mockResolvedValue([{ id: "user", active: true, telegramId: "12345" }]), permissionsForUser: vi.fn().mockResolvedValue(permissions),
     getTelegramInboxSettings: vi.fn().mockResolvedValue({ workUsername: null }), logTelegramDialogMessage: vi.fn(), markTelegramDialogMessageDeleted: vi.fn(),
   } as unknown as People.PeopleService;
-  const stop = startTelegramBot({ people, appSettings: {} as AppSettings.AppSettingsService, projects: projects as unknown as Projects.ProjectsService, equipment: equipment as unknown as Equipment.EquipmentService });
+  const stop = startTelegramBot({ people, appSettings: {} as AppSettings.AppSettingsService, projects: { hiddenSiteProjectIds: vi.fn().mockResolvedValue([]), ...projects } as unknown as Projects.ProjectsService, equipment: equipment as unknown as Equipment.EquipmentService });
   try { await finished; } finally { stop(); }
   expect(foreign).toEqual([]);
   return sent;
@@ -154,7 +154,7 @@ describe("Telegram project reservations", () => {
       getTelegramInboxSettings: vi.fn().mockResolvedValue({ workUsername: null }), logTelegramDialogMessage: vi.fn(), markTelegramDialogMessageDeleted: vi.fn(),
     } as unknown as People.PeopleService;
     const projects = {
-      listProjects: vi.fn().mockResolvedValue([project]), getProject: vi.fn().mockResolvedValue(project), listReservations: vi.fn().mockResolvedValue([]),
+      hiddenSiteProjectIds: vi.fn().mockResolvedValue([]), listProjects: vi.fn().mockResolvedValue([project]), getProject: vi.fn().mockResolvedValue(project), listReservations: vi.fn().mockResolvedValue([]),
       createReservation, listClients: vi.fn().mockResolvedValue([]),
     } as unknown as Projects.ProjectsService;
     const equipment = { listModels: vi.fn().mockResolvedValue([model]) } as unknown as Equipment.EquipmentService;
@@ -243,7 +243,7 @@ describe("Telegram project reservations", () => {
       permissionsForUser: vi.fn().mockResolvedValueOnce(["projects.reservation.manage"]).mockResolvedValueOnce(["projects.reservation.manage"]).mockResolvedValueOnce([]),
       getTelegramInboxSettings: vi.fn().mockResolvedValue({ workUsername: null }), logTelegramDialogMessage: vi.fn(), markTelegramDialogMessageDeleted: vi.fn(),
     } as unknown as People.PeopleService;
-    const projects = { listProjects: vi.fn().mockResolvedValue([project]), getProject: vi.fn().mockResolvedValue(project), listReservations: vi.fn().mockResolvedValue([]), createReservation } as unknown as Projects.ProjectsService;
+    const projects = { hiddenSiteProjectIds: vi.fn().mockResolvedValue([]), listProjects: vi.fn().mockResolvedValue([project]), getProject: vi.fn().mockResolvedValue(project), listReservations: vi.fn().mockResolvedValue([]), createReservation } as unknown as Projects.ProjectsService;
     const updates = [`nav:project:reservations:${projectId}`, "nav:reservation:add", `nav:reservation:model:${modelId}`].map((data, index) => ({ update_id: index + 1, callback_query: { id: String(index), data, from: { id: 12345 } } }));
     let polled = false;
     vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {

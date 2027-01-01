@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Finance, Projects, People, Equipment } from "@sever/contracts";
 import { api } from "../../lib/api.ts";
+import { useSessionScope, retryUnlessDenied } from "../../app/privateQuery.ts";
+import { useSession } from "../../app/session.ts";
 import { useMemo, useRef, useState } from "react";
 
 export function useFinanceJournal(rows: Finance.TransactionDTO[]) {
@@ -28,7 +30,11 @@ export function useContractorDebts() {
   return useQuery({ queryKey: ["projects", "contractor-debts"], queryFn: () => api.get<Projects.ContractorDebtDTO[]>("/api/contractor-debts") });
 }
 export function useTransportDebts(enabled=true) {
-  return useQuery({enabled,queryKey:["finance","transport-debts"],queryFn:()=>api.get<Finance.TransportDebtDTO[]>("/api/finance/transport-debts")});
+  const scope = useSessionScope();
+  const { user, can } = useSession();
+  const allowed = enabled && !!user && can("finance.view","finance.manage");
+  const debt = useQuery({enabled:allowed,queryKey:["finance","transport-debts",...scope],queryFn:()=>api.get<Finance.TransportDebtDTO[]>("/api/finance/transport-debts"),retry:retryUnlessDenied,gcTime:0});
+  return {...debt,data:allowed&&!debt.isError?debt.data:undefined};
 }
 export function useContractorsList() {
   return useQuery({ queryKey: ["equipment", "contractors"], queryFn: () => api.get<Equipment.ContractorDTO[]>("/api/equipment/contractors") });

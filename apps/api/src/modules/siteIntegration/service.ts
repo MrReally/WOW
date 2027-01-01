@@ -12,6 +12,10 @@ export type InboxWriteResult =
 /** R2's only side effect: append one committed inbox entry. */
 export function createSiteIntegrationService(db: Pool) {
   return {
+    /** Any stored order means the database holds signed requests with customer contacts. */
+    async hasStoredOrders(): Promise<boolean> {
+      return !!(await db.query("SELECT 1 FROM site_integration.inbox LIMIT 1")).rowCount;
+    },
     async receiveWebhook(input: { deliveryId: string; payload: SiteWebhookPayloadDTO; rawBody: Buffer }): Promise<InboxWriteResult> {
       const digest = createHash("sha256").update(input.rawBody).digest("hex");
       const client = await db.connect();

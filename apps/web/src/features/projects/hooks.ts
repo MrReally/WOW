@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Projects, People, Equipment, Finance, Venues } from "@sever/contracts";
 import { api, ApiError } from "../../lib/api.ts";
+import { useClientsQuery } from "./clientsQuery.ts";
 
 export function useProjectInvoice(projectId: string, enabled: boolean) {
   return useQuery({
@@ -76,7 +77,7 @@ export function useProject(id: string) {
 }
 
 export function useClients() {
-  return useQuery({ queryKey: ["clients"], queryFn: () => api.get<Projects.ClientDTO[]>("/api/clients") });
+  return useClientsQuery();
 }
 
 export function usePeople(enabled = true) {
@@ -407,6 +408,10 @@ export function useCreateContractorOrder() {
 export function useUpdateContractorOrder() {
   const qc=useQueryClient();
   return useMutation({mutationFn:({id,input}:{id:string;input:Projects.UpdateContractorOrderInput})=>api.patch<Projects.ContractorOrderDTO>(`/api/contractor-orders/${id}`,input),meta:{successMessage:"Заказ подрядчику сохранён"},onSuccess:()=>{invalidateProjects(qc);qc.invalidateQueries({queryKey:["projects","contractor-orders"]});qc.invalidateQueries({queryKey:["projects","contractor-items"]});qc.invalidateQueries({queryKey:["projects","timings"]});}});
+}
+export function useSetSiteContractorOrderBooked() {
+  const qc=useQueryClient();
+  return useMutation({mutationFn:({id,booked}:{id:string;booked:boolean})=>api.put<Projects.ContractorOrderDTO>(`/api/contractor-orders/${id}/site-booked`,{booked}),onSuccess:()=>{invalidateProjects(qc);qc.invalidateQueries({queryKey:["projects","contractor-orders"]});qc.invalidateQueries({queryKey:["projects","contractor-items"]});}});
 }
 export function useAddContractorItem() {
   const qc = useQueryClient();

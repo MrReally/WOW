@@ -1,4 +1,4 @@
-// R1 persistence only. The receiver/worker belongs to a later, explicitly approved phase.
+// R1/R2 persistence, R3's durable worker state and R4's frozen import snapshots.
 export const siteIntegrationMigration = `
 CREATE SCHEMA IF NOT EXISTS site_integration;
 
@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS site_integration.inbox (
   raw_payload jsonb NOT NULL,
   raw_body bytea,
   payload_digest text,
-  status text NOT NULL DEFAULT 'received' CONSTRAINT inbox_status_check CHECK (status IN ('received','processing','needs_review','imported','failed','retryable_failure')),
+  status text NOT NULL DEFAULT 'received' CONSTRAINT inbox_status_check CHECK (status IN ('received','processing','needs_review','ready_for_import','imported','failed','retryable_failure')),
   attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
   lease_token uuid,
   lease_expires_at timestamptz,
@@ -53,7 +53,7 @@ END $$;
 ALTER TABLE site_integration.inbox ALTER COLUMN status SET NOT NULL;
 ALTER TABLE site_integration.inbox DROP CONSTRAINT IF EXISTS inbox_status_check;
 ALTER TABLE site_integration.inbox
-  ADD CONSTRAINT inbox_status_check CHECK (status IN ('received','processing','needs_review','imported','failed','retryable_failure'));
+  ADD CONSTRAINT inbox_status_check CHECK (status IN ('received','processing','needs_review','ready_for_import','imported','failed','retryable_failure'));
 DO $$ BEGIN
   IF NOT EXISTS (
     SELECT 1
@@ -69,6 +69,11 @@ DO $$ BEGIN
   END IF;
 END $$;
 CREATE INDEX IF NOT EXISTS site_integration_inbox_recovery_idx ON site_integration.inbox(status, retry_after, lease_expires_at);
+-- R3 workers scan only claimable test rows. This partial index avoids a full
+-- inbox scan while preserving PostgreSQL as the sole queue authority.
+CREATE INDEX IF NOT EXISTS site_integration_inbox_claim_idx
+  ON site_integration.inbox(environment, status, retry_after, lease_expires_at, received_at)
+  WHERE environment = 'test';
 
 CREATE TABLE IF NOT EXISTS site_integration.product_mappings (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -169,4 +174,74 @@ BEGIN RAISE EXCEPTION 'site_integration.quote_snapshots is immutable'; END; $$ L
 DROP TRIGGER IF EXISTS site_integration_quote_snapshot_immutable ON site_integration.quote_snapshots;
 CREATE TRIGGER site_integration_quote_snapshot_immutable BEFORE UPDATE OR DELETE ON site_integration.quote_snapshots
   FOR EACH ROW EXECUTE FUNCTION site_integration.reject_quote_snapshot_mutation();
+
+-- R4 import. The phase owning a retry or an expired lease is recorded at claim;
+-- import attempts are counted apart from preflight attempts.
+ALTER TABLE site_integration.inbox ADD COLUMN IF NOT EXISTS phase text NOT NULL DEFAULT 'preflight';
+ALTER TABLE site_integration.inbox DROP CONSTRAINT IF EXISTS inbox_phase_check;
+ALTER TABLE site_integration.inbox ADD CONSTRAINT inbox_phase_check CHECK (phase IN ('preflight','import'));
+ALTER TABLE site_integration.inbox ADD COLUMN IF NOT EXISTS import_attempts integer NOT NULL DEFAULT 0;
+-- NOT VALID: applies to every new write without rejecting an upgrade.
+ALTER TABLE site_integration.inbox DROP CONSTRAINT IF EXISTS inbox_imported_requires_project_check;
+ALTER TABLE site_integration.inbox ADD CONSTRAINT inbox_imported_requires_project_check
+  CHECK (status <> 'imported' OR (import_id IS NOT NULL AND project_id IS NOT NULL)) NOT VALID;
+CREATE UNIQUE INDEX IF NOT EXISTS site_integration_inbox_import_id_idx
+  ON site_integration.inbox(import_id) WHERE import_id IS NOT NULL;
+
+-- The order exactly as it will be, or was, given to the projects module. Every
+-- retry reuses it, so later mapping changes cannot alter a started import.
+CREATE TABLE IF NOT EXISTS site_integration.import_snapshots (
+  inbox_id uuid PRIMARY KEY REFERENCES site_integration.inbox(id),
+  import_id uuid NOT NULL UNIQUE,
+  digest text NOT NULL,
+  draft jsonb NOT NULL,
+  delivery jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE OR REPLACE FUNCTION site_integration.reject_snapshot_mutation() RETURNS trigger AS $$
+BEGIN RAISE EXCEPTION 'site_integration.% is immutable', TG_TABLE_NAME; END; $$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS site_integration_import_snapshot_immutable ON site_integration.import_snapshots;
+CREATE TRIGGER site_integration_import_snapshot_immutable BEFORE UPDATE OR DELETE ON site_integration.import_snapshots
+  FOR EACH ROW EXECUTE FUNCTION site_integration.reject_snapshot_mutation();
+DROP TRIGGER IF EXISTS site_integration_mapping_snapshot_immutable ON site_integration.mapping_snapshots;
+CREATE TRIGGER site_integration_mapping_snapshot_immutable BEFORE UPDATE OR DELETE ON site_integration.mapping_snapshots
+  FOR EACH ROW EXECUTE FUNCTION site_integration.reject_snapshot_mutation();
+-- The signed request itself is part of the snapshot; only its queue state changes.
+DROP TRIGGER IF EXISTS site_integration_inbox_request_immutable ON site_integration.inbox;
+CREATE TRIGGER site_integration_inbox_request_immutable BEFORE UPDATE ON site_integration.inbox
+  FOR EACH ROW WHEN (
+    (OLD.source, OLD.environment, OLD.external_order_id, OLD.raw_payload, OLD.raw_body, OLD.payload_digest)
+    IS DISTINCT FROM (NEW.source, NEW.environment, NEW.external_order_id, NEW.raw_payload, NEW.raw_body, NEW.payload_digest)
+  ) EXECUTE FUNCTION site_integration.reject_snapshot_mutation();
+
+-- R5 review. A dismissed order keeps its last status; only orders waiting for a
+-- person can be dismissed, and workers never claim those.
+ALTER TABLE site_integration.inbox ADD COLUMN IF NOT EXISTS dismissed_at timestamptz;
+CREATE TABLE IF NOT EXISTS site_integration.review_actions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  inbox_id uuid NOT NULL REFERENCES site_integration.inbox(id),
+  action text NOT NULL CHECK (action IN ('retry','dismiss')),
+  actor_id uuid NOT NULL,
+  previous_status text NOT NULL,
+  previous_error text,
+  previous_reasons text[] NOT NULL DEFAULT '{}',
+  reason text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CHECK (action <> 'dismiss' OR (reason IS NOT NULL AND btrim(reason) <> ''))
+);
+CREATE INDEX IF NOT EXISTS site_integration_review_actions_inbox_idx ON site_integration.review_actions(inbox_id, created_at);
+DROP TRIGGER IF EXISTS site_integration_review_action_immutable ON site_integration.review_actions;
+CREATE TRIGGER site_integration_review_action_immutable BEFORE UPDATE OR DELETE ON site_integration.review_actions
+  FOR EACH ROW EXECUTE FUNCTION site_integration.reject_snapshot_mutation();
+-- R6 manual conversion receipt: same transaction as bookings and the initial signed estimate.
+CREATE TABLE IF NOT EXISTS site_integration.conversion_receipts (
+  inbox_id uuid PRIMARY KEY REFERENCES site_integration.inbox(id),
+  actor_id uuid NOT NULL,
+  request_digest text NOT NULL CHECK (request_digest ~ '^[0-9a-f]{64}$'),
+  receipt jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+DROP TRIGGER IF EXISTS site_integration_conversion_receipt_immutable ON site_integration.conversion_receipts;
+CREATE TRIGGER site_integration_conversion_receipt_immutable BEFORE UPDATE OR DELETE ON site_integration.conversion_receipts
+  FOR EACH ROW EXECUTE FUNCTION site_integration.reject_snapshot_mutation();
 `;

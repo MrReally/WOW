@@ -4,6 +4,7 @@ import { CrewPage, type CrewTab } from "../../features/crew/CrewPage.tsx";
 import { VenuesPage } from "../../features/venues/VenuesPage.tsx";
 import { ContractorsPage } from "../../features/contractors/ContractorsPage.tsx";
 import { SettingsPage } from "../../features/settings/SettingsPage.tsx";
+import { SiteOrdersPage } from "../../features/siteOrders/SiteOrdersPage.tsx";
 import { SuppliesPage, type Tab as SuppliesTab } from "../../features/supplies/SuppliesPage.tsx";
 import { WarehousePage, type WarehouseTab } from "../../features/warehouse/WarehousePage.tsx";
 import { UnitDetailPage } from "../../features/warehouse/UnitDetailPage.tsx";
@@ -29,4 +30,8 @@ export const VenuesScreen = () => {
 };
 export const ContractorsScreen = () => <div className="bo2-host bo2-host--contractors"><LegacyApp><ContractorsPage /></LegacyApp></div>;
 export const SettingsScreen = () => <div className="bo2-host bo2-host--settings"><LegacyApp><SettingsPage /></LegacyApp></div>;
-export const UnitScreen = () => <LegacyApp><Routes><Route path="warehouse/units/:id" element={<UnitDetailPage />} /></Routes></LegacyApp>;
+export const SiteOrdersScreen = () => {
+  const [params, setParams] = useSearchParams();
+  return <div className="bo2-host"><LegacyApp><SiteOrdersPage orderId={params.get("order")} onOpen={id => setParams(id ? { tab: "requests", order: id } : { tab: "requests" })} /></LegacyApp></div>;
+};
+export const UnitScreen =() => <LegacyApp><Routes><Route path="warehouse/units/:id" element={<UnitDetailPage />} /></Routes></LegacyApp>;

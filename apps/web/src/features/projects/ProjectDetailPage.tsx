@@ -57,6 +57,8 @@ import { TimingReminderPicker } from "./components/TimingReminderPicker.tsx";
 import { RoleEngagementPicker } from "./components/RoleEngagementPicker.tsx";
 import { ContractorEquipment } from "./components/ContractorEquipment.tsx";
 import { ProjectStageProgress } from "./components/ProjectStageProgress.tsx";
+import { SiteOrderPanel } from "../siteOrders/SiteOrderPanel.tsx";
+import { useProjectSiteOrder } from "../siteOrders/hooks.ts";
 import { useAccounts } from "../finance/hooks.ts";
 import { ManualCostControl } from "../finance/components/ManualCostControl.tsx";
 import { toLocalInput, isoFromLocal } from "../../lib/datetime.ts";
@@ -109,7 +111,7 @@ const TIMING_REMINDER_OPTIONS = [
   { label: "За 1 день", minutes: 1440 },
 ];
 
-type ProjectTab = "overview" | "reservations" | "timing" | "team" | "contractors" | "finance";
+type ProjectTab = "overview" | "reservations" | "timing" | "team" | "contractors" | "finance" | "site-order";
 type ProjectTabIcon = ProjectTab | "plan" | "operations" | "back" | "close" | "edit" | "copy" | "send" | "summary";
 
 const PROJECT_TABS: { id: ProjectTab; label: string; shortLabel: string; count?: "reservations" | "timing" | "team" | "contractors"; tone?: "accent" | "warn" | "info" | "ok" }[] = [
@@ -118,6 +120,7 @@ const PROJECT_TABS: { id: ProjectTab; label: string; shortLabel: string; count?:
   { id: "team", label: "Команда", shortLabel: "Команда", count: "team", tone: "ok" },
   { id: "contractors", label: "Подрядчики", shortLabel: "Подряд", count: "contractors", tone: "warn" },
   { id: "finance", label: "Финансы", shortLabel: "Финансы", tone: "accent" },
+  { id: "site-order", label: "Заявка с сайта", shortLabel: "Заявка", tone: "info" },
 ];
 
 interface StoredInvoiceVersion {
@@ -192,6 +195,7 @@ export function ProjectDetailPage({ projectId, embedded = false }: { projectId?:
   const reminders = useProjectReminders(id, canAssign);
   const reservationAvailabilities = useReservationAvailabilities(reservations.data ?? []);
   const contractorItems = useContractorItems(id);
+  const siteOrder = useProjectSiteOrder(project.data);
   const series = useProjectSeries(project.data?.seriesId ?? null);
   const seriesOccurrences = useProjectSeriesOccurrences(project.data?.seriesId ?? null);
 
@@ -430,6 +434,7 @@ export function ProjectDetailPage({ projectId, embedded = false }: { projectId?:
     if (tab.id === "team") return canViewPeople;
     if (tab.id === "contractors") return canReserve || contractorCost > 0;
     if (tab.id === "finance") return canFinance && !!invoice.data;
+    if (tab.id === "site-order") return !!siteOrder.data;
     return true;
   });
   const currentTab = activeTab === "overview" || visibleTabs.some((tab) => tab.id === activeTab) ? activeTab : "reservations";
@@ -1156,6 +1161,8 @@ export function ProjectDetailPage({ projectId, embedded = false }: { projectId?:
       <PassListSheet open={passListOpen} onClose={() => setPassListOpen(false)} projectId={p.id} crew={projectPeople} locale={locale} contractorIds={[...new Set((contractorItems.data ?? []).map(item => item.contractorId))]} />
         </>
       )}
+
+      {currentTab === "site-order" && siteOrder.data && <SiteOrderPanel order={siteOrder.data} />}
 
       {/* Contractor (subrent) equipment */}
       {currentTab === "contractors" && (canReserve || (invoice.data && (invoice.data.contractorCostEUR > 0))) && (
@@ -2019,6 +2026,7 @@ function ProjectGlyph({ type }: { type: ProjectTabIcon }) {
       return <svg viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="11" rx="2" {...p} /><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2" {...p} /></svg>;
     case "send":
       return <svg viewBox="0 0 24 24"><path d="M4 11.5L20 4l-6.5 16-2.6-6.9L4 11.5zM10.9 13.1L20 4" {...p} /></svg>;
+    case "site-order":
     case "summary":
       return <svg viewBox="0 0 24 24"><path d="M7 3.5h7l4 4V20H7zM14 3.5V8h4M10 12h5M10 15.5h5" {...p} /></svg>;
     default:

@@ -40,6 +40,24 @@ async function httpWebhook(app: ReturnType<typeof Fastify>, raw: string): Promis
 }
 
 describe.sequential("R1 PostgreSQL invariants", () => {
+  it("dark startup adds provenance column without changing ordinary existing project or client", async () => {
+    await migrated();
+    const ids = (await pool.query<{client_id:string;project_id:string}>(`
+      WITH c AS (INSERT INTO projects.clients(name,contacts) VALUES ('ordinary fixture','test contact') RETURNING id),
+      p AS (INSERT INTO projects.projects(name,base_name,client_id,starts_at,ends_at) SELECT 'existing fixture title','existing fixture base',id,now(),now()+interval '1 hour' FROM c RETURNING id)
+      SELECT (SELECT id::text FROM c) client_id,(SELECT id::text FROM p) project_id
+    `)).rows[0]!;
+    const before=async()=> (await pool.query(`
+      SELECT to_jsonb(c)-'site_origin' AS row FROM projects.clients c WHERE id=$1
+      UNION ALL SELECT to_jsonb(p) FROM projects.projects p WHERE id=$2
+    `,[ids.client_id,ids.project_id])).rows;
+    const original=await before();
+    await pool.query("ALTER TABLE projects.clients DROP COLUMN site_origin");
+    await migrated();
+    expect(await before()).toEqual(original);
+    expect((await pool.query("SELECT site_origin FROM projects.clients WHERE id=$1",[ids.client_id])).rows[0].site_origin).toBe(false);
+  }, 60_000);
+
   it("enforces requested-equipment target, conversion, FK and uniqueness guards", async () => {
     await migrated();
     const ids = await pool.query<{ project_id: string; reservation_id: string; contractor_item_id: string }>(`

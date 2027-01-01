@@ -9,6 +9,33 @@ export interface ClientDTO {
   createdAt: ISODateTime;
 }
 
+/** Shown instead of the real name of a client created by a site order. */
+export const SITE_CLIENT_LABEL = "Клиент с сайта";
+
+/** Who is reading. Only records that came from the site depend on it. */
+export interface ProjectViewer {
+  userId: ID;
+  /** Existing "sees every project" rule: projects.manage or projects.reservation.manage. */
+  seesAll: boolean;
+  /** Holds siteOrders.view. */
+  siteOrders: boolean;
+}
+
+export type ProjectRecordKind =
+  | "reservation" | "kitReservation" | "timing" | "task" | "checklistItem" | "role" | "assignment"
+  | "reminder" | "contractorItem" | "contractorOrder" | "problem";
+
+/** What a site order asked for. Never a booking and never priced. */
+export interface RequestedEquipmentItemDTO {
+  id: ID;
+  siteLineId: string;
+  targetKind: "own_model" | "contractor_catalog";
+  targetId: ID;
+  contractorId: ID | null;
+  siteQuantity: number;
+  requestedQuantity: number;
+}
+
 export interface CreateClientInput {
   name: string;
   contacts?: string | null;
@@ -91,6 +118,8 @@ export interface ProjectDTO {
   seriesId: ID | null;
   seriesOccurrenceKey: string | null;
   seriesTemplateVersion: number | null;
+  /** Opaque site import ID; null for projects created inside SEVER. */
+  sourceImportId?: ID | null;
   createdAt: ISODateTime;
 }
 
@@ -110,6 +139,49 @@ export interface CreateProjectInput {
   /** @deprecated Use serviceMode. */
   dryRental?: boolean;
 }
+
+/** A contact usable for exact matching. The original spelling is kept for people. */
+export interface SiteDraftContactIdentity {
+  normalizedValue: string;
+  originalValue: string;
+}
+
+/** One mapped component of a site line: a request, never a reservation, and it has no price. */
+export interface SiteDraftEquipmentInput {
+  siteLineId: string;
+  componentKey: string;
+  targetKind: "own_model" | "contractor_catalog";
+  targetId: ID;
+  contractorId: ID | null;
+  siteQuantity: number;
+  qtyPerSiteUnit: number;
+  requestedQuantity: number;
+}
+
+export interface ImportSiteDraftInput {
+  /** Opaque, stable site_integration import ID: at most one project may carry it. */
+  sourceImportId: ID;
+  environment: "test" | "live";
+  /** Digest of the frozen order. A replay with another digest is a conflict. */
+  digest: string;
+  name: string;
+  client: {
+    name: string;
+    contacts: string;
+    phone: SiteDraftContactIdentity | null;
+    instagram: SiteDraftContactIdentity | null;
+  };
+  startsAt: ISODateTime;
+  endsAt: ISODateTime;
+  rentalDays: number;
+  serviceMode: Extract<ProjectServiceMode, "dry_rental_pickup" | "dry_rental_delivery">;
+  equipment: SiteDraftEquipmentInput[];
+}
+
+export type ImportSiteDraftResult =
+  | { outcome: "created" | "existing"; projectId: ID; clientId: ID }
+  /** Nothing was written: the contact cannot be attributed to one client safely. */
+  | { outcome: "needs_review"; reason: "ambiguous_contact_identity" };
 
 export interface UpdateProjectInput {
   name?: string;
@@ -661,6 +733,11 @@ export type ContractorItemKind = "equipment" | "delivery" | "setup";
 export type ContractorPricingMode = "per_day" | "flat_total";
 
 export interface ContractorItemDTO {
+  /** Converted site supplier plan, not yet booked or received; not a payable debt. */
+  sitePlanningOnly?: boolean;
+  /** Commercial fields are masked for a caller without finance.view on converted site records. */
+  financialsHidden?: boolean;
+  siteConverted?: boolean;
   id: ID;
   projectId: ID;
   /** Opaque id of the contractor (equipment.contractors) — the source. */
@@ -727,6 +804,9 @@ export interface ContractorOrderLineDTO {
 
 /** A supplier package: detailed physical lines with one commercial total. */
 export interface ContractorOrderDTO {
+  financialEditRestricted?: boolean;
+  financialsHidden?: boolean;
+  siteConverted?: boolean;
   id: ID;
   projectId: ID;
   contractorId: ID;
@@ -770,15 +850,43 @@ export interface ProjectsService {
   /** Re-renders stored display names after the global naming template changes. */
   refreshProjectNames(): Promise<void>;
   // Clients
+  /** Clients created by site orders are masked here, so callers without a viewer cannot leak them. */
   listClients(): Promise<ClientDTO[]>;
+  /**
+   * Real site clients need siteOrders.view plus project access. Someone assigned
+   * to the project without it gets the masked row; everyone else gets no row.
+   */
+  listClientsForViewer(viewer: ProjectViewer): Promise<ClientDTO[]>;
+  /** Site-origin projects this viewer must not see; optionally limited to one project. */
+  hiddenSiteProjectIds(viewer: ProjectViewer, projectId?: ID): Promise<ID[]>;
+  /** Exact converted source records; used to apply new site commercial permissions only. */
+  siteConvertedProjectIds(ids?: ID[]): Promise<ID[]>;
+  siteConvertedContractorItemIds(ids: ID[]): Promise<ID[]>;
+  siteConvertedContractorOrderIds(ids: ID[]): Promise<ID[]>;
+  /** The project's client was created by a site order and this viewer only gets the neutral label. */
+  isSiteClientMasked(viewer: ProjectViewer, projectId: ID): Promise<boolean>;
+  /** A site-created client for whom listClientsForViewer gives this viewer no row. */
+  isSiteClientHidden(viewer: ProjectViewer, clientId: ID): Promise<boolean>;
+  /** Owning project of a record that is addressed by its own ID. */
+  findRecordProjectId(kind: ProjectRecordKind, id: ID): Promise<ID | null>;
+  /** Whether the template, or any project of the series, comes from the site and this viewer lacks siteOrders.view or access to it. */
+  hiddenSiteSeries(viewer: ProjectViewer, seriesId: ID): Promise<{ template: boolean; any: boolean }>;
+  listRequestedEquipment(projectId: ID): Promise<RequestedEquipmentItemDTO[]>;
+  findProjectIdBySiteImport(sourceImportId: ID): Promise<ID | null>;
   createClient(input: CreateClientInput): Promise<ClientDTO>;
 
   // Projects
   listProjects(filter?: { status?: ProjectStatus }): Promise<ProjectDTO[]>;
   getProject(id: ID): Promise<ProjectDTO | null>;
+  /**
+   * Atomically creates one draft per sourceImportId from a site order. Writes
+   * only client, contact identities, draft project and requested equipment: no
+   * reservations, contractor orders, money, stock movements or events.
+   */
+  importSiteDraft(input: ImportSiteDraftInput): Promise<ImportSiteDraftResult>;
   /** Read-only list: never advances status or generates recurring projects. */
   listProjectsReadOnly(userId?: ID): Promise<ProjectDTO[]>;
-  listProjectsPageReadOnly(filter: { userId?: ID; limit: number; cursor?: ID; status?: ProjectStatus; statuses?: ProjectStatus[]; from?: ISODateTime; to?: ISODateTime; q?: string; venueIds?: ID[]; sort?: "dateDesc" | "dateAsc" | "nameAsc" | "nameDesc" }): Promise<{ items: ProjectDTO[]; nextCursor: ID | null; total: number }>;
+  listProjectsPageReadOnly(filter: { userId?: ID; viewer?: ProjectViewer; limit: number; cursor?: ID; status?: ProjectStatus; statuses?: ProjectStatus[]; from?: ISODateTime; to?: ISODateTime; q?: string; venueIds?: ID[]; sort?: "dateDesc" | "dateAsc" | "nameAsc" | "nameDesc" }): Promise<{ items: ProjectDTO[]; nextCursor: ID | null; total: number }>;
   getProjectReadOnly(id: ID, userId?: ID): Promise<ProjectDTO | null>;
   /** Reads stored problems without synchronizing reservation state. */
   listProblemsReadOnly(): Promise<Problem[]>;
@@ -880,6 +988,7 @@ export interface ProjectsService {
   addContractorItem(input: AddContractorItemInput): Promise<ContractorItemDTO>;
   updateContractorItem(id: ID, input: UpdateContractorItemInput): Promise<ContractorItemDTO>;
   updateContractorOrder(id: ID, input: UpdateContractorOrderInput): Promise<ContractorOrderDTO>;
+  setSiteContractorOrderBooked(id: ID, booked: boolean): Promise<ContractorOrderDTO>;
   setContractorItemsBooked(projectId: ID, contractorId: ID, booked: boolean): Promise<ContractorItemDTO[]>;
   /** Records physical receipt for a manually planned contractor-equipment item. */
   setContractorItemReceived(id: ID, received: boolean): Promise<ContractorItemDTO>;

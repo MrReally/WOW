@@ -3270,6 +3270,29 @@ textarea.input:focus {
   .profile-trigger { display: inline-flex; padding: 0; border: 0; background: transparent; cursor: pointer; }
 }
 
+/* Site orders. Names and IDs come from outside, so any length has to wrap. */
+.site-order, .site-order__item { min-width: 0; overflow-wrap: anywhere; }
+.site-order__head { align-items: flex-start; }
+.site-order__head > :first-child { min-width: 0; }
+.site-order__head > .badge { flex: none; }
+.site-order__actions, .site-order__filters { flex-wrap: wrap; }
+.site-order__actions { margin-top: var(--space-3); }
+.site-order__item { display: grid; gap: var(--space-2); width: 100%; color: var(--text); font: inherit; text-align: left; }
+.site-order__problem { margin: var(--space-2) 0 0; color: var(--warn); }
+.site-order__item .site-order__problem { margin: 0; }
+.site-order__notice { margin: 0; border-color: var(--warn); }
+.site-order__blocks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); align-items: start; gap: var(--space-3); }
+.site-order__block { min-width: 0; }
+.site-order__block h2 { margin: 0; }
+.site-order__lines { margin: var(--space-2) 0 0; padding: 0; list-style: none; }
+.site-order__line { justify-content: space-between; }
+.site-order__line > div { min-width: 0; }
+.site-order__line > strong { flex: none; white-space: nowrap; }
+.site-order__facts { display: grid; gap: var(--space-2); margin: var(--space-3) 0 0; }
+.site-order__facts > div { display: flex; justify-content: space-between; gap: var(--space-3); }
+.site-order__facts dt { flex: none; color: var(--text2); }
+.site-order__facts dd { min-width: 0; margin: 0; text-align: right; }
+
 /* Awaiting payouts is neither customer debt nor project completion. */
 .chip--payout { --chip-c: #b77ae3; }
 .chip--payout, .badge--payout { color: #d6a5fa; background: #3d2452; }

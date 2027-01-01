@@ -20,8 +20,8 @@ export interface BillingDeps {
 export interface BillingService {
   projectInvoice(projectId: ID): Promise<Finance.ProjectInvoiceDTO>;
   outstandingClientDebts(): Promise<Finance.ProjectFinanceDTO[]>;
-  contractorDebts(): Promise<Projects.ContractorDebtDTO[]>;
-  fullExportCsv(canViewProjectNotes: boolean): Promise<string>;
+  contractorDebts(excludedProjectIds?: string[]): Promise<Projects.ContractorDebtDTO[]>;
+  fullExportCsv(canViewProjectNotes: boolean, excludedProjectIds?: string[]): Promise<string>;
   transactionCashExportCsv(filter: { from: string; to: string }): Promise<string>;
 }
 
@@ -225,13 +225,14 @@ export function createBillingService(deps: BillingDeps): BillingService {
           debtEUR: invoice.dueEUR,
         }));
     },
-    async contractorDebts() {
-      const projects = (await deps.projects.listProjects()).filter(p => p.financeTracked && p.status !== "cancelled");
+    async contractorDebts(excludedProjectIds = []) {
+      const projects = (await deps.projects.listProjects()).filter(p => !excludedProjectIds.includes(p.id) && p.financeTracked && p.status !== "cancelled");
       const totals = new Map<string, number>();
       for (const project of projects) {
         const [items, transactions] = await Promise.all([deps.projects.listContractorItems(project.id), deps.finance.listTransactions({ projectId: project.id, includeVoided: true })]);
-        for (const contractorId of new Set(items.map(item => item.contractorId))) {
-          const positions = items.filter(item => item.contractorId === contractorId);
+        const payable = items.filter(item => !item.sitePlanningOnly);
+        for (const contractorId of new Set(payable.map(item => item.contractorId))) {
+          const positions = payable.filter(item => item.contractorId === contractorId);
           const payments = transactions.filter(t => t.contractorId === contractorId && t.kind === "expense" && !t.voidedAt);
           const hasLedger = transactions.some(t => t.contractorId === contractorId && t.kind === "expense");
           // Legacy paid markers are respected only where no ledger payment exists.
@@ -243,8 +244,8 @@ export function createBillingService(deps: BillingDeps): BillingService {
       }
       return [...totals].filter(([, debt]) => debt > 0).map(([contractorId, debtEUR]) => ({ contractorId, debtEUR: round2(debtEUR) }));
     },
-    async fullExportCsv(canViewProjectNotes) {
-      return createFullExportCsv(deps, canViewProjectNotes);
+    async fullExportCsv(canViewProjectNotes, excludedProjectIds) {
+      return createFullExportCsv(deps, canViewProjectNotes, excludedProjectIds);
     },
     async transactionCashExportCsv(filter) {
       return createTransactionCashExportCsv(deps, filter);

@@ -50,6 +50,7 @@ export function useNavigationMeta(pathname: string, locale: string): NavigationM
   if (/^\/warehouse\/units\//.test(pathname)) {
     return { detail: true, title: unit.data?.assetTag ?? "Единица", subtitle: "", backLabel: "Склад" };
   }
+  if (/^\/site-orders(\/|$)/.test(pathname)) return { detail: true, title: "Заявки с сайта", subtitle: "", backLabel: "Planning" };
   if (pathname === "/me") return { detail: true, title: "Мои настройки", subtitle: "", backLabel: "Назад" };
   if (pathname === "/backoffice") return { detail: true, title: "Backoffice", subtitle: "", backLabel: "Назад" };
 

@@ -1,0 +1,836 @@
+{
+  "schema": "synthetic_only_test_fixture",
+  "mappings": [
+    {
+      "siteProductId": "led-par-180w",
+      "siteName": "Led Par RGBW 180W",
+      "siteDailyPriceEUR": 5,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_ready",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-000000000001",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "led-bar",
+      "siteName": "Led Bar RGBW 96W",
+      "siteDailyPriceEUR": 9,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_ready",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-000000000002",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "beye-k10",
+      "siteName": "B-EYE K10 19×15W RGBW",
+      "siteDailyPriceEUR": 30,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_ready",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-000000000003",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "led-beam-120w",
+      "siteName": "Led Beam 120W",
+      "siteDailyPriceEUR": 12,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_ready",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-000000000004",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "led-spot-60w",
+      "siteName": "Led Spot 60W",
+      "siteDailyPriceEUR": 12,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_ready",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-000000000005",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "led-spider",
+      "siteName": "Led Spider 10W×8 RGBW",
+      "siteDailyPriceEUR": 7,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_ready",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-000000000006",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "fog-machine-1500w",
+      "siteName": "FOG Machine 1500W",
+      "siteDailyPriceEUR": 25,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_ready",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-000000000007",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "ngl-1200-haze-machine",
+      "siteName": "NGL 1200 Haze Machine",
+      "siteDailyPriceEUR": 35,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_ready",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-000000000008",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "art-net-dmx-node-4-universes",
+      "siteName": "Art-Net DMX Node 4 Universes",
+      "siteDailyPriceEUR": 5,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_ready",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-000000000009",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "ma2-onpc-command-wing",
+      "siteName": "MA2 onPC Command Wing",
+      "siteDailyPriceEUR": 25,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_ready",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-00000000000a",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "ddj-flx10",
+      "siteName": "PioneerDJ DDJ-FLX10",
+      "siteDailyPriceEUR": 100,
+      "siteHidden": true,
+      "reviewStatus": "synthetic_pending",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-00000000000b",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "db-opera-12",
+      "siteName": "2× dB Opera 12",
+      "siteDailyPriceEUR": 60,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_ready",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-00000000000c",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "rcf-art-745",
+      "siteName": "2× RCF ART 745-A MK5",
+      "siteDailyPriceEUR": 75,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_ready",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-00000000000d",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "turbosound-m12",
+      "siteName": "2× Turbosound Milan M12",
+      "siteDailyPriceEUR": 75,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_ready",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-00000000000e",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "invotone-dva2000",
+      "siteName": "Invotone DVA2000",
+      "siteDailyPriceEUR": 75,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_ready",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-00000000000f",
+          "qtyPerSiteUnit": 2,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "db-sub15h",
+      "siteName": "dB SUB15H",
+      "siteDailyPriceEUR": 60,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_ready",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-000000000010",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "rcf-sub8003-ii",
+      "siteName": "RCF SUB8003-II",
+      "siteDailyPriceEUR": 80,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_ready",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-000000000011",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "2-x-l-acoustics-arcs-wide-2-x-sb18",
+      "siteName": "2 x L-acoustics Arcs Wide + 2 x SB18 PA System",
+      "siteDailyPriceEUR": 260,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_ready",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-000000000012",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "rcf-art-735-sub-8003-pa-system",
+      "siteName": "2 x RCF ART 735 + 2 x SUB 8003 PA System",
+      "siteDailyPriceEUR": 200,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_ready",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-000000000013",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "db-technologies-opera-12-sub-15h-pa-system",
+      "siteName": "2 x dB Technologies Opera 12 + 2 x SUB 15H PA System",
+      "siteDailyPriceEUR": 150,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_ready",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-000000000014",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "behringer-flow8",
+      "siteName": "Behringer Flow8",
+      "siteDailyPriceEUR": 15,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_ready",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-000000000015",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "mackie-dl1608",
+      "siteName": "Mackie DL1608",
+      "siteDailyPriceEUR": 20,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_ready",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-000000000016",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "behringer-xr18",
+      "siteName": "Behringer XR18",
+      "siteDailyPriceEUR": 30,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_ready",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-000000000017",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "behringer-x32",
+      "siteName": "Behringer X32 Compact",
+      "siteDailyPriceEUR": 50,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_ready",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-000000000018",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "behringer-wing",
+      "siteName": "Behringer Wing Rack",
+      "siteDailyPriceEUR": 100,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_ready",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-000000000019",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "shure-sm58",
+      "siteName": "Shure SM58",
+      "siteDailyPriceEUR": 7,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_ready",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-00000000001a",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "shure-sm57",
+      "siteName": "Shure SM57",
+      "siteDailyPriceEUR": 7,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_ready",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-00000000001b",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "sennheiser-e845s",
+      "siteName": "Sennheiser E845S",
+      "siteDailyPriceEUR": 7,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_ready",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-00000000001c",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "akg-sr40-ht40",
+      "siteName": "AKG SR40 + HT40",
+      "siteDailyPriceEUR": 15,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_ready",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-00000000001d",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        },
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-00000000001e",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "sennheiser-ew100-g3",
+      "siteName": "Sennheiser ew100 g3",
+      "siteDailyPriceEUR": 25,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_ready",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-00000000001f",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "dj-table",
+      "siteName": "DJ Table",
+      "siteDailyPriceEUR": 30,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_ready",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-000000000020",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "dj-facade",
+      "siteName": "DJ Facade",
+      "siteDailyPriceEUR": 10,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_ready",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-000000000021",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "roadworx-mic-stand-tripod-boom-small",
+      "siteName": "Roadworx Mic Stand Tripod Boom Small",
+      "siteDailyPriceEUR": 3,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_ready",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-000000000022",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "k-m-25400",
+      "siteName": "K&M 25400",
+      "siteDailyPriceEUR": 3,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_ready",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-000000000023",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "hercules-ms202b",
+      "siteName": "Hercules MS202B",
+      "siteDailyPriceEUR": 5,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_ready",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-000000000024",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "behringer-ultra-di-di20",
+      "siteName": "Behringer Ultra-DI DI20",
+      "siteDailyPriceEUR": 5,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_ready",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-000000000025",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "focusrite-18i20",
+      "siteName": "Focusrite Scarlett 18i20",
+      "siteDailyPriceEUR": 25,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_ready",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-000000000026",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "stage-fan-45-cm-120-w",
+      "siteName": "Stage Fan 45 cm / 120 W",
+      "siteDailyPriceEUR": 7,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_ready",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-000000000027",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "peavey-classic-112",
+      "siteName": "Peavey Classic 30 112",
+      "siteDailyPriceEUR": 30,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_ready",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-000000000028",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "x-stalak",
+      "siteName": "X-stalak",
+      "siteDailyPriceEUR": 10,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_ready",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-000000000029",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "behringer-p2",
+      "siteName": "Behringer P2",
+      "siteDailyPriceEUR": 5,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_pending",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-00000000002a",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "notni-stalak",
+      "siteName": "Notni Stalak",
+      "siteDailyPriceEUR": 7,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_pending",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-00000000002b",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "hercules-gs415b",
+      "siteName": "Hercules GS415B",
+      "siteDailyPriceEUR": 5,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_pending",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-00000000002c",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "nec-m403h",
+      "siteName": "NEC M403H",
+      "siteDailyPriceEUR": 30,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_pending",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-00000000002d",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "hdmi-splitter-1x4",
+      "siteName": "HDMI Splitter 1x4",
+      "siteDailyPriceEUR": 7,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_pending",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-00000000002e",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "presentation-clicker",
+      "siteName": "Logitech Presenter R400",
+      "siteDailyPriceEUR": 5,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_pending",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-00000000002f",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "ddj-400",
+      "siteName": "PioneerDJ DDJ-400",
+      "siteDailyPriceEUR": 20,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_pending",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-000000000030",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "xdj-xz",
+      "siteName": "PioneerDJ XDJ-XZ",
+      "siteDailyPriceEUR": 120,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_pending",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-000000000031",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "pioneerdj-cdj-3000",
+      "siteName": "PioneerDJ CDJ-3000",
+      "siteDailyPriceEUR": 80,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_pending",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-000000000032",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "pioneerdj-djm-900nxs2",
+      "siteName": "PioneerDJ DJM-900nxs2",
+      "siteDailyPriceEUR": 60,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_pending",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-000000000033",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "pioneerdj-djm-a9",
+      "siteName": "PioneerDJ DJM-A9",
+      "siteDailyPriceEUR": 65,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_pending",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-000000000034",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "pioneerdj-opus-quad",
+      "siteName": "PioneerDJ Opus Quad",
+      "siteDailyPriceEUR": 90,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_pending",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-000000000035",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "dmx-splitter",
+      "siteName": "DMX Splitter",
+      "siteDailyPriceEUR": 5,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_pending",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-000000000036",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "pop-up-tent",
+      "siteName": "Pop-up tent",
+      "siteDailyPriceEUR": 25,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_pending",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-000000000037",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    },
+    {
+      "siteProductId": "kablovska-motalica-50m-3x2-5",
+      "siteName": "Kablovska motalica 50m 3x2,5",
+      "siteDailyPriceEUR": 10,
+      "siteHidden": false,
+      "reviewStatus": "synthetic_pending",
+      "components": [
+        {
+          "targetKind": "own_model",
+          "targetId": "00000000-0000-4a00-8000-000000000038",
+          "qtyPerSiteUnit": 1,
+          "countingUnit": "physical_unit"
+        }
+      ]
+    }
+  ]
+}

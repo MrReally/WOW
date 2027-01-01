@@ -529,7 +529,7 @@ export const belgradeDayStart = (date: string): ISODateTime => new Date(profitMi
 
 export interface FinanceService {
   /** B2: revenue (rental revenue) and profit (revenue − non-voided expenses, frozen EUR) per bucket in Europe/Belgrade. */
-  profitSeries(input: { from: ISODateTime; to: ISODateTime; bucket: ProfitBucket }): Promise<ProfitSeriesDTO>;
+  profitSeries(input: { from: ISODateTime; to: ISODateTime; bucket: ProfitBucket; excludedProjectIds?: ID[] }): Promise<ProfitSeriesDTO>;
   // FX
   listFxRates(): Promise<FxRateDTO[]>;
   setFxRate(currency: Currency, rateToEUR: number): Promise<FxRateDTO>;
@@ -545,7 +545,7 @@ export interface FinanceService {
   createTransactionCategory(input: { name: string; kind: TxKind }): Promise<TransactionCategoryDTO>;
   updateTransactionCategory(id: ID, input: { name: string; active: boolean }): Promise<TransactionCategoryDTO>;
   createTransfer(input: CreateTransferInput): Promise<TransactionDTO[]>;
-  listTransactions(filter?: { projectId?: ID; unitId?: ID; includeVoided?: boolean }): Promise<TransactionDTO[]>;
+  listTransactions(filter?: { projectId?: ID; unitId?: ID; includeVoided?: boolean; excludedProjectIds?: ID[] }): Promise<TransactionDTO[]>;
   listTransactionsPage(filter: TransactionPageFilter): Promise<TransactionPageDTO>;
   createTransaction(input: CreateTransactionInput): Promise<TransactionDTO>;
   linkTransactionProject(id: ID, input: ProjectLinkInput, actorId: ID): Promise<TransactionDTO>;
@@ -618,6 +618,7 @@ export interface ManualCostChangedEvent { type: "finance.manual_cost.changed"; p
 export type FinanceEvent = TransactionCreatedEvent | TransactionChangedEvent | ProjectEstimateChangedEvent | ManualCostChangedEvent;
 
 export interface TransactionPageFilter {
+  excludedProjectIds?: ID[];
   limit: number;
   cursor?: ID;
   accountId?: ID;

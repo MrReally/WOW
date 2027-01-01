@@ -5,6 +5,7 @@ import type { Projects } from "@sever/contracts";
 import { projectStatusLabel, projectStatusTone, dateRange } from "../../lib/labels.ts";
 import { useSession } from "../../app/session.ts";
 import { useProjects, useClients, useProjectVenues } from "./hooks.ts";
+import { SiteOrdersEntry } from "../siteOrders/SiteOrdersPage.tsx";
 import { CreateProjectSheet } from "./components/CreateProjectSheet.tsx";
 import { ProjectWizardSheet } from "./components/ProjectWizardSheet.tsx";
 import { filterProjectsByStatuses, splitMobileProjects } from "./projectList.ts";
@@ -91,6 +92,8 @@ export function ProjectsPage() {
           </div>
         </div>
       )}
+
+      <SiteOrdersEntry />
 
       <div className="planning-controls">
         <div className="planning-view-switch planning-archive-switch" aria-label="Раздел Planning">

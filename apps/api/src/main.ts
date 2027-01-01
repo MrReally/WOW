@@ -1,6 +1,6 @@
 import { buildApp } from "./app.js";
 import { runMigrations } from "./core/migrate.js";
-import { closePool } from "./core/db.js";
+import { closePool, pool } from "./core/db.js";
 import { seedDemo } from "./seedData.js";
 import { startTelegramBot } from "./core/telegramBot.js";
 import { env } from "./env.js";
@@ -38,6 +38,29 @@ async function main() {
 
   await app.listen({ port: env.port, host: "0.0.0.0" });
 
+  // The site workers are deliberately opt-in and test-only. They never start for
+  // a production database, even if an environment flag is accidentally set.
+  let stopSiteWorker: () => Promise<unknown> = () => Promise.resolve();
+  if (env.siteWorker.enabled) {
+    const currentDb = (await pool.query<{ current_database: string }>("SELECT current_database() AS current_database")).rows[0]?.current_database;
+    if (env.isProd || currentDb !== "sever_test") {
+      app.log.warn({ currentDb, production: env.isProd }, "[site-worker] refused: site workers are restricted to sever_test");
+    } else {
+      const options = (phase: string) => ({
+        concurrency: env.siteWorker.concurrency,
+        pollMs: env.siteWorker.pollMs,
+        leaseSeconds: env.siteWorker.leaseSeconds,
+        maxAttempts: env.siteWorker.maxAttempts,
+        onDiagnostic: (event: { event: string; status?: string }) => app.log.info({ phase, event: event.event, status: event.status }, "[site-worker] queue state"),
+      });
+      const workers = [wiring.siteIntegration.service.createWorker(options("preflight"))];
+      if (env.siteWorker.importEnabled) workers.push(wiring.siteIntegration.service.createImportWorker(options("import")));
+      for (const worker of workers) worker.start();
+      stopSiteWorker = () => Promise.all(workers.map(worker => worker.stop()));
+      app.log.info({ import: env.siteWorker.importEnabled }, "[site-worker] enabled for isolated test database");
+    }
+  }
+
   // Telegram notifications bot (long polling). No-op without a token.
   const stopTelegramBot = startTelegramBot({ people: wiring.people.service, appSettings: wiring.appSettings.service, finance: wiring.finance.service, projects: wiring.projects.service, equipment: wiring.equipment.service, onCallback: wiring.handleTelegramCallback });
   wiring.startReminderScheduler();
@@ -46,6 +69,7 @@ async function main() {
   wiring.startInventoryScheduler();
 
   const shutdown = async () => {
+    await stopSiteWorker();
     stopTelegramBot();
     await app.close();
     await closePool();

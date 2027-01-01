@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Projects, Equipment, Venues } from "@sever/contracts";
 import { api } from "../../lib/api.ts";
+import { useClientsQuery } from "../projects/clientsQuery.ts";
 
 // Field-crew view: the API scopes /api/projects to the caller's assigned
 // projects for non-managers, so this is already "my projects".
@@ -13,7 +14,7 @@ export function useOperationVenues() {
 }
 
 export function useOperationClients() {
-  return useQuery({ queryKey: ["clients"], queryFn: () => api.get<Projects.ClientDTO[]>("/api/clients") });
+  return useClientsQuery();
 }
 
 export function useProjectTimings(projectId: string | null) {

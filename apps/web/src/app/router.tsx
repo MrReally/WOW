@@ -1,5 +1,5 @@
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { useSyncExternalStore, type ReactNode } from "react";
+import { lazy, Suspense, useSyncExternalStore, type ReactNode } from "react";
 import type { Permission } from "@sever/contracts";
 import { useSession } from "./session.ts";
 import { workspacesFor } from "./workspaces.ts";
@@ -9,18 +9,23 @@ import { OperationsProjectPage } from "../features/operations/OperationsProjectP
 import { WarehousePage } from "../features/warehouse/WarehousePage.tsx";
 import { UnitDetailPage } from "../features/warehouse/UnitDetailPage.tsx";
 import { ProjectsPage } from "../features/projects/ProjectsPage.tsx";
-import { ProjectDetailPage } from "../features/projects/ProjectDetailPage.tsx";
-import { StagePlanPage } from "../features/plans/StagePlanPage.tsx";
-import { FinancePage } from "../features/finance/FinancePage.tsx";
-import { InvoicePage } from "../features/finance/InvoicePage.tsx";
+import { SiteOrdersRoute } from "../features/siteOrders/SiteOrdersPage.tsx";
 import { ContractorsPage } from "../features/contractors/ContractorsPage.tsx";
 import { CrewPage } from "../features/crew/CrewPage.tsx";
-import { SettingsPage } from "../features/settings/SettingsPage.tsx";
 import { MySettingsPage } from "../features/settings/MySettingsPage.tsx";
-import { BackofficeShell } from "../backoffice2/shell/BackofficeShell.tsx";
-import { BackofficePage } from "../features/backoffice/BackofficePage.tsx";
 import { VenuesPage } from "../features/venues/VenuesPage.tsx";
 import { SuppliesPage } from "../features/supplies/SuppliesPage.tsx";
+
+import { Loading } from "../ui-kit/index.ts";
+
+// Keep heavier workspaces in route-local assets, each within the PWA precache budget.
+const BackofficeShell = lazy(() => import("../backoffice2/shell/BackofficeShell.tsx").then(module => ({ default: module.BackofficeShell })));
+const BackofficePage = lazy(() => import("../features/backoffice/BackofficePage.tsx").then(module => ({ default: module.BackofficePage })));
+const StagePlanPage = lazy(() => import("../features/plans/StagePlanPage.tsx").then(module => ({ default: module.StagePlanPage })));
+const FinancePage = lazy(() => import("../features/finance/FinancePage.tsx").then(module => ({ default: module.FinancePage })));
+const InvoicePage = lazy(() => import("../features/finance/InvoicePage.tsx").then(module => ({ default: module.InvoicePage })));
+const ProjectDetailPage = lazy(() => import("../features/projects/ProjectDetailPage.tsx").then(module => ({ default: module.ProjectDetailPage })));
+const SettingsPage = lazy(() => import("../features/settings/SettingsPage.tsx").then(module => ({ default: module.SettingsPage })));
 
 const desktopMedia = "(min-width: 1200px)";
 function subscribeViewport(callback: () => void) { const media = window.matchMedia(desktopMedia); media.addEventListener("change", callback); return () => media.removeEventListener("change", callback); }
@@ -50,7 +55,7 @@ export function AppRouter() {
   }
 
   return (
-    <Routes>
+    <Suspense fallback={<Loading />}><Routes>
       <Route path="/" element={<Navigate to={home} replace />} />
       <Route path="/backoffice-old" element={<Guard allow={["backoffice.access"]}><BackofficePage /></Guard>} />
       <Route path="/backoffice/*" element={<Guard allow={["backoffice.access"]}><BackofficeRedirect /></Guard>} />
@@ -63,6 +68,7 @@ export function AppRouter() {
       <Route path="/supplies" element={<Guard allow={["supplies.view"]}><SuppliesPage /></Guard>} />
       <Route path="/venues" element={<Guard allow={["venues.view", "venues.manage", "venues.archive", "venues.delete"]}><VenuesPage /></Guard>} />
       <Route path="/projects" element={<Guard allow={["projects.view"]}><ProjectsPage /></Guard>} />
+      <Route path="/site-orders/:id?" element={<Guard allow={["siteOrders.view"]}><SiteOrdersRoute /></Guard>} />
       <Route path="/projects/:id" element={<Guard allow={["projects.view"]}><ProjectDetailPage /></Guard>} />
       <Route path="/projects/:id/plan" element={<Guard allow={["plans.view", "plans.manage", "operations.view"]}><StagePlanPage /></Guard>} />
       <Route path="/projects/:id/invoice" element={<Guard allow={["finance.view"]}><InvoicePage /></Guard>} />
@@ -76,7 +82,7 @@ export function AppRouter() {
         element={<Guard allow={["people.view", "people.manage", "roles.manage", "telegram.inbox.manage", "finance.manage", "projects.manage"]}><SettingsPage /></Guard>}
       />
       <Route path="*" element={<Navigate to={home} replace />} />
-    </Routes>
+    </Routes></Suspense>
   );
 }
 

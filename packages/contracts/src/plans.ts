@@ -200,6 +200,8 @@ export interface PlansService {
   setMounted(projectId: ID, elementId: ID, mounted: boolean): Promise<PlanElementDTO>;
   listPlans(projectId: ID): Promise<PlanSummaryDTO[]>;
   getPlan(id: ID): Promise<PlanDTO | null>;
+  /** Owning project of a plan or of one plan element. */
+  findProjectId(kind: "plan" | "element", id: ID): Promise<ID | null>;
   getCurrentPlan(projectId: ID): Promise<PlanDTO | null>;
   createPlan(input: CreatePlanInput): Promise<PlanDTO>;
   /** Copy the current plan, retaining model links but clearing physical unit assignments. */
