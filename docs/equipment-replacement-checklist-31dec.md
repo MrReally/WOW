@@ -22,3 +22,5 @@ Operator interaction: contextual “Replace device” only appears on assigned i
 1 Jan: added same real PG route and transactional regression parameterized for delivery and EJE-style rollback to prep, preserving actual issue and repair history; guarded disposable loopback test cluster 55479 confirmed 15/15 (2 PG and 13 planner). The cluster was stopped. No production connection.
 
 1 Jan: concurrent duplicate requests replayed idempotently; two overlapping projects raced for the same replacement serial, exactly one committed and other retained original open repair and booking. Guarded synthetic PG and planner 16/16 passed, cluster stopped. Real browser synthetic 390/1440 passed in CI run 53153745004. No production connection.
+
+1 Jan: extended guarded PG race assertions to concurrent stage transition and repair close; no partial replacement on stale failure, and successful detach remains correctly associated with the replacement. 16/16 passed again on disposable cluster; stopped. No production connection.

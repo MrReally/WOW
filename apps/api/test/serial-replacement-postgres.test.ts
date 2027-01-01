@@ -144,5 +144,35 @@ describe.skipIf(!isolated)("repair serial direct replacement", {timeout:60000},(
     expect(await equipment.getUnit(units[winner]!)).toMatchObject({status:"in_repair",currentProjectId:null});
     expect(await equipment.getUnit(units[loser]!)).toMatchObject({status:"in_repair",currentProjectId:inputs[loser]!.projectId});
     expect((await pool.query("SELECT COUNT(*)::int n FROM projects.serial_replacement_events WHERE new_unit_id=$1",[units[2]])).rows[0].n).toBe(1);
+    // Concurrent stage change cannot move an unreplaced in-repair serial through pickup.
+    const spare=(await equipment.createUnit({modelId:model.id,assetTag:key+"-spare",warehouseId:home.id})).id;
+    const loserInput={...inputs[loser]!,newUnitId:spare,requestId:randomUUID()};
+    const stageRace=await Promise.allSettled([projects.replaceIssuedRepair(loserInput),projects.setOperationStage(loserInput.projectId,"delivery",actor)]);
+    expect(stageRace[0]?.status).toBe("fulfilled");
+    expect((await projects.listReservations(loserInput.projectId))[0]!.resolvedUnitIds).toEqual([spare]);
+    expect(await equipment.getUnit(spare)).toMatchObject({status:"on_project",currentProjectId:loserInput.projectId});
+    expect(await equipment.getUnit(loserInput.oldUnitId)).toMatchObject({status:"in_repair",currentProjectId:null});
+    expect((await projects.getProject(loserInput.projectId))?.operationStage).toBe(stageRace[1]?.status==="fulfilled"?"delivery":"pickup");
+    // A repair close racing a replacement either follows the successful detach,
+    // or wins first and causes the replacement to fail without any partial write.
+    const repairOld=(await equipment.createUnit({modelId:model.id,assetTag:key+"-repair-old",warehouseId:home.id})).id;
+    const repairNew=(await equipment.createUnit({modelId:model.id,assetTag:key+"-repair-new",warehouseId:home.id})).id;
+    const closeProject=await projects.createProject({name:"Close race "+key,clientId:client.id,startsAt:"2037-03-10T10:00:00Z",endsAt:"2037-03-11T10:00:00Z"});
+    const closeBooking=await projects.createReservation({projectId:closeProject.id,modelId:model.id,qty:1});
+    await projects.resolveReservation(closeBooking.id,[repairOld],closeBooking.resolvedUnitIds);
+    await projects.setStatus(closeProject.id,"confirmed",actor);
+    for(const status of ["ready","packed"] as const)await projects.setOperationUnitMark({projectId:closeProject.id,stage:"prep",unitId:repairOld,status,actorId:actor});
+    await projects.setOperationStage(closeProject.id,"pickup",actor);
+    await projects.setOperationUnitMark({projectId:closeProject.id,stage:"pickup",unitId:repairOld,status:"picked",actorId:actor});
+    const repair=await equipment.openRepair({unitId:repairOld,problem:"close race failure",actorId:actor});
+    const closeInput={...loserInput,projectId:closeProject.id,reservationId:closeBooking.id,oldUnitId:repairOld,newUnitId:repairNew,expectedAssignedIds:[repairOld],requestId:randomUUID()};
+    const closeRace=await Promise.allSettled([projects.replaceIssuedRepair(closeInput),equipment.closeRepair(repair.id,{actorId:actor,outcome:"repaired"})]);
+    expect(closeRace[1]?.status).toBe("fulfilled");
+    const swapped=closeRace[0]?.status==="fulfilled";
+    expect((await projects.listReservations(closeProject.id))[0]!.resolvedUnitIds).toEqual([swapped?repairNew:repairOld]);
+    expect(await equipment.getUnit(repairNew)).toMatchObject(swapped?{status:"on_project",currentProjectId:closeProject.id}:{status:"in_stock",currentProjectId:null});
+    expect((await equipment.listRepairs(repairOld))[0]?.status).toBe("closed");
+    if(swapped)expect(await equipment.getUnit(repairOld)).toMatchObject({status:"in_stock",currentProjectId:null});
+    expect((await pool.query("SELECT COUNT(*)::int n FROM projects.serial_replacement_events WHERE id=$1",[closeInput.requestId])).rows[0].n).toBe(swapped?1:0);
   });
 });
