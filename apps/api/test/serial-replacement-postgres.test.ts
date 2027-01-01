@@ -66,7 +66,9 @@ describe.skipIf(!isolated)("repair serial direct replacement", {timeout:60000},(
     expect((await post(payload)).statusCode).toBe(403);
     permissions=["operations.view","warehouse.issue","warehouse.unit.status","projects.reservation.manage"];
     expect((await post({...payload,expectedAssignedIds:[]})).statusCode).not.toBe(200);
-    const response=await post(payload);
+    const [response,concurrentRetry]=await Promise.all([post(payload),post(payload)]);
+    expect(concurrentRetry.statusCode,concurrentRetry.body).toBe(200);
+    expect(concurrentRetry.json()).toEqual(response.json());
     expect(response.statusCode,response.body).toBe(200);
     expect(await projection()).toBe(true);
     expect((await pool.query("SELECT retired_issue_document_ids FROM projects.serial_replacement_events WHERE id=$1",[input.requestId])).rows[0]?.retired_issue_document_ids).toContain(oldDoc.id);
@@ -112,5 +114,35 @@ describe.skipIf(!isolated)("repair serial direct replacement", {timeout:60000},(
     await wiring.operations.service.reverse(newDoc.id,actor);
     expect(await equipment.getUnit(ids[1]!)).toMatchObject({status:"in_stock",currentProjectId:null});
     await app.close();
+  });
+  it("two overlapping projects cannot replace open repairs with the same free serial concurrently",async()=>{
+    const key=randomUUID().slice(0,8);
+    const home=await equipment.createWarehouse({name:"Race home "+key});
+    const typ=await equipment.createType({name:"Race PAR "+key,trackingMode:"serial",reservationAssignmentMode:"planning"});
+    const model=await equipment.createModel({typeId:typ.id,name:"Race UV "+key,unitCostEUR:5,dailyPriceEUR:10});
+    const units=[] as string[];
+    for(let i=0;i<3;i++)units.push((await equipment.createUnit({modelId:model.id,assetTag:key+"-race-"+i,warehouseId:home.id})).id);
+    const client=await projects.createClient({name:"Race "+key});
+    const inputs=[] as Projects.ReplaceIssuedRepairInput[];
+    for(let i=0;i<2;i++){
+      const p=await projects.createProject({name:"Race "+key+"-"+i,clientId:client.id,startsAt:"2037-03-10T10:00:00Z",endsAt:"2037-03-11T10:00:00Z"});
+      const booking=await projects.createReservation({projectId:p.id,modelId:model.id,qty:1});
+      await projects.resolveReservation(booking.id,[units[i]!],booking.resolvedUnitIds);
+      await projects.setStatus(p.id,"confirmed",actor);
+      for(const status of ["ready","packed"] as const)await projects.setOperationUnitMark({projectId:p.id,stage:"prep",unitId:units[i]!,status,actorId:actor});
+      await projects.setOperationStage(p.id,"pickup",actor);
+      await projects.setOperationUnitMark({projectId:p.id,stage:"pickup",unitId:units[i]!,status:"picked",actorId:actor});
+      await equipment.openRepair({unitId:units[i]!,problem:"race failure",actorId:actor});
+      inputs.push({projectId:p.id,reservationId:booking.id,modelId:model.id,oldUnitId:units[i]!,newUnitId:units[2]!,requestId:randomUUID(),actorId:actor,seesAll:true,expectedStage:"pickup",expectedAssignedIds:[units[i]!],reason:"race failure",confirmed:{checked:true,packed:true,picked:true,delivered:false,mounted:false,heldInReserve:false}});
+    }
+    const results=await Promise.allSettled(inputs.map(input=>projects.replaceIssuedRepair(input)));
+    expect(results.map(r=>r.status).sort()).toEqual(["fulfilled","rejected"]);
+    const winner=results.findIndex(r=>r.status==="fulfilled"), loser=1-winner;
+    expect((await projects.listReservations(inputs[winner]!.projectId))[0]!.resolvedUnitIds).toEqual([units[2]]);
+    expect((await projects.listReservations(inputs[loser]!.projectId))[0]!.resolvedUnitIds).toEqual([units[loser]]);
+    expect(await equipment.getUnit(units[2]!)).toMatchObject({status:"on_project",currentProjectId:inputs[winner]!.projectId});
+    expect(await equipment.getUnit(units[winner]!)).toMatchObject({status:"in_repair",currentProjectId:null});
+    expect(await equipment.getUnit(units[loser]!)).toMatchObject({status:"in_repair",currentProjectId:inputs[loser]!.projectId});
+    expect((await pool.query("SELECT COUNT(*)::int n FROM projects.serial_replacement_events WHERE new_unit_id=$1",[units[2]])).rows[0].n).toBe(1);
   });
 });
