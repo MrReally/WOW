@@ -176,6 +176,8 @@ export interface ManualCostDTO {
   /** Non-cash actuals only; paid facts are already represented by linked transactions. */
   transportNonCashEUR?: number;
   transportOwedEUR?: number;
+  /** A legacy closed state conflicts with actual trips; reopen before correcting. */
+  transportRequiresReopen?: boolean;
 }
 export const TRANSPORT_COST_KINDS = ["taxi", "external_carrier", "manual_courier", "team_courier", "own_car"] as const;
 export type TransportCostKind = typeof TRANSPORT_COST_KINDS[number];

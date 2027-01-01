@@ -56,7 +56,7 @@ export function ManualCostControl({line, disabled=false}:{line:Finance.ProjectEs
   const possibleDuplicates=(transactions.data??[]).filter(t=>t.projectId===line.projectId&&t.kind==="expense"&&!t.voidedAt&&!t.transferId&&!facts.some(f=>f.transactionId===t.id)&&t.currency===(mode==="transport_pay"?selectedFact?.currency:factCurrency)&&t.amount===(mode==="transport_pay"?selectedFact?.amount:Number(amount)));
   const roleCandidates=(estimate.data??[]).filter(l=>l.source==="labor"&&!!l.sourceRefId&&!l.hidden&&l.costEUR>0&&!facts.some(f=>f.sourceLineId===l.id));
   if(!cost) return null;
-  const locked=["confirmed","no_cost","covered"].includes(cost.status);
+  const locked=["confirmed","no_cost","covered"].includes(cost.status)||!!cost.transportRequiresReopen;
   const coverageTotal=(cost.coverageCandidates??[]).filter(c=>sources.includes(c.id)).reduce((sum,c)=>sum+c.costEUR,0);
   const confirmable=!disabled&&allowed;
   const start=()=>{
@@ -119,6 +119,7 @@ export function ManualCostControl({line, disabled=false}:{line:Finance.ProjectEs
         {delivery&&<Button variant="ghost" disabled={busy||transactions.isFetching} onClick={()=>{void transactions.refetch();void accounts.refetch();void estimate.refetch();}}>Обновить журнал расходов</Button>}
         {delivery&&transactions.error&&<p role="alert">Не удалось загрузить журнал расходов. Обновите его перед сверкой оплаты.</p>}
         {locked || cost.status==="legacy" ? <p className="card__subtitle">{labels[cost.status]}</p> : null}
+        {cost.transportRequiresReopen&&<p role="alert">Ранее закрытая сверка не соответствует фактическим поездкам. Откройте её повторно и проверьте записи.</p>}
         {facts.map(f=><div key={f.id} className="stack" style={{gap:3}}><strong>{kinds[f.kind]} · {f.amount} {f.currency}</strong><span className="card__subtitle">{f.date} · {directions[f.direction]}{f.payee?` · ${f.payee}`:""} · {f.linkedValid===false?"Связь изменилась — проверить":settlementLabels[f.settlement]}{f.note?` · ${f.note}`:""}</span></div>)}
         {linked.filter(t=>!facts.some(f=>f.transactionId===t.id)).map(t=><div key={t.id} className="card__subtitle">{t.amount} {t.currency} · {t.note??"Расход"}</div>)}
         <Field label="Действие"><Select disabled={busy} value={mode} onChange={e=>{setMode(e.target.value as typeof mode);setError("");}} options={locked?

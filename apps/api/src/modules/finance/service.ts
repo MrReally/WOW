@@ -215,13 +215,18 @@ const manualCostDTO = (r: ManualCostRow): Finance.ManualCostDTO => {
   const owedEUR=facts.filter(f=>f.settlement==="owed").reduce((s,f)=>s+f.amountEUR,0);
   const costEUR=Math.round((actualEUR+nonCashEUR)*100)/100;
   const unsettled=facts.some(f=>f.settlement==="owed"||f.linkedValid===false);
-  const status: Finance.ManualCostDTO["status"] = r.legacy_exempt || (r.version==null && Number(r.cost_eur)===0 && !actualCount && !facts.length) ? "legacy"
+  // A stale legacy/covered state (e.g. an older binary after rollback) must
+  // never hide a real transport payable or an invalid payment/source link.
+  const inconsistent=facts.length>0&&(unsettled||!!r.legacy_exempt||r.resolution==="covered");
+  const transportRequiresReopen=inconsistent&&(r.resolution==="covered"||r.resolution==="final");
+  const status: Finance.ManualCostDTO["status"] = inconsistent ? "partial"
+    : r.legacy_exempt || (r.version==null && Number(r.cost_eur)===0 && !actualCount && !facts.length) ? "legacy"
     : r.resolution === "covered" ? "covered"
     : r.resolution === "final" && !unsettled ? (actualCount || facts.length ? "confirmed" : "no_cost")
     : actualCount || facts.length ? "partial" : "pending";
   return { status, actualEUR, actualCount, version: r.version ?? 0,
-    effectiveEUR: r.resolution === "final" && !unsettled ? costEUR : Math.max(Number(r.cost_eur), costEUR),
-    ...(transportEligible(r)||facts.length?{transportFacts:facts,transportNonCashEUR:Math.round(nonCashEUR*100)/100,transportOwedEUR:Math.round(owedEUR*100)/100}:{}),
+    effectiveEUR: r.resolution === "final" && !unsettled && !inconsistent ? costEUR : Math.max(Number(r.cost_eur), costEUR),
+    ...(transportEligible(r)||facts.length?{transportFacts:facts,transportNonCashEUR:Math.round(nonCashEUR*100)/100,transportOwedEUR:Math.round(owedEUR*100)/100,...(transportRequiresReopen?{transportRequiresReopen:true}:{})}:{}),
     canCover: r.coverage_candidates.length>0, coverageCandidates:r.coverage_candidates };
 };
 const manualCostSelect = `SELECT l.*,EXISTS(SELECT 1 FROM finance.project_estimate_exclusions e WHERE e.project_id=l.project_id AND (e.source='manual')=(l.source='manual') AND e.ref_id=COALESCE(l.source_ref_id,l.id)) AS client_excluded,s.resolution,s.legacy_exempt,s.version,
@@ -840,6 +845,7 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
           if(Number(line.actual_count)>0||facts.length) throw BadRequest("У строки уже есть фактические расходы");
           resolution="final";
         } else if(input.action==="covered") {
+          if(facts.length)throw BadRequest("Нельзя подтвердить всю строку как покрытую, пока имеются фактические поездки");
           if(Number(line.actual_count)>0 || !input.sourceLineIds.length || new Set(input.sourceLineIds).size!==input.sourceLineIds.length || !input.note.trim() || !validateCovered) throw BadRequest("Укажите оплаченные исходные позиции объединённой строки");
           const posted=(await query<TxRow>(client,"SELECT * FROM finance.transactions WHERE project_id=$1",[projectId])).map(txDTO);
           const hiddenRefs=await query<{id:string;source:string;source_ref_id:string;cost_eur:string}>(client,

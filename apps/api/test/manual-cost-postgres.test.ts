@@ -124,6 +124,43 @@ describe("manual expense reconciliation",()=>{
     expect(await reconciled(p.id,line.id,{action:"transport_add",fact:{...common,settlement:"owed",amount:15,currency:"EUR",separateConfirmed:true,note:"Separate external journey"}})).toMatchObject({transportOwedEUR:15,actualEUR:0});
     expect(await balance(account.id)).toBe(-15);
   });
+  it("cannot hide internal or owed trips with legacy whole-line coverage or unclassified payments",async()=>{
+    defaultPermissions();
+    const {p,account}=await createProject("transport legacy guard");
+    const role=await projects.service.createProjectRole({projectId:p.id,title:"Courier",requiredCount:1,rateEUR:40});
+    const techRole=(await people.service.getRoleByName("Монтажник"))!;
+    const tech=(await people.service.create({displayName:"TEST "+randomUUID(),roleId:techRole.id,telegramId:"tg-"+randomUUID()})).user;
+    const assignment=await projects.service.addAssignment({projectId:p.id,roleId:role.id,userId:tech.id});
+    const [hidden,line]=await finance.service.replaceProjectEstimateLines(p.id,[
+      {source:"labor",sourceRefId:role.id,section:"Crew",name:"Courier",qty:1,priceEUR:40,costEUR:40,hidden:true},
+      {source:"manual",section:"Delivery",name:"Delivery",qty:1,priceEUR:100,costEUR:40},
+    ]) as [Finance.ProjectEstimateLineDTO,Finance.ProjectEstimateLineDTO];
+    await income(p.id,account.id,100);await close(p.id);
+    await finance.service.createTransaction({accountId:account.id,projectId:p.id,assignmentId:assignment.id,kind:"expense",category:"salary",amount:40,currency:"EUR"});
+    expect(await status(p.id)).toBe("awaiting_payouts");
+    const coverage:Finance.ManualCostAction={action:"covered",sourceLineIds:[hidden.id],note:"Legacy whole-line coverage"};
+    const base={date:"2027-01-01",direction:"outbound" as const};
+    const internal=await reconciled(p.id,line.id,{action:"transport_add",fact:{...base,kind:"own_car",settlement:"internal",amount:5,currency:"EUR"}});
+    expect(internal.canCover).toBe(true);
+    expect((await post(p.id,line.id,body(await getLine(p.id,line.id),coverage))).statusCode).toBe(400);
+    await reconciled(p.id,line.id,{action:"transport_add",fact:{...base,kind:"external_carrier",settlement:"owed",amount:20,currency:"EUR",payee:"TEST carrier"}});
+    const receipt=await finance.service.createTransaction({accountId:account.id,projectId:p.id,kind:"expense",category:"other",amount:20,currency:"EUR"});
+    const pending=await getLine(p.id,line.id);
+    for(const op of [coverage,{action:"post",accountId:account.id,currency:"EUR",amount:20,final:true},{action:"link",transactionId:receipt.id,final:true},{action:"finish"}] satisfies Finance.ManualCostAction[]) {
+      expect((await post(p.id,line.id,body(pending,op))).statusCode).toBe(400);
+    }
+    expect(await balance(account.id)).toBe(40);
+    expect(await status(p.id)).toBe("awaiting_payouts");
+    // Model an inconsistent historical/rollback state without changing any
+    // real finance data: the synthetic fact stays the authoritative signal.
+    for(const resolution of ["covered","final"]){
+      await pool.query("UPDATE finance.manual_cost_states SET resolution=$2,legacy_exempt=true WHERE line_id=$1",[line.id,resolution]);
+      expect((await getLine(p.id,line.id)).manualCost).toMatchObject({status:"partial",transportOwedEUR:20,transportRequiresReopen:true,effectiveEUR:40});
+    }
+    await reconciled(p.id,line.id,{action:"reopen"});
+    expect((await getLine(p.id,line.id)).manualCost).toMatchObject({status:"partial",transportOwedEUR:20});
+    expect(await status(p.id)).toBe("awaiting_payouts");
+  });
   it("a quote and close never debit cash; partial and final replace plan, retries, currency and audit",async()=>{
     defaultPermissions();
     const {p,account,line}=await createProject("manual");
