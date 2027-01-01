@@ -221,6 +221,29 @@ CREATE TABLE IF NOT EXISTS finance.manual_cost_events (
   input jsonb NOT NULL,
   at timestamptz NOT NULL DEFAULT now()
 );
+-- Delivery legs augment the existing estimate reconciliation. No historic
+-- expenses or balances are rewritten. Paid legs point to the one ledger row.
+CREATE TABLE IF NOT EXISTS finance.transport_cost_facts (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id uuid NOT NULL,
+  line_id uuid NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('taxi','external_carrier','manual_courier','team_courier','own_car')),
+  fact_date date NOT NULL,
+  direction text NOT NULL CHECK (direction IN ('outbound','return','round_trip','other')),
+  payee text NOT NULL DEFAULT '',
+  amount numeric(14,2) NOT NULL CHECK (amount>0),
+  currency text NOT NULL,
+  amount_eur numeric(14,2) NOT NULL CHECK (amount_eur>=0),
+  settlement text NOT NULL CHECK (settlement IN ('owed','internal','paid','covered')),
+  transaction_id uuid UNIQUE,
+  source_line_id uuid UNIQUE,
+  note text NOT NULL DEFAULT '',
+  CHECK ((settlement='paid')=(transaction_id IS NOT NULL)),
+  CHECK ((settlement='covered')=(source_line_id IS NOT NULL)),
+  CHECK ((kind='own_car')=(settlement='internal')),
+  CHECK ((kind='team_courier')=(settlement='covered'))
+);
+CREATE INDEX IF NOT EXISTS transport_cost_facts_line_idx ON finance.transport_cost_facts(project_id,line_id);
 CREATE TABLE IF NOT EXISTS finance.manual_cost_rollout (id integer PRIMARY KEY CHECK (id=1));
 DO $$
 BEGIN

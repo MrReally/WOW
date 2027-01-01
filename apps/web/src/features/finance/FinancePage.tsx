@@ -4,6 +4,7 @@ import type { Finance } from "@sever/contracts";
 import { ActionIcon, Card, Button, SectionTitle, Metric, StatusBadge, Loading, ErrorState, EmptyState, Field, Input, Select } from "../../ui-kit/index.ts";
 import { useI18n } from "../../app/i18n.tsx";
 import { useAccounts, useTransactions, useDebts, useProjectsForFinance, useCreateAccount, useUpdateAccount, usePeopleNames, useContractorDebts, useContractorsList, useFinanceJournal, useUpdateTransaction, useVoidTransaction } from "./hooks.ts";
+import { useTransportDebts } from "./hooks.ts";
 import { AddTransactionSheet } from "./components/AddTransactionSheet.tsx";
 import { useSession } from "../../app/session.ts";
 import { toast } from "../../lib/toastBus.ts";
@@ -33,6 +34,7 @@ export function FinancePage({ initialTab = "summary" }: { initialTab?: FinanceTa
   const canAdjustAccounts = can("finance.account.adjust");
   const people = usePeopleNames(can("people.view", "finance.view", "finance.manage"));
   const [tab, setTab] = useState<FinanceTab>(initialTab);
+  const transportDebts=useTransportDebts(tab==="debts");
   const [period, setPeriod] = useState<"week" | "month" | "quarter">("month");
   const [txOpen, setTxOpen] = useState(false);
   const [accountFormOpen, setAccountFormOpen] = useState(false);
@@ -116,6 +118,11 @@ export function FinancePage({ initialTab = "summary" }: { initialTab?: FinanceTa
 
       {tab === "debts" && <>
         <SectionTitle>{t("finance.clientDebt")}</SectionTitle>{debts.error&&<ErrorState error={debts.error} onRetry={debts.refetch}/>}<Card><Metric value={eur(totalDebt)} label={t("finance.clientDebt")} tone={totalDebt?"danger":"ok"}/></Card>{(debts.data??[]).map(row=><Card key={row.projectId}><div className="row row--between"><p className="card__title">{projectName(row.projectId)}</p><StatusBadge tone="danger">{eur(row.debtEUR)}</StatusBadge></div><p className="card__subtitle">{t("finance.revenue")} {eur(row.revenueEUR)} · {t("finance.paid")} {eur(row.prepaidEUR)}</p></Card>)}{!debts.isLoading&&!debts.error&&!(debts.data??[]).length&&<EmptyState title={t("finance.noClientDebt")}/>}<SectionTitle>{t("finance.payables")}</SectionTitle><Card><Metric value={eur(totalOwed)} label={t("finance.payables")} tone={totalOwed?"danger":"ok"}/></Card>{(contractorDebts.data??[]).map(row=><Card key={row.contractorId}><div className="row row--between"><p className="card__title">{contractorName(row.contractorId)}</p><StatusBadge tone="warn">{eur(row.debtEUR)}</StatusBadge></div><p className="card__subtitle">{t("finance.subrentCost")}</p></Card>)}{!contractorDebts.isLoading&&!contractorDebts.error&&!(contractorDebts.data??[]).length&&<EmptyState title={t("finance.noPayables")}/>}</>}
+
+      {tab==="debts"&&<><SectionTitle>Отдельно · неоплаченные доставки</SectionTitle>{transportDebts.isLoading?<Loading/>:transportDebts.error?<ErrorState error={transportDebts.error} onRetry={transportDebts.refetch}/>:!transportDebts.data?.length?<EmptyState title="Нет зарегистрированных неоплаченных поездок"/>:<>
+        <Card><Metric value={eur(transportDebts.data.reduce((sum,row)=>sum+row.amountEUR,0))} label="Долг по доставкам (оценка EUR)" tone="danger"/></Card>
+        {transportDebts.data.map(row=><Card key={row.id}><div className="row row--between"><p className="card__title">{row.payee||({taxi:"Такси",external_carrier:"Перевозчик",manual_courier:"Курьер",team_courier:"Команда",own_car:"Авто"})[row.kind]}</p><StatusBadge tone="warn">{money(row.amount,row.currency)}</StatusBadge></div><p className="card__subtitle">{projectName(row.projectId)} · {row.date}{row.note?` · ${row.note}`:""}</p></Card>)}
+      </>}</>}
 
       {tab === "payback" && <><Card className="finance-profit-card"><p className="card__title">Окупаемость оборудования</p><p className="card__subtitle">Фактические начисления аренды сохраняются в транзакциях и карточках проектов.</p><div className="finance-profit-card__value">{eur(totalIncome)}</div><p className="card__subtitle">Начисленная выручка по текущему журналу</p></Card><EmptyState title="Детализация находится в Warehouse" hint="Откройте модель оборудования, чтобы увидеть стоимость замены и аренду в сутки."/></>}
 

@@ -1,5 +1,5 @@
-import type { Finance, Currency } from "@sever/contracts";
-import { BASE_CURRENCY, buildProfitSeries } from "@sever/contracts";
+import type { Currency } from "@sever/contracts";
+import { BASE_CURRENCY, buildProfitSeries, Finance } from "@sever/contracts";
 import { one, query, tx, type Sql } from "../../core/db.js";
 import { BadRequest, Conflict, Forbidden, NotFound } from "../../core/errors.js";
 import type { EventBus } from "../../core/eventBus.js";
@@ -204,27 +204,37 @@ interface ManualCostRow extends ProjectEstimateLineRow {
   actual_eur: string;
   actual_count: string;
   coverage_candidates: {id:string;name:string;costEUR:number}[];
+  transport_facts: Finance.TransportCostFactDTO[];
 }
+const transportEligible=(r:ProjectEstimateLineRow)=>Finance.isTransportEstimateLine({source:r.source,sourceRefId:r.source_ref_id,section:r.section,name:r.name,hidden:r.is_hidden});
 const manualCostDTO = (r: ManualCostRow): Finance.ManualCostDTO => {
   const actualEUR = Number(r.actual_eur ?? 0), actualCount = Number(r.actual_count ?? 0);
-  const status: Finance.ManualCostDTO["status"] = r.legacy_exempt ? "legacy"
+  const facts=r.transport_facts??[];
+  const nonCashEUR=facts.filter(f=>f.settlement==="internal"||f.settlement==="owed").reduce((s,f)=>s+f.amountEUR,0);
+  const owedEUR=facts.filter(f=>f.settlement==="owed").reduce((s,f)=>s+f.amountEUR,0);
+  const costEUR=Math.round((actualEUR+nonCashEUR)*100)/100;
+  const unsettled=facts.some(f=>f.settlement==="owed"||f.linkedValid===false);
+  const status: Finance.ManualCostDTO["status"] = r.legacy_exempt || (r.version==null && Number(r.cost_eur)===0 && !actualCount && !facts.length) ? "legacy"
     : r.resolution === "covered" ? "covered"
-    : r.resolution === "final" ? (actualCount ? "confirmed" : "no_cost")
-    : actualCount ? "partial" : "pending";
+    : r.resolution === "final" && !unsettled ? (actualCount || facts.length ? "confirmed" : "no_cost")
+    : actualCount || facts.length ? "partial" : "pending";
   return { status, actualEUR, actualCount, version: r.version ?? 0,
-    effectiveEUR: r.resolution === "final" ? actualEUR : Math.max(Number(r.cost_eur), actualEUR),
+    effectiveEUR: r.resolution === "final" && !unsettled ? costEUR : Math.max(Number(r.cost_eur), costEUR),
+    ...(transportEligible(r)||facts.length?{transportFacts:facts,transportNonCashEUR:Math.round(nonCashEUR*100)/100,transportOwedEUR:Math.round(owedEUR*100)/100}:{}),
     canCover: r.coverage_candidates.length>0, coverageCandidates:r.coverage_candidates };
 };
 const manualCostSelect = `SELECT l.*,s.resolution,s.legacy_exempt,s.version,
   COALESCE(t.actual_eur,0)::text AS actual_eur,COALESCE(t.actual_count,0)::text AS actual_count,
   COALESCE((SELECT jsonb_agg(jsonb_build_object('id',h.id,'name',h.name,'costEUR',h.cost_eur) ORDER BY h.sort_order,h.id)
     FROM finance.project_estimate_lines h WHERE h.project_id=l.project_id AND h.is_hidden AND h.source IN ('labor','contractor')
-    AND h.source_ref_id IS NOT NULL AND h.cost_eur>0 AND NOT EXISTS(SELECT 1 FROM finance.manual_cost_coverage c WHERE c.project_id=h.project_id AND c.source_ref_id=h.source_ref_id)), '[]'::jsonb) AS coverage_candidates
+    AND h.source_ref_id IS NOT NULL AND h.cost_eur>0 AND NOT EXISTS(SELECT 1 FROM finance.manual_cost_coverage c WHERE c.project_id=h.project_id AND c.source_ref_id=h.source_ref_id)), '[]'::jsonb) AS coverage_candidates,
+  COALESCE((SELECT jsonb_agg(jsonb_build_object('id',f.id,'kind',f.kind,'date',f.fact_date::text,'direction',f.direction,'payee',f.payee,'amount',f.amount,'currency',f.currency,'amountEUR',f.amount_eur,'settlement',f.settlement,'transactionId',f.transaction_id,'sourceLineId',f.source_line_id,'note',f.note,
+    'linkedValid',CASE WHEN f.settlement='covered' THEN EXISTS(SELECT 1 FROM finance.project_estimate_lines x WHERE x.id=f.source_line_id AND x.project_id=f.project_id AND x.source='labor' AND x.source_ref_id IS NOT NULL AND x.is_hidden=false AND x.cost_eur=f.amount_eur) WHEN f.settlement='paid' THEN EXISTS(SELECT 1 FROM finance.transactions x WHERE x.id=f.transaction_id AND x.project_id=f.project_id AND x.estimate_line_id=f.line_id AND x.voided_at IS NULL AND x.amount=f.amount AND x.currency=f.currency) ELSE true END) ORDER BY f.fact_date,f.id) FROM finance.transport_cost_facts f WHERE f.project_id=l.project_id AND f.line_id=l.id),'[]'::jsonb) AS transport_facts
   FROM finance.project_estimate_lines l
   LEFT JOIN finance.manual_cost_states s ON s.line_id=l.id AND s.project_id=l.project_id
   LEFT JOIN LATERAL (SELECT SUM(amount_eur) AS actual_eur, COUNT(*) AS actual_count FROM finance.transactions
     WHERE estimate_line_id=l.id AND project_id=l.project_id AND voided_at IS NULL) t ON true`;
-const isManualCost = (r: ManualCostRow) => r.source === "manual" && r.source_ref_id == null && !r.is_hidden && (Number(r.cost_eur)>0 || r.version != null || Number(r.actual_count)>0);
+const isManualCost = (r: ManualCostRow) => r.source === "manual" && r.source_ref_id == null && !r.is_hidden && (Number(r.cost_eur)>0 || r.version != null || Number(r.actual_count)>0 || transportEligible(r) || !!r.transport_facts?.length);
 const estimateLineDTO = (r: ProjectEstimateLineRow): Finance.ProjectEstimateLineDTO => ({
 
   id: r.id,
@@ -544,6 +554,7 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
         const previous = await one<TxRow>(client, `SELECT * FROM finance.transactions WHERE id=$1 FOR UPDATE`, [id]);
         if (!previous) throw NotFound("transaction", id);
         if(previous.estimate_line_id && !allowReconciled) throw Forbidden("Нет права исправлять подтверждённый расход");
+        if(await one(client,"SELECT 1 FROM finance.transport_cost_facts WHERE transaction_id=$1",[id])) throw BadRequest("Сначала удалите классификацию поездки из сверки доставки; деньги останутся в журнале до исправления");
         if(previous.estimate_line_id) await query(client,"UPDATE finance.manual_cost_states SET resolution='pending',version=version+1 WHERE line_id=$1",[previous.estimate_line_id]);
         if (previous.voided_at) throw BadRequest("отменённую транзакцию нельзя редактировать");
         if (previous.transfer_id) throw BadRequest("перевод нельзя исправить по частям; сторнируйте его и создайте новый");
@@ -598,6 +609,7 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
         if (!previous) throw NotFound("transaction", id);
         if (previous.voided_at) return previous;
         if(previous.estimate_line_id && !allowReconciled) throw Forbidden("Нет права исправлять подтверждённый расход");
+        if(await one(client,"SELECT 1 FROM finance.transport_cost_facts WHERE transaction_id=$1",[id])) throw BadRequest("Сначала удалите классификацию поездки из сверки доставки; деньги останутся в журнале до сторнирования");
         if(previous.estimate_line_id) await query(client,"UPDATE finance.manual_cost_states SET resolution='pending',version=version+1 WHERE line_id=$1",[previous.estimate_line_id]);
         if (CASH_CATEGORIES.has(previous.category)) {
           const delta = previous.kind === "income" ? Number(previous.amount) : -Number(previous.amount);
@@ -698,6 +710,11 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
         .filter((f) => f.debtEUR > 0);
     },
 
+    async listTransportDebts() {
+      return query<Finance.TransportDebtDTO>(db,`SELECT f.id, f.project_id AS "projectId", f.line_id AS "lineId", f.kind, f.fact_date::text AS date, f.direction, f.payee, f.amount::float8, f.currency, f.amount_eur::float8 AS "amountEUR", f.settlement, f.transaction_id AS "transactionId", f.source_line_id AS "sourceLineId", f.note
+        FROM finance.transport_cost_facts f WHERE f.settlement='owed' ORDER BY f.fact_date,f.id`);
+    },
+
     async listProjectEstimateLines(projectId) {
       const rows = await query<ManualCostRow>(db, manualCostSelect + " WHERE l.project_id=$1 ORDER BY l.sort_order, l.created_at", [projectId]);
       return rows.map(estimateLineDTO);
@@ -718,10 +735,68 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
         }
         if (await one(client,"SELECT 1 FROM finance.transactions WHERE request_key=$1",[input.requestKey])) throw Conflict("Ключ операции уже использован");
         if ((line.version ?? 0) !== input.expectedVersion || line.updated_at.toISOString() !== input.expectedUpdatedAt) throw Conflict("Смета или расход изменены. Обновите данные и проверьте сумму.");
-        if ((line.resolution === "final" || line.resolution === "covered") && input.action !== "reopen") throw BadRequest("Сначала откройте подтверждённый расход повторно");
+        if ((line.resolution === "final" || line.resolution === "covered") && input.action !== "reopen" && !(input.action==="transport_remove" && line.transport_facts.some(f=>f.linkedValid===false))) throw BadRequest("Сначала откройте подтверждённый расход повторно");
         if (input.action === "reopen" && line.resolution !== "final" && line.resolution !== "covered" && !line.legacy_exempt) throw BadRequest("Расход уже открыт");
+        const facts=line.transport_facts??[];
+        if(input.action.startsWith("transport_")&&!transportEligible(line)) throw BadRequest("Фактические поездки доступны только для строки доставки");
+        if(facts.length && ["post","link","covered"].includes(input.action)) throw BadRequest("Добавьте поездку или оплатите её в списке фактических доставок");
+        const duplicateCandidate=(currency:Currency,amount:number)=>one(client,`SELECT 1 FROM finance.transactions t WHERE project_id=$1 AND kind='expense' AND currency=$2 AND amount=$3 AND voided_at IS NULL AND (estimate_line_id IS NULL OR estimate_line_id=$4) AND assignment_id IS NULL AND contractor_id IS NULL AND unit_id IS NULL AND transfer_id IS NULL AND category IN ('other','purchase','repair') AND NOT EXISTS(SELECT 1 FROM finance.transport_cost_facts f WHERE f.transaction_id=t.id)`,[projectId,currency,amount,lineId]);
+        const transportLink=async(id:string,expected?:{currency:Currency;amount:number})=>{
+          const expense=await one<TxRow>(client,"SELECT * FROM finance.transactions WHERE id=$1 FOR UPDATE",[id]);
+          if(!expense||expense.project_id!==projectId||expense.voided_at||expense.kind!=="expense"||expense.estimate_line_id&&expense.estimate_line_id!==lineId||expense.assignment_id||expense.contractor_id||expense.unit_id||expense.transfer_id||!["other","purchase","repair"].includes(expense.category)||expected&&(expense.currency!==expected.currency||Number(expense.amount)!==expected.amount)||await one(client,"SELECT 1 FROM finance.transport_cost_facts WHERE transaction_id=$1",[expense.id])) throw BadRequest("Выберите отдельный расход проекта с той же суммой и валютой; выплаты по ролям здесь не дублируются");
+          if(!expense.estimate_line_id){
+            await query(client,"INSERT INTO finance.transaction_project_history(transaction_id,old_project_id,new_project_id,old_included,new_included,actor_id) VALUES($1,$2,$2,$3,true,$4)",[expense.id,projectId,expense.included_in_estimate,actorId]);
+            await query(client,"UPDATE finance.transactions SET estimate_line_id=$2,estimate_original_included=included_in_estimate,included_in_estimate=true,updated_by=$3,updated_at=clock_timestamp() WHERE id=$1",[expense.id,lineId,actorId]);
+          }
+          return expense;
+        };
         let resolution: "pending" | "final" | "covered" = "pending";
-        if (input.action === "post") {
+        if(input.action==="transport_add") {
+          const f=input.fact;
+          const date=new Date(`${f.date}T00:00:00Z`);
+          if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==f.date) throw BadRequest("Укажите действительную дату поездки");
+          if((f.kind==="own_car")!==(f.settlement==="internal")||(f.kind==="team_courier")!==(f.settlement==="covered")) throw BadRequest("Амортизация не является долгом, курьер из команды учитывается отдельно в роли");
+          if(f.settlement==="covered") {
+            const source=await one<ProjectEstimateLineRow>(client,"SELECT * FROM finance.project_estimate_lines WHERE id=$1 AND project_id=$2 AND source='labor' AND source_ref_id IS NOT NULL AND is_hidden=false AND cost_eur>0",[f.sourceLineId,projectId]);
+            if(!source||await one(client,"SELECT 1 FROM finance.transport_cost_facts WHERE source_line_id=$1",[f.sourceLineId])) throw BadRequest("Выберите отдельную, ещё не связанную строку работы курьера из сметы");
+            await query(client,"INSERT INTO finance.transport_cost_facts(project_id,line_id,kind,fact_date,direction,payee,amount,currency,amount_eur,settlement,source_line_id,note) VALUES($1,$2,$3,$4,$5,$6,$7,'EUR',$7,'covered',$8,$9)",[projectId,lineId,f.kind,f.date,f.direction,f.payee?.trim()||source.name,source.cost_eur,source.id,f.note?.trim()||""]);
+          } else if(f.settlement==="paid") {
+            const expense=await transportLink(f.transactionId);
+            if(facts.some(x=>x.settlement==="owed"&&x.currency===expense.currency&&x.amount===Number(expense.amount)))throw BadRequest("Есть неоплаченная поездка с той же суммой: используйте оплату существующей поездки");
+            await query(client,"INSERT INTO finance.transport_cost_facts(project_id,line_id,kind,fact_date,direction,payee,amount,currency,amount_eur,settlement,transaction_id,note) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'paid',$10,$11)",[projectId,lineId,f.kind,f.date,f.direction,f.payee?.trim()||"",expense.amount,expense.currency,expense.amount_eur,expense.id,f.note?.trim()||""]);
+          } else {
+            if(!Number.isFinite(f.amount)||f.amount<=0||f.amount>=1e12||Math.abs(f.amount*100-Math.round(f.amount*100))>0.000001) throw BadRequest("Некорректная сумма поездки");
+            const rate=await currentRate(f.currency);
+            if(f.settlement==="owed"&&!f.separateConfirmed&&await duplicateCandidate(f.currency,f.amount))throw BadRequest("Найден уже проведённый расход с такой же суммой. Свяжите его либо явно подтвердите, что это другая поездка");
+            if(f.amount*rate>=1e12) throw BadRequest("Некорректная сумма расхода в EUR");
+            await query(client,"INSERT INTO finance.transport_cost_facts(project_id,line_id,kind,fact_date,direction,payee,amount,currency,amount_eur,settlement,note) VALUES($1,$2,$3,$4,$5,$6,$7,$8,ROUND($7::numeric*$9::numeric,2),$10,$11)",[projectId,lineId,f.kind,f.date,f.direction,f.settlement==="internal"?"":f.payee?.trim()||"",f.amount,f.currency,rate,f.settlement,f.note?.trim()||""]);
+          }
+        } else if(input.action==="transport_pay") {
+          const f=facts.find(f=>f.id===input.factId&&f.settlement==="owed");
+          if(!f) throw BadRequest("Выберите неоплаченную поездку");
+          let expense:TxRow|null;
+          if("transactionId" in input.payment) {
+            expense=await transportLink(input.payment.transactionId,f);
+          } else {
+            if(!input.payment.separateConfirmed&&await duplicateCandidate(f.currency,f.amount))throw BadRequest("Найден уже проведённый расход с такой же суммой. Свяжите его либо явно подтвердите, что платите другой расход");
+            const account=await one<AccountRow>(client,"SELECT * FROM finance.accounts WHERE id=$1 FOR UPDATE",[input.payment.accountId]);
+            if(!account||account.currency!==f.currency)throw BadRequest("Выберите счёт в валюте поездки");
+            const rate=await currentRate(f.currency);
+            if(f.amount*rate>=1e12)throw BadRequest("Некорректная сумма расхода в EUR");
+            const category=await one<CategoryRow>(client,"SELECT * FROM finance.transaction_categories WHERE seed_key='other_expense' AND active=true");
+            if(!category)throw BadRequest("Категория прочих расходов недоступна");
+            expense=await one<TxRow>(client,`INSERT INTO finance.transactions(account_id,project_id,kind,category,amount,currency,fx_rate_to_eur,amount_eur,note,created_by,request_key,category_id,included_in_estimate,estimate_line_id,estimate_original_included)
+              VALUES($1,$2,'expense','other',$3,$4,$5,ROUND($3::numeric*$5::numeric,2),$6,$7,$8,$9,true,$10,false) RETURNING *`,[account.id,projectId,f.amount,f.currency,rate,["Доставка",f.date,f.payee,f.note].filter(Boolean).join(" · ").slice(0,500),actorId,input.requestKey,category.id,lineId]);
+            await query(client,"UPDATE finance.accounts SET balance=balance-$2 WHERE id=$1",[account.id,f.amount]);
+          }
+          if(!expense)throw Conflict("Расход не создан");
+          await query(client,"UPDATE finance.transport_cost_facts SET settlement='paid',transaction_id=$2,amount_eur=$3 WHERE id=$1",[f.id,expense.id,expense.amount_eur]);
+        } else if(input.action==="transport_remove") {
+          const f=facts.find(f=>f.id===input.factId);
+          if(!f||!input.note.trim())throw BadRequest("Выберите поездку и укажите причину");
+          // Paid money remains in the journal/estimate. Only this classification is removed.
+          await query(client,"DELETE FROM finance.transport_cost_facts WHERE id=$1 AND project_id=$2 AND line_id=$3",[f.id,projectId,lineId]);
+        } else if (input.action === "post") {
           if (!Number.isFinite(input.amount) || input.amount <= 0 || input.amount >= 1e12 || Math.abs(input.amount*100-Math.round(input.amount*100))>0.000001) throw BadRequest("Некорректная сумма расхода");
           const account=await one<AccountRow>(client,"SELECT * FROM finance.accounts WHERE id=$1 FOR UPDATE",[input.accountId]);
           if(!account || account.currency!==input.currency) throw BadRequest("Выберите счёт в валюте оплаты");
@@ -745,13 +820,15 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
         } else if(input.action==="unlink") {
           const expense=await one<TxRow>(client,"SELECT * FROM finance.transactions WHERE id=$1 FOR UPDATE",[input.transactionId]);
           if(!expense || expense.project_id!==projectId || expense.voided_at || expense.estimate_line_id!==lineId || !input.note.trim()) throw BadRequest("Выберите связанный расход и укажите причину");
+          if(facts.some(f=>f.transactionId===expense.id))throw BadRequest("Сначала удалите классификацию поездки; деньги останутся в журнале");
           await query(client,`INSERT INTO finance.transaction_project_history(transaction_id,old_project_id,new_project_id,old_included,new_included,actor_id) VALUES($1,$2,$2,true,$3,$4)`,[expense.id,projectId,expense.estimate_original_included??false,actorId]);
           await query(client,"UPDATE finance.transactions SET estimate_line_id=NULL,included_in_estimate=COALESCE(estimate_original_included,false),estimate_original_included=NULL,updated_by=$2,updated_at=clock_timestamp() WHERE id=$1",[expense.id,actorId]);
         } else if(input.action==="finish") {
-          if(Number(line.actual_count)===0) throw BadRequest("Проведите расход или подтвердите его отсутствие");
+          if(facts.some(f=>f.settlement==="owed"||f.linkedValid===false))throw BadRequest("Остались неоплаченные поездки или изменённые связи");
+          if(Number(line.actual_count)===0&&!facts.length) throw BadRequest("Проведите расход или подтвердите его отсутствие");
           resolution="final";
         } else if(input.action==="no_cost") {
-          if(Number(line.actual_count)>0) throw BadRequest("У строки уже есть фактические расходы");
+          if(Number(line.actual_count)>0||facts.length) throw BadRequest("У строки уже есть фактические расходы");
           resolution="final";
         } else if(input.action==="covered") {
           if(Number(line.actual_count)>0 || !input.sourceLineIds.length || new Set(input.sourceLineIds).size!==input.sourceLineIds.length || !input.note.trim() || !validateCovered) throw BadRequest("Укажите оплаченные исходные позиции объединённой строки");
@@ -793,6 +870,11 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
           if (stored.size !== expected.size || [...stored].some(item => !expected.has(item))) throw Conflict("смета изменена другим пользователем: обновите данные и повторите");
         }
         const previousById = new Map(existing.map(row => [row.id, row]));
+        const transportRows=await query<{line_id:string}>(client,"SELECT DISTINCT line_id FROM finance.transport_cost_facts WHERE project_id=$1",[projectId]);
+        for(const row of transportRows) {
+          const next=lines.find(l=>l.id===row.line_id);
+          if(!next||!Finance.isTransportEstimateLine({...next,source:next.source??"manual"}))throw BadRequest("Сначала удалите фактические поездки из строки доставки");
+        }
         for(const line of lines) if(line.id&&!previousById.has(line.id)&&await one(client,"SELECT 1 FROM finance.manual_cost_events WHERE line_id=$1",[line.id])) throw BadRequest("Нельзя повторно использовать ID удалённой строки расхода");
         const knownStates = await query<{line_id:string;resolution:string;legacy_exempt:boolean;actual_count:string}>(client,
           `SELECT s.line_id,s.resolution,s.legacy_exempt,(SELECT COUNT(*)::text FROM finance.transactions t WHERE t.estimate_line_id=s.line_id AND t.voided_at IS NULL) AS actual_count FROM finance.manual_cost_states s WHERE s.project_id=$1`,[projectId]);

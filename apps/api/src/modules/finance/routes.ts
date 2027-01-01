@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import type { AuthContext, Finance } from "@sever/contracts";
-import { CURRENCIES } from "@sever/contracts";
+import type { AuthContext } from "@sever/contracts";
+import { CURRENCIES, Finance } from "@sever/contracts";
 import type { RouteContext } from "../../core/module.js";
 import { requirePermission } from "../../core/auth.js";
 import { BadRequest, NotFound } from "../../core/errors.js";
@@ -70,6 +70,13 @@ const manualCostActionSchema = z.discriminatedUnion("action",[
   z.object({action:z.literal("no_cost"),note:z.string().trim().max(500).optional()}).strict(),
   z.object({action:z.literal("reopen"),note:z.string().trim().max(500).optional()}).strict(),
   z.object({action:z.literal("covered"),sourceLineIds:z.array(z.string().uuid()).min(1).max(100),note:z.string().trim().min(1).max(500)}).strict(),
+  z.object({action:z.literal("transport_add"),fact:z.intersection(z.object({kind:z.enum(Finance.TRANSPORT_COST_KINDS),date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),direction:z.enum(Finance.TRANSPORT_COST_DIRECTIONS),payee:z.string().trim().max(200).optional(),note:z.string().trim().max(500).optional()}),z.discriminatedUnion("settlement",[
+    z.object({settlement:z.literal("owed"),amount:z.number().positive(),currency:z.enum(CURRENCIES as [string,...string[]]),separateConfirmed:z.boolean().optional()}),
+    z.object({settlement:z.literal("internal"),amount:z.number().positive(),currency:z.enum(CURRENCIES as [string,...string[]])}),
+    z.object({settlement:z.literal("covered"),sourceLineId:z.string().uuid()}),z.object({settlement:z.literal("paid"),transactionId:z.string().uuid()})
+  ]))}).strict(),
+  z.object({action:z.literal("transport_pay"),factId:z.string().uuid(),payment:z.union([z.object({transactionId:z.string().uuid()}).strict(),z.object({accountId:z.string().uuid(),separateConfirmed:z.boolean().optional()}).strict()])}).strict(),
+  z.object({action:z.literal("transport_remove"),factId:z.string().uuid(),note:z.string().trim().min(1).max(500)}).strict(),
 ]);
 const manualCostRequestSchema=z.object({ requestKey:z.string().uuid(),expectedVersion:z.number().int().nonnegative(),expectedUpdatedAt:z.string().datetime(),operation:manualCostActionSchema }).strict();
 const txUpdateSchema = z.object({ accountId: z.string().uuid(), amount: z.number().positive(), note: z.string().nullable().optional() });
@@ -284,6 +291,11 @@ export function registerFinanceRoutes(
     const auth = await ctx.auth(req);
     requirePermission(auth, "finance.view", "finance.manage");
     return service.outstandingDebts();
+  });
+  app.get("/api/finance/transport-debts", async (req) => {
+    const auth=await ctx.auth(req);
+    requirePermission(auth,"finance.view","finance.manage");
+    return service.listTransportDebts();
   });
   app.get<{ Params: { id: string } }>("/api/projects/:id/estimate-lines", async (req) => {
     const auth = await ctx.auth(req);

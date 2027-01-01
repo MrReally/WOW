@@ -27,6 +27,9 @@ export function useFinanceJournal(rows: Finance.TransactionDTO[]) {
 export function useContractorDebts() {
   return useQuery({ queryKey: ["projects", "contractor-debts"], queryFn: () => api.get<Projects.ContractorDebtDTO[]>("/api/contractor-debts") });
 }
+export function useTransportDebts(enabled=true) {
+  return useQuery({enabled,queryKey:["finance","transport-debts"],queryFn:()=>api.get<Finance.TransportDebtDTO[]>("/api/finance/transport-debts")});
+}
 export function useContractorsList() {
   return useQuery({ queryKey: ["equipment", "contractors"], queryFn: () => api.get<Equipment.ContractorDTO[]>("/api/equipment/contractors") });
 }

@@ -21,6 +21,7 @@ test("manual expenses through real legacy/V2 estimate screens, ledger and payout
   await expect(control).toBeVisible();await control.click();
   const sheet=page.getByRole("dialog",{name:`Расход: ${name}`});
   await expect(sheet).toBeVisible();
+  await sheet.getByRole("combobox",{name:"Действие",exact:true}).selectOption("post");
   await sheet.getByRole("combobox",{name:"Счёт и валюта",exact:true}).selectOption(account.id);
   await sheet.getByLabel("Фактически оплачено").fill("25");
   await sheet.getByRole("checkbox",{name:"Это окончательная сумма"}).uncheck();

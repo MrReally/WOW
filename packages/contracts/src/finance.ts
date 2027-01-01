@@ -172,12 +172,45 @@ export interface ManualCostDTO {
   effectiveEUR: number;
   canCover?: boolean;
   coverageCandidates?: {id:ID;name:string;costEUR:number}[];
+  transportFacts?: TransportCostFactDTO[];
+  /** Non-cash actuals only; paid facts are already represented by linked transactions. */
+  transportNonCashEUR?: number;
+  transportOwedEUR?: number;
 }
+export const TRANSPORT_COST_KINDS = ["taxi", "external_carrier", "manual_courier", "team_courier", "own_car"] as const;
+export type TransportCostKind = typeof TRANSPORT_COST_KINDS[number];
+export const TRANSPORT_COST_DIRECTIONS = ["outbound", "return", "round_trip", "other"] as const;
+export type TransportCostDirection = typeof TRANSPORT_COST_DIRECTIONS[number];
+export interface TransportCostFactDTO {
+  id: ID;
+  kind: TransportCostKind;
+  date: string;
+  direction: TransportCostDirection;
+  payee: string;
+  amount: number;
+  currency: Currency;
+  amountEUR: number;
+  settlement: "owed" | "internal" | "paid" | "covered";
+  transactionId: ID | null;
+  sourceLineId: ID | null;
+  /** False if the linked role/payment has changed; do not close until reviewed. */
+  linkedValid?: boolean;
+  note: string;
+}
+export interface TransportDebtDTO extends TransportCostFactDTO {projectId:ID;lineId:ID;settlement:"owed"}
+export const isTransportEstimateLine = (line: {section:string;name?:string;source:string;sourceRefId?:ID|null;hidden?:boolean}): boolean =>
+  line.source === "manual" && !line.sourceRefId && !line.hidden && [line.section,line.name??""].some(s=>["доставка", "delivery", "transport", "prevoz", "dostava"].includes(s.trim().toLowerCase()));
+export type TransportCostFactInput = {
+  kind:TransportCostKind; date:string; direction:TransportCostDirection; payee?:string; note?:string;
+} & ({ settlement:"owed"|"internal"; amount:number; currency:Currency; separateConfirmed?:boolean } | {settlement:"covered"; sourceLineId:ID} | {settlement:"paid";transactionId:ID});
 export type ManualCostAction =
   | { action: "post"; accountId: ID; currency: Currency; amount: number; final: boolean; note?: string }
   | { action: "link"; transactionId: ID; final: boolean }
   | { action: "unlink"; transactionId: ID; note: string }
   | { action: "finish" | "no_cost" | "reopen"; note?: string }
+  | { action: "transport_add"; fact: TransportCostFactInput }
+  | { action: "transport_pay"; factId: ID; payment: { transactionId: ID } | { accountId: ID; separateConfirmed?:boolean } }
+  | { action: "transport_remove"; factId: ID; note: string }
   | { action: "covered"; sourceLineIds: ID[]; note: string };
 export type ManualCostInput = ManualCostAction & { requestKey: ID; expectedVersion: number; expectedUpdatedAt: ISODateTime };
 
@@ -506,6 +539,7 @@ export interface FinanceService {
   projectFinance(projectId: ID): Promise<ProjectFinanceDTO>;
   /** Projects with outstanding client debt, for Apex. */
   outstandingDebts(): Promise<ProjectFinanceDTO[]>;
+  listTransportDebts(): Promise<TransportDebtDTO[]>;
 
   // Editable project economics (€ tab is the only writer).
   listProjectEstimateLines(projectId: ID): Promise<ProjectEstimateLineDTO[]>;
