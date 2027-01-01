@@ -33,6 +33,12 @@ test("mixed actual delivery through owner estimate, debt register and ledger",as
   await sheet.getByRole("button",{name:"Добавить поездку"}).click();await expect(sheet).toHaveCount(0);
   await expect(page.getByText(/Поездок: 2/)).toBeVisible();
   expect((await call("get","/api/finance/transport-debts")).filter((d:any)=>d.projectId===p.id)).toEqual([expect.objectContaining({payee:"QA Carrier "+id,amount:12,currency:"EUR"})]);
+  const debtPage=await page.context().newPage();
+  await debtPage.route("**/*",route=>new URL(route.request().url()).hostname==="127.0.0.1"?route.continue():route.abort());
+  await debtPage.goto("/backoffice-v2/finance?tab=debts");
+  await expect(debtPage.getByText("Отдельно · неоплаченные доставки",{exact:true})).toBeVisible();
+  await expect(debtPage.getByText("QA Carrier "+id,{exact:true})).toBeVisible();
+  await debtPage.close();
   expect((await call("get","/api/finance/accounts")).find((a:any)=>a.id===account.id).balance).toBe(0);
   const receipt=await call("post","/api/finance/transactions",{accountId:account.id,projectId:p.id,kind:"expense",category:"other",amount:12,currency:"EUR",note:"QA paid carrier"});
   await control.click();await sheet.getByRole("combobox",{name:"Действие",exact:true}).selectOption("transport_pay");
