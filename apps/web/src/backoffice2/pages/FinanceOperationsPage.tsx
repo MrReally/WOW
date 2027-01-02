@@ -75,7 +75,7 @@ export function FinanceOperationsPage() {
   const net = rawRows.reduce((sum, row) => row.voidedAt || row.transferId ? sum : sum + (row.kind === "income" ? row.amountEUR : -row.amountEUR), 0);
   const projectName = (id: string | null) => id ? projects.data?.find(project => project.id === id)?.name : null;
   const exportCsv = () => {
-    const lines = ["date,kind,category,note,amount,currency,amountEUR,account", ...rows.map(row => [Finance.transactionEffectiveAt(row), row.kind, row.category, JSON.stringify(row.note ?? ""), row.amount, row.currency, row.amountEUR, accounts.find(account => account.id === row.accountId)?.name ?? ""].join(","))];
+    const lines = ["date,recorded_at,backdated,kind,category,note,amount,currency,amountEUR,account", ...rows.map(row => [Finance.transactionEffectiveDate(row),row.createdAt,row.backdated?"yes":"no",row.kind, row.category, JSON.stringify(row.note ?? ""), row.amount, row.currency, row.amountEUR, accounts.find(account => account.id === row.accountId)?.name ?? ""].join(","))];
     const url = URL.createObjectURL(new Blob(["\uFEFF", lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a"); link.href = url; link.download = "finance-operations.csv"; link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);

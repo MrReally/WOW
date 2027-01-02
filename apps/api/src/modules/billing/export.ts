@@ -1,4 +1,4 @@
-import type { Equipment, Finance, People, Projects, Venues } from "@sever/contracts";
+import { Finance, type Equipment, type People, type Projects, type Venues } from "@sever/contracts";
 import { amountAfterDiscountEUR, discountAmountEUR } from "@sever/contracts";
 
 interface ExportDeps {
@@ -564,7 +564,7 @@ export async function createFullExportCsv(deps: ExportDeps, canViewProjectNotes:
         "Изменил операцию": transaction.updatedByUserId ? publicName(personById.get(transaction.updatedByUserId)) : null,
         "Аннулировал операцию ID": transaction.voidedByUserId,
         "Аннулировал операцию": transaction.voidedByUserId ? publicName(personById.get(transaction.voidedByUserId)) : null,
-        "Дата операции": transaction.effectiveAt??transaction.createdAt,
+        "Дата операции": Finance.transactionEffectiveDate(transaction),
         "Создано": transaction.createdAt,
         "Обновлено": transaction.updatedAt,
         "Аннулировано": transaction.voidedAt,

@@ -106,6 +106,27 @@ describe("explicit historical accounting date",()=>{
   const [entry,adjustment]=await Promise.all([post(x),finance.service.adjustAccountBalance({accountId:a.id,targetBalance:100,note:"Confirmed current reconciliation",createdByUserId:actor})]);
   expect(entry.id).not.toBe(adjustment.id);expect(await balance(a.id)).toBe(100);expect((await ledger(a.id))).toHaveLength(2);await assertAudit(a.id);
  });
+ it("cash export retains recording date, sorts exact microsecond chronology and shows effective reconciliation delta",async()=>{
+  const a=await account(),entry=await post(old(a.id));
+  const adjustmentId=await anchorAt(a.id,"2024-07-16T10:00:00.000200Z",100);
+  const after=await finance.service.createTransaction({accountId:a.id,kind:"expense",category:"other",amount:5,currency:"EUR"});
+  await query(pool,"UPDATE finance.transactions SET created_at=$2 WHERE id=$1",[after.id,"2024-07-16T10:00:00.000300Z"]);
+  const csv=await wiring.billing.transactionCashExportCsv({from:"2024-07-15",to:"2024-07-16"});
+  const lines=csv.replace(/^\uFEFF/,"").split(/\r?\n/),head=lines[0]!.split(";");
+  const read=(id:string)=>{const line=lines.find(l=>l.startsWith(id+";"));expect(line).toBeTruthy();return line!.split(";")};
+  const first=read(entry.id),anchorRow=read(adjustmentId),afterRow=read(after.id);
+  expect(first[head.indexOf("Transaction Date")]).toBe("2024-07-15");
+  expect(first[head.indexOf("Created At")]).toBe(entry.createdAt);
+  expect(anchorRow[head.indexOf("Balance After Transaction")]).toBe("100");
+  expect(afterRow[head.indexOf("Balance After Transaction")]).toBe("95");
+  expect(anchorRow[head.indexOf("Effective Reconciliation Delta")]).toBe("120");
+  expect(await balance(a.id)).toBe(95);await assertAudit(a.id);
+ });
+ it("fails closed when stored cash and historical reconciliation already disagree",async()=>{
+  const a=await account();await query(pool,"UPDATE finance.accounts SET balance=7 WHERE id=$1",[a.id]);
+  try{const response=await back(old(a.id));expect(response.statusCode).toBeGreaterThanOrEqual(400);expect(await ledger(a.id)).toHaveLength(0);expect(await balance(a.id)).toBe(7);}
+  finally{await query(pool,"UPDATE finance.accounts SET balance=0 WHERE id=$1",[a.id]);}
+ });
  it("linked staff and contractor payments satisfy exact current obligations once, preserve later cash anchor",async()=>{
   const a=await account(),anchor=await anchorAt(a.id);
   const client=await projects.service.createClient({name:"TEST "+randomUUID()});

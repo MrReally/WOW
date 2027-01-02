@@ -84,6 +84,8 @@ export interface TransactionDTO {
   effectiveAt?: ISODateTime | null;
   /** Stable chronology tie-breaker inherited from the original transaction on correction. */
   effectiveOrderId?: ID | null;
+  /** Exact UTC ordering key from SQL, including microseconds. */
+  effectiveOrderTime?: string;
   /** Explicit owner-permitted date override, inherited by corrections. */
   backdated?: boolean;
   createdAt: ISODateTime;
@@ -91,7 +93,8 @@ export interface TransactionDTO {
 
 export const transactionEffectiveAt = (row: Pick<TransactionDTO,"createdAt"|"effectiveAt">): ISODateTime => row.effectiveAt ?? row.createdAt;
 export function transactionEffectiveDate(row:Pick<TransactionDTO,"createdAt"|"effectiveAt">):string {
-  const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Belgrade",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date(transactionEffectiveAt(row)));
+  const date=new Date(transactionEffectiveAt(row));if(!Number.isFinite(date.getTime()))return "";
+  const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Belgrade",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(date);
   return ["year","month","day"].map(key=>(parts.find(part=>part.type===key)?.value??"").padStart(key==="year"?4:2,"0")).join("-");
 }
 

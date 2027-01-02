@@ -64,6 +64,7 @@ interface TxRow {
   voided_at: Date | null;
   effective_at?: Date | null;
   effective_order_id?: string | null;
+  effective_order_time?: string;
   date_override?: boolean;
   created_at: Date;
 }
@@ -169,6 +170,7 @@ const txDTO = (r: TxRow): Finance.TransactionDTO => ({
   updatedAt: r.updated_at?.toISOString() ?? null,
   voidedByUserId: r.voided_by,
   voidedAt: r.voided_at?.toISOString() ?? null,
+  ...(r.effective_order_time?{effectiveOrderTime:r.effective_order_time}:{}),
   ...(r.effective_at ? {effectiveAt:r.effective_at.toISOString(),effectiveOrderId:r.effective_order_id??null,backdated:!!r.date_override}:{}),
   createdAt: r.created_at.toISOString(),
 });
@@ -541,7 +543,7 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
       const where = conds.length ? `WHERE ${conds.join(" AND ")}` : "";
       const rows = await query<TxRow>(
         db,
-        `SELECT t.*, (SELECT c.name FROM finance.transaction_categories c WHERE c.id=t.category_id) AS category_name FROM finance.transactions t ${where} ORDER BY COALESCE(effective_at,created_at) DESC,COALESCE(effective_order_id,id) DESC,created_at DESC,id DESC`,
+        `SELECT t.*, to_char(COALESCE(t.effective_at,t.created_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS effective_order_time, (SELECT c.name FROM finance.transaction_categories c WHERE c.id=t.category_id) AS category_name FROM finance.transactions t ${where} ORDER BY COALESCE(effective_at,created_at) DESC,COALESCE(effective_order_id,id) DESC,created_at DESC,id DESC`,
         params
       );
       return rows.map(txDTO);
@@ -565,7 +567,7 @@ export function createFinanceService(db: Sql, bus: EventBus, validateReferences?
       }
       const where = conditions.length ? conditions.join(" AND ") : "TRUE";
       params.push(filter.limit + 1);
-      const rows = await query<TxRow>(db, `SELECT t.*, (SELECT c.name FROM finance.transaction_categories c WHERE c.id=t.category_id) AS category_name FROM finance.transactions t WHERE ${where} ORDER BY COALESCE(t.effective_at,t.created_at) DESC,COALESCE(t.effective_order_id,t.id) DESC,t.created_at DESC,t.id DESC LIMIT $${params.length}`, params);
+      const rows = await query<TxRow>(db, `SELECT t.*, to_char(COALESCE(t.effective_at,t.created_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS effective_order_time, (SELECT c.name FROM finance.transaction_categories c WHERE c.id=t.category_id) AS category_name FROM finance.transactions t WHERE ${where} ORDER BY COALESCE(t.effective_at,t.created_at) DESC,COALESCE(t.effective_order_id,t.id) DESC,t.created_at DESC,t.id DESC LIMIT $${params.length}`, params);
       const hasMore = rows.length > filter.limit;
       const items = rows.slice(0, filter.limit).map(txDTO);
       return { items, nextCursor: hasMore ? items.at(-1)?.id ?? null : null, total: Number(count?.total ?? 0), deletedCount: Number(count?.deleted ?? 0) };

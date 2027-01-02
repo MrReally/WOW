@@ -73,7 +73,7 @@ export async function createTransactionCashExportCsv(
   const balances = new Map<string, number>();
   const chronological = transactions
     .filter(transaction => transaction.category !== "rental_revenue")
-    .sort((left,right)=>Finance.transactionEffectiveAt(left).localeCompare(Finance.transactionEffectiveAt(right)) || (left.effectiveOrderId??left.id).localeCompare(right.effectiveOrderId??right.id) || left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id));
+    .sort((left,right)=>(left.effectiveOrderTime??new Date(Finance.transactionEffectiveAt(left)).toISOString().replace(/Z$/,"000Z")).localeCompare(right.effectiveOrderTime??new Date(Finance.transactionEffectiveAt(right)).toISOString().replace(/Z$/,"000Z")) || (left.effectiveOrderId??left.id).localeCompare(right.effectiveOrderId??right.id) || left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id));
   const balanceAfter = new Map<string, number>();
   const reconciliationDelta=new Map<string,number>();
   for (const transaction of chronological) {

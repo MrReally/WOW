@@ -47,7 +47,7 @@ describe("Backoffice date-only entry",()=>{
  it("requires date and note, resolves actual assignment, and posts only the dedicated route with stable request key",async()=>{
   const v=mount(true);
   fireEvent.click(screen.getByLabelText("Операция задним числом"));
-  fill("Вид услуги","expense"); // Label may be localized in the shared form; fallback below on the stable select set.
+  fireEvent.change(screen.getAllByRole("combobox")[0]!,{target:{value:"expense"}}); // Label may be localized in the shared form; fallback below on the stable select set.
   // Explicit controls by semantic labels; category request is asynchronous.
   await waitFor(()=>expect(screen.getByRole("option",{name:"Salary"})).toBeTruthy());
   fill("Категория","salary");
