@@ -1,7 +1,7 @@
 import { ProjectLink } from "../../features/finance/components/ProjectLink.tsx";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { Finance } from "@sever/contracts";
+import { belgradeDayStart, Finance } from "@sever/contracts";
 import { api } from "../../lib/api.ts";
 import { useI18n } from "../../app/i18n.tsx";
 import { useSession } from "../../app/session.ts";
@@ -45,13 +45,13 @@ export function FinanceOperationsPage() {
   const reset = () => setShown(30);
   const params = new URLSearchParams({ limit: "100" });
   if (accountId) params.set("accountId", accountId);
-  if (from) params.set("from", `${from}T00:00:00+02:00`);
-  if (to) { const dayAfter = new Date(`${to}T00:00:00Z`); dayAfter.setUTCDate(dayAfter.getUTCDate() + 1); params.set("to", `${dayAfter.toISOString().slice(0, 10)}T00:00:00+02:00`); }
+  if (from) params.set("from", belgradeDayStart(from));
+  if (to) { const dayAfter = new Date(`${to}T00:00:00Z`); dayAfter.setUTCDate(dayAfter.getUTCDate() + 1); params.set("to", belgradeDayStart(dayAfter.toISOString().slice(0,10))); }
   if (includeVoided) params.set("includeVoided", "true");
   const query = useQuery({
     queryKey: ["finance", "operations-v2", accountId, from, to, includeVoided, isDemo],
     queryFn: async (): Promise<Finance.TransactionPageDTO> => isDemo
-      ? { ...demo.page, items: (demo.page.items as Finance.TransactionDTO[]).filter(row => (!accountId || row.accountId === accountId) && (includeVoided || !row.voidedAt) && (!from || row.createdAt.slice(0, 10) >= from) && (!to || row.createdAt.slice(0, 10) <= to)) }
+      ? { ...demo.page, items: (demo.page.items as Finance.TransactionDTO[]).filter(row => (!accountId || row.accountId === accountId) && (includeVoided || !row.voidedAt) && (!from || Finance.transactionEffectiveDate(row) >= from) && (!to || Finance.transactionEffectiveDate(row) <= to)) }
       : (async () => {
           const items: Finance.TransactionDTO[] = [];
           let nextCursor: string | null = null;
@@ -75,7 +75,7 @@ export function FinanceOperationsPage() {
   const net = rawRows.reduce((sum, row) => row.voidedAt || row.transferId ? sum : sum + (row.kind === "income" ? row.amountEUR : -row.amountEUR), 0);
   const projectName = (id: string | null) => id ? projects.data?.find(project => project.id === id)?.name : null;
   const exportCsv = () => {
-    const lines = ["date,kind,category,note,amount,currency,amountEUR,account", ...rows.map(row => [row.createdAt, row.kind, row.category, JSON.stringify(row.note ?? ""), row.amount, row.currency, row.amountEUR, accounts.find(account => account.id === row.accountId)?.name ?? ""].join(","))];
+    const lines = ["date,kind,category,note,amount,currency,amountEUR,account", ...rows.map(row => [Finance.transactionEffectiveAt(row), row.kind, row.category, JSON.stringify(row.note ?? ""), row.amount, row.currency, row.amountEUR, accounts.find(account => account.id === row.accountId)?.name ?? ""].join(","))];
     const url = URL.createObjectURL(new Blob(["\uFEFF", lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a"); link.href = url; link.download = "finance-operations.csv"; link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -103,7 +103,7 @@ export function FinanceOperationsPage() {
       <strong className="bo2-fin-ops-net">{t("bo2.fin.total")}: <span className={net >= 0 ? "is-income" : "is-expense"}>{net >= 0 ? "+" : "−"}{money(Math.abs(net))} €</span></strong>
     </div>
     {query.isLoading ? <p className="bo2-fin-ops-state">{t("bo2.loading")}…</p> : query.isError ? <p className="bo2-fin-ops-state" role="alert">{t("bo2.fin.loadError")} <button type="button" onClick={() => void query.refetch()}>{t("bo2.retry")}</button></p> : <>
-      <div className="bo2-fin-ops-table-wrap"><table className="bo2-fin-ops-table"><thead><tr><th>{t("bo2.fin.opDate")}</th><th>{t("bo2.fin.opType")}</th><th>{t("bo2.fin.opCategory")}</th><th>{t("bo2.fin.opRelation")}</th><th>{t("bo2.fin.opAmount")}</th><th>{t("bo2.fin.opEUR")}</th><th>{t("bo2.fin.opAccount")}</th><th colSpan={2}><span className="sr-only">{t("bo2.fin.opActions")}</span></th></tr></thead><tbody>{rows.map(row => <tr key={row.id} className={row.voidedAt ? "is-voided" : ""}><td>{shortDay(row.createdAt)}</td><td><span className={`bo2-fin-ops-badge is-${kindOf(row)}`}>{t(`bo2.fin.opKind.${kindOf(row)}`)}</span></td><td>{row.transferId ? t("bo2.fin.opKind.transfer") : row.categoryName ?? t(`bo2.fin.opCategory.${row.category}`)}</td><td><div>{isDemo ? (demo.relations as Record<string, string>)[row.id] ?? row.note ?? "—" : projectName(row.projectId) ?? row.note ?? "—"}</div><small>{isDemo ? (demo.details as Record<string, string>)[row.id] ?? "" : row.projectId && row.note ? row.note : row.replacesTransactionId ? t("bo2.fin.opCorrection") : ""}</small></td><td className={row.kind === "income" ? "is-income" : "is-expense"}>{row.transferId ? "" : row.kind === "income" ? "+" : "−"}{money(row.amount)} {row.currency}</td><td title={`1 ${row.currency} = ${row.fxRateToEUR} EUR`}>{money(row.amountEUR)} €</td><td>{accounts.find(account => account.id === row.accountId)?.name ?? "—"}</td><td><button type="button" disabled={!!row.voidedAt || !can("finance.manage") || isDemo} onClick={() => beginEdit(row)}>{t("bo2.fin.opEdit")}</button></td><td><button type="button" disabled={!!row.voidedAt || !can("finance.manage") || isDemo} onClick={() => void deleteRow(row)}>{t("bo2.fin.opDelete")}</button></td></tr>)}</tbody></table></div>
+      <div className="bo2-fin-ops-table-wrap"><table className="bo2-fin-ops-table"><thead><tr><th>{t("bo2.fin.opDate")}</th><th>{t("bo2.fin.opType")}</th><th>{t("bo2.fin.opCategory")}</th><th>{t("bo2.fin.opRelation")}</th><th>{t("bo2.fin.opAmount")}</th><th>{t("bo2.fin.opEUR")}</th><th>{t("bo2.fin.opAccount")}</th><th colSpan={2}><span className="sr-only">{t("bo2.fin.opActions")}</span></th></tr></thead><tbody>{rows.map(row => <tr key={row.id} className={row.voidedAt ? "is-voided" : ""}><td title={row.effectiveAt?`Записано: ${row.createdAt}`:undefined}>{shortDay(Finance.transactionEffectiveAt(row))}{row.backdated&&<small>задним числом</small>}</td><td><span className={`bo2-fin-ops-badge is-${kindOf(row)}`}>{t(`bo2.fin.opKind.${kindOf(row)}`)}</span></td><td>{row.transferId ? t("bo2.fin.opKind.transfer") : row.categoryName ?? t(`bo2.fin.opCategory.${row.category}`)}</td><td><div>{isDemo ? (demo.relations as Record<string, string>)[row.id] ?? row.note ?? "—" : projectName(row.projectId) ?? row.note ?? "—"}</div><small>{isDemo ? (demo.details as Record<string, string>)[row.id] ?? "" : row.projectId && row.note ? row.note : row.replacesTransactionId ? t("bo2.fin.opCorrection") : ""}</small></td><td className={row.kind === "income" ? "is-income" : "is-expense"}>{row.transferId ? "" : row.kind === "income" ? "+" : "−"}{money(row.amount)} {row.currency}</td><td title={`1 ${row.currency} = ${row.fxRateToEUR} EUR`}>{money(row.amountEUR)} €</td><td>{accounts.find(account => account.id === row.accountId)?.name ?? "—"}</td><td><button type="button" disabled={!!row.voidedAt || !can("finance.manage") || (row.backdated&&!can("finance.transaction.backdate")) || isDemo} onClick={() => beginEdit(row)}>{t("bo2.fin.opEdit")}</button></td><td><button type="button" disabled={!!row.voidedAt || !can("finance.manage") || (row.backdated&&!can("finance.transaction.backdate")) || isDemo} onClick={() => void deleteRow(row)}>{t("bo2.fin.opDelete")}</button></td></tr>)}</tbody></table></div>
       {!rows.length && <p className="bo2-fin-ops-state">{t("bo2.fin.opEmpty")}</p>}
       <button className="bo2-fin-ops-more" type="button" disabled={shown >= filteredRows.length} onClick={() => setShown(value => value + 30)}>{t("bo2.fin.opShown")} {rows.length} {t("bo2.fin.opOf")} {kind === "all" ? total : filteredRows.length}{shown < filteredRows.length || isDemo ? ` · ${t("bo2.fin.opMore")}` : ""}</button>
     </>}
@@ -114,6 +114,6 @@ export function FinanceOperationsPage() {
         onCancel={() => setEditing(null)} /> : <>
       {editing.canRelinkProject && <button type="button" disabled={update.isPending} onClick={() => setLinking(true)}>{t("bo2.fin.linkProject")}</button>}
       <label>{t("bo2.fin.opAmount")}<input type="number" min="0.01" step="0.01" value={amount} onChange={event => setAmount(event.target.value)} /></label><label>{t("bo2.fin.opComment")}<input value={note} onChange={event => setNote(event.target.value)} /></label><p>{t("bo2.fin.opEditHint")}</p><button type="button" disabled={update.isPending || !(Number(amount) > 0)} onClick={() => void saveEdit()}>{t("bo2.fin.opSave")}</button><button type="button" onClick={() => setEditing(null)}>{t("bo2.fin.opCancel")}</button></>}</div></div>}
-    {!isDemo && <AddTransactionSheet open={txOpen} onClose={() => { setTxOpen(false); reset(); void qc.invalidateQueries({ queryKey: ["finance", "operations-v2"] }); }} accounts={accounts} projects={projects.data ?? []} currentUserId={user?.id ?? null} canManage={can("finance.manage")} />}
+    {!isDemo && <AddTransactionSheet open={txOpen} onClose={() => { setTxOpen(false); reset(); void qc.invalidateQueries({ queryKey: ["finance", "operations-v2"] }); }} accounts={accounts} projects={projects.data ?? []} currentUserId={user?.id ?? null} canManage={can("finance.manage")} canBackdate={can("finance.manage")&&can("finance.transaction.backdate")} />}
   </section>;
 }

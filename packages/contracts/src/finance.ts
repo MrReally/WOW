@@ -80,7 +80,19 @@ export interface TransactionDTO {
   updatedAt: ISODateTime | null;
   voidedByUserId: ID | null;
   voidedAt: ISODateTime | null;
+  /** Economic accounting time; null preserves the original recording time. */
+  effectiveAt?: ISODateTime | null;
+  /** Stable chronology tie-breaker inherited from the original transaction on correction. */
+  effectiveOrderId?: ID | null;
+  /** Explicit owner-permitted date override, inherited by corrections. */
+  backdated?: boolean;
   createdAt: ISODateTime;
+}
+
+export const transactionEffectiveAt = (row: Pick<TransactionDTO,"createdAt"|"effectiveAt">): ISODateTime => row.effectiveAt ?? row.createdAt;
+export function transactionEffectiveDate(row:Pick<TransactionDTO,"createdAt"|"effectiveAt">):string {
+  const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Belgrade",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date(transactionEffectiveAt(row)));
+  return ["year","month","day"].map(key=>(parts.find(part=>part.type===key)?.value??"").padStart(key==="year"?4:2,"0")).join("-");
 }
 
 export interface CreateTransactionInput {
@@ -99,6 +111,17 @@ export interface CreateTransactionInput {
   note?: string | null;
   createdByUserId?: ID | null;
 }
+
+export interface BackdatedTransactionInput extends CreateTransactionInput {
+  /** Explicit past calendar date in Europe/Belgrade, not the time it was recorded. */
+  effectiveDate: string;
+  /** Explicit historical FX for non-EUR entries; never infer a past rate from current settings. */
+  historicalFxRate?: number;
+  requestKey: ID;
+  note: string;
+}
+
+export interface BackdatedPayeesDTO { assignments:{id:ID;label:string;remainingEUR:number}[]; contractors:{id:ID;label:string;remainingEUR:number}[]; }
 
 export interface UpdateTransactionInput {
   accountId: ID;
@@ -549,9 +572,10 @@ export interface FinanceService {
   listTransactions(filter?: { projectId?: ID; unitId?: ID; includeVoided?: boolean; excludedProjectIds?: ID[] }): Promise<TransactionDTO[]>;
   listTransactionsPage(filter: TransactionPageFilter): Promise<TransactionPageDTO>;
   createTransaction(input: CreateTransactionInput): Promise<TransactionDTO>;
+  createBackdatedTransaction(input: BackdatedTransactionInput): Promise<TransactionDTO>;
   linkTransactionProject(id: ID, input: ProjectLinkInput, actorId: ID): Promise<TransactionDTO>;
-  updateTransaction(id: ID, input: UpdateTransactionInput, actorId: ID, allowReconciled?: boolean): Promise<TransactionDTO>;
-  voidTransaction(id: ID, actorId: ID, allowReconciled?: boolean): Promise<TransactionDTO>;
+  updateTransaction(id: ID, input: UpdateTransactionInput, actorId: ID, allowReconciled?: boolean, allowBackdated?: boolean): Promise<TransactionDTO>;
+  voidTransaction(id: ID, actorId: ID, allowReconciled?: boolean, allowBackdated?: boolean): Promise<TransactionDTO>;
   projectWriteoffEUR(projectId: ID): Promise<number>;
   writeoffProjectDebt(projectId: ID, amountEUR: number, actorId: ID): Promise<number>;
 

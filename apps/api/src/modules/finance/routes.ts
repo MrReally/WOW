@@ -56,6 +56,8 @@ const txSchema = z.object({
   currency: z.enum(CURRENCIES as [string, ...string[]]),
   note: z.string().nullable().optional(),
 });
+const backdatedTxSchema=txSchema.extend({requestKey:z.string().uuid(),effectiveDate:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),historicalFxRate:z.number().finite().positive().max(1e6).optional(),note:z.string().trim().min(1).max(500)}).strict();
+const rejectDateOverride=(body:unknown)=>{if(body&&typeof body==="object"&&["effectiveDate","effectiveAt","backdated","dateOverride","createdAt","created_at","effective_at","historicalFxRate"].some(key=>key in body))throw BadRequest("Use the separately authorized Backoffice historical-date transaction workflow");};
 const projectLinkSchema = z.object({
   projectId: z.string().uuid().nullable(),
   expectedProjectId: z.string().uuid().nullable(),
@@ -241,9 +243,19 @@ export function registerFinanceRoutes(
     if (filter.from && filter.to && Date.parse(filter.from) >= Date.parse(filter.to)) throw BadRequest("неверный период");
     return service.listTransactionsPage({ ...filter, includeVoided: filter.includeVoided === "true", excludedProjectIds: await excludedSiteFinanceProjects?.(auth) });
   });
+  app.post("/api/backoffice/finance/transactions/backdated",async req=>{
+    const auth=await ctx.auth(req);
+    requirePermission(auth,"finance.manage");
+    requirePermission(auth,"finance.transaction.backdate");
+    const body=backdatedTxSchema.parse(req.body);
+    requireTransactionWrite(auth,body);
+    if(body.projectId)await authorizeProject?.(auth,body.projectId);
+    return service.createBackdatedTransaction({...body,createdByUserId:auth.userId} as Finance.BackdatedTransactionInput);
+  });
   app.post("/api/finance/transactions", async (req) => {
     const auth = await ctx.auth(req);
     requirePermission(auth, "finance.manage", "operations.finance.manage", "operations.payroll.manage");
+    rejectDateOverride(req.body);
     const body = txSchema.parse(req.body);
     requireTransactionWrite(auth, body);
     if (body.projectId) await authorizeProject?.(auth, body.projectId);
@@ -255,24 +267,27 @@ export function registerFinanceRoutes(
     if (!transaction) throw NotFound("transaction", req.params.id);
     if (transaction.category === "adjustment") throw BadRequest("корректировку остатка нельзя редактировать; сторнируйте её и создайте новую");
     requireTransactionWrite(auth, transaction);
+    if(transaction.backdated){requirePermission(auth,"finance.manage");requirePermission(auth,"finance.transaction.backdate");}
     if(transaction.estimateLineId) requirePermission(auth,"finance.manual_cost.reconcile");
     if (transaction.projectId) await authorizeProject?.(auth, transaction.projectId);
+    rejectDateOverride(req.body);
     if (req.body && typeof req.body === "object" && "projectId" in req.body) {
       requirePermission(auth, "finance.manage");
       const input = projectLinkSchema.parse(req.body);
       if (input.projectId) await authorizeProject?.(auth, input.projectId);
       return service.linkTransactionProject(transaction.id, input, auth.userId);
     }
-    return service.updateTransaction(req.params.id, txUpdateSchema.parse(req.body), auth.userId, auth.permissions.includes("finance.manual_cost.reconcile"));
+    return service.updateTransaction(req.params.id, txUpdateSchema.parse(req.body), auth.userId, auth.permissions.includes("finance.manual_cost.reconcile"),auth.permissions.includes("finance.manage")&&auth.permissions.includes("finance.transaction.backdate"));
   });
   app.post<{ Params: { id: string } }>("/api/finance/transactions/:id/void", async (req) => {
     const auth = await ctx.auth(req);
     const transaction = (await service.listTransactions({ includeVoided: true })).find(item => item.id === req.params.id);
     if (!transaction) throw NotFound("transaction", req.params.id);
     requireTransactionWrite(auth, transaction);
+    if(transaction.backdated){requirePermission(auth,"finance.manage");requirePermission(auth,"finance.transaction.backdate");}
     if(transaction.estimateLineId) requirePermission(auth,"finance.manual_cost.reconcile");
     if (transaction.projectId) await authorizeProject?.(auth, transaction.projectId);
-    return service.voidTransaction(req.params.id, auth.userId, auth.permissions.includes("finance.manual_cost.reconcile"));
+    return service.voidTransaction(req.params.id, auth.userId, auth.permissions.includes("finance.manual_cost.reconcile"),auth.permissions.includes("finance.manage")&&auth.permissions.includes("finance.transaction.backdate"));
   });
 
   // ── Aggregates ──

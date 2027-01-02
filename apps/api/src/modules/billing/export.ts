@@ -74,7 +74,7 @@ const COLUMNS = [
   "Откуда взято", "Куда возвращено", "Начало позиции", "Конец позиции",
   "Счёт ID", "Счёт", "Категория транзакции", "Исходная сумма", "Исходная валюта", "Курс к EUR", "Исправляет операцию ID",
   "Автор операции ID", "Автор операции", "Изменил операцию ID", "Изменил операцию", "Аннулировал операцию ID", "Аннулировал операцию",
-  "Создано", "Обновлено", "Аннулировано", "Финансы проекта учитываются (да/нет)", "Серия проекта ID",
+  "Дата операции", "Создано", "Обновлено", "Аннулировано", "Финансы проекта учитываются (да/нет)", "Серия проекта ID",
   "Плановый ручной расход, EUR", "Статус сверки ручного расхода", "Связанная строка ручного расхода ID",
 ] as const;
 
@@ -564,6 +564,7 @@ export async function createFullExportCsv(deps: ExportDeps, canViewProjectNotes:
         "Изменил операцию": transaction.updatedByUserId ? publicName(personById.get(transaction.updatedByUserId)) : null,
         "Аннулировал операцию ID": transaction.voidedByUserId,
         "Аннулировал операцию": transaction.voidedByUserId ? publicName(personById.get(transaction.voidedByUserId)) : null,
+        "Дата операции": transaction.effectiveAt??transaction.createdAt,
         "Создано": transaction.createdAt,
         "Обновлено": transaction.updatedAt,
         "Аннулировано": transaction.voidedAt,

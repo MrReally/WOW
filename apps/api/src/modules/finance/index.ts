@@ -14,9 +14,9 @@ export function createFinanceModule(
   validateReferences?: (input: Finance.CreateTransactionInput) => Promise<void>,
   authorizeProject?: (auth: AuthContext, projectId: string) => Promise<void>,
   validateCovered?: (projectId: string, transactions: Finance.TransactionDTO[], hiddenRefs: {source: string; source_ref_id: string | null}[]) => Promise<void>,
-  validateLockedSupplier?: (input: Finance.CreateTransactionInput) => Promise<void>, excludedSiteFinanceProjects?: (auth: AuthContext) => Promise<string[]>, excludedSiteTransportProjects?: (auth: AuthContext) => Promise<string[]>
+  validateLockedSupplier?: (input: Finance.CreateTransactionInput) => Promise<void>, excludedSiteFinanceProjects?: (auth: AuthContext) => Promise<string[]>, excludedSiteTransportProjects?: (auth: AuthContext) => Promise<string[]>,validateHistoricalPayee?:(input:Finance.CreateTransactionInput,amountEUR:number,excludeTransactionId?:string)=>Promise<void>
 ): SeverModule<Finance.FinanceService> {
-  const service = createFinanceService(db, bus, validateReferences, validateCovered, validateLockedSupplier);
+  const service = createFinanceService(db, bus, validateReferences, validateCovered, validateLockedSupplier,validateHistoricalPayee);
   return {
     name: "finance",
     migration: financeMigration,

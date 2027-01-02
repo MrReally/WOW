@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { Finance, Projects, People, Equipment } from "@sever/contracts";
+import { Finance, type Projects, type People, type Equipment } from "@sever/contracts";
 import { api } from "../../lib/api.ts";
 import { useSessionScope, retryUnlessDenied } from "../../app/privateQuery.ts";
 import { useSession } from "../../app/session.ts";
@@ -13,8 +13,7 @@ export function useFinanceJournal(rows: Finance.TransactionDTO[]) {
   const [includeVoided, setIncludeVoided] = useState(false);
   const [limit, setLimit] = useState(30);
   const filtered = useMemo(() => rows.filter(row => {
-    const day = new Date(row.createdAt);
-    const localDay = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+    const localDay = Finance.transactionEffectiveDate(row);
     return (includeVoided || !row.voidedAt) && (!accountId || row.accountId === accountId)
       && (!from || localDay >= from) && (!to || localDay <= to)
       && (!search || `${row.note ?? ""} ${row.amount} ${row.currency} ${row.category}`.toLowerCase().includes(search.toLowerCase()));
@@ -242,6 +241,12 @@ export function useCreateTransaction() {
     },
     onSuccess: () => { attempt.current = null; invalidate(qc); },
   });
+}
+
+export function useCreateBackdatedTransaction(){
+  const qc=useQueryClient();
+  const attempt=useRef<{fingerprint:string;requestKey:string}|null>(null);
+  return useMutation({mutationFn:(input:Omit<Finance.BackdatedTransactionInput,"requestKey"|"createdByUserId">)=>{const fingerprint=JSON.stringify(input);if(attempt.current?.fingerprint!==fingerprint)attempt.current={fingerprint,requestKey:crypto.randomUUID()};return api.post<Finance.TransactionDTO>("/api/backoffice/finance/transactions/backdated",{...input,requestKey:attempt.current.requestKey});},onSuccess:()=>{attempt.current=null;invalidate(qc);}});
 }
 
 export function useUpdateTransaction() {

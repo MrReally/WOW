@@ -56,6 +56,12 @@ ALTER TABLE finance.transactions ADD COLUMN IF NOT EXISTS voided_at timestamptz;
 ALTER TABLE finance.transactions ADD COLUMN IF NOT EXISTS replaces_transaction_id uuid REFERENCES finance.transactions(id);
 ALTER TABLE finance.transactions ADD COLUMN IF NOT EXISTS request_key uuid;
 ALTER TABLE finance.transactions ADD COLUMN IF NOT EXISTS adjustment_balance_after numeric(14,2);
+-- Explicit accounting time is distinct from immutable recording/audit time.
+ALTER TABLE finance.transactions ADD COLUMN IF NOT EXISTS effective_at timestamptz;
+ALTER TABLE finance.transactions ADD COLUMN IF NOT EXISTS date_override boolean NOT NULL DEFAULT false;
+ALTER TABLE finance.transactions ADD COLUMN IF NOT EXISTS effective_order_id uuid;
+CREATE INDEX IF NOT EXISTS finance_tx_effective_idx ON finance.transactions ((COALESCE(effective_at,created_at)),(COALESCE(effective_order_id,id)),created_at,id);
+CREATE INDEX IF NOT EXISTS finance_tx_account_effective_idx ON finance.transactions (account_id,(COALESCE(effective_at,created_at)),(COALESCE(effective_order_id,id)),created_at,id);
 CREATE TABLE IF NOT EXISTS finance.transaction_categories (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   name text NOT NULL,
@@ -76,6 +82,11 @@ INSERT INTO finance.transaction_categories (name,kind,semantic,seed_key) VALUES
  ON CONFLICT (seed_key) DO NOTHING;
 ALTER TABLE finance.transactions ADD COLUMN IF NOT EXISTS category_id uuid REFERENCES finance.transaction_categories(id);
 ALTER TABLE finance.transactions ADD COLUMN IF NOT EXISTS transfer_id uuid;
+DO $$ BEGIN
+ IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='finance.transactions'::regclass AND conname='finance_tx_effective_date_guard') THEN
+  ALTER TABLE finance.transactions ADD CONSTRAINT finance_tx_effective_date_guard CHECK ((NOT date_override OR (effective_at IS NOT NULL AND category<>'adjustment' AND transfer_id IS NULL)) AND (effective_order_id IS NULL OR effective_at IS NOT NULL));
+ END IF;
+END $$;
 CREATE INDEX IF NOT EXISTS tx_transfer_idx ON finance.transactions(transfer_id) WHERE transfer_id IS NOT NULL;
 UPDATE finance.transactions t SET category_id=c.id
 FROM finance.transaction_categories c

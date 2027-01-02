@@ -1,10 +1,11 @@
-import type { Equipment, Finance, People, Projects } from "@sever/contracts";
+import { Finance, type Equipment, type People, type Projects } from "@sever/contracts";
 
 type Cell = string | number | null | undefined;
 type Row = Record<string, Cell>;
 
 const COLUMNS = [
   "Transaction ID", "Status", "Transaction Date", "Created At", "Updated At", "Voided At",
+  "Backdated Entry", "Reconciliation Target", "Effective Reconciliation Delta",
   "Account ID", "Account", "Account Currency", "Income", "Expense", "Balance After Transaction",
   "Amount", "Currency", "FX Rate to EUR", "Amount EUR", "Transaction Type", "Category", "Category Code", "Note",
   "Project ID", "Project", "Client ID", "Client", "Contractor ID", "Contractor", "Employee ID", "Employee",
@@ -72,8 +73,9 @@ export async function createTransactionCashExportCsv(
   const balances = new Map<string, number>();
   const chronological = transactions
     .filter(transaction => transaction.category !== "rental_revenue")
-    .sort((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id));
+    .sort((left,right)=>Finance.transactionEffectiveAt(left).localeCompare(Finance.transactionEffectiveAt(right)) || (left.effectiveOrderId??left.id).localeCompare(right.effectiveOrderId??right.id) || left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id));
   const balanceAfter = new Map<string, number>();
+  const reconciliationDelta=new Map<string,number>();
   for (const transaction of chronological) {
     const before = balances.get(transaction.accountId) ?? 0;
     let after = before;
@@ -81,14 +83,15 @@ export async function createTransactionCashExportCsv(
       after = transaction.category === "adjustment" && transaction.adjustmentBalanceAfter != null
         ? transaction.adjustmentBalanceAfter
         : before + (transaction.kind === "income" ? transaction.amount : -transaction.amount);
+      if(transaction.category==="adjustment"&&transaction.adjustmentBalanceAfter!=null) reconciliationDelta.set(transaction.id,Math.round((after-before)*100)/100);
       balances.set(transaction.accountId, after);
     }
     balanceAfter.set(transaction.id, after);
   }
 
   const rows = chronological
-    .filter(transaction => transaction.createdAt.slice(0, 10) >= filter.from
-      && transaction.createdAt.slice(0, 10) <= filter.to)
+    .filter(transaction => Finance.transactionEffectiveDate(transaction) >= filter.from
+      && Finance.transactionEffectiveDate(transaction) <= filter.to)
     .map(transaction => {
       const project = transaction.projectId ? projectById.get(transaction.projectId) : undefined;
       const client = project ? clientById.get(project.clientId) : undefined;
@@ -107,8 +110,11 @@ export async function createTransactionCashExportCsv(
       return {
         "Transaction ID": transaction.id,
         Status: posted ? "Posted" : "Voided",
-        "Transaction Date": transaction.createdAt.slice(0, 10),
+        "Transaction Date": Finance.transactionEffectiveDate(transaction),
         "Created At": transaction.createdAt,
+        "Backdated Entry": transaction.backdated?"Yes":null,
+        "Reconciliation Target": transaction.adjustmentBalanceAfter,
+        "Effective Reconciliation Delta": reconciliationDelta.get(transaction.id),
         "Updated At": transaction.updatedAt,
         "Voided At": transaction.voidedAt,
         "Account ID": transaction.accountId,

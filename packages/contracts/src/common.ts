@@ -59,6 +59,7 @@ export type Permission =
   | "finance.view"
   | "finance.manage"
   | "finance.manual_cost.reconcile"
+  | "finance.transaction.backdate"
   | "finance.account.adjust"
   | "telegram.finance.transactions"
   | "operations.finance.view"
@@ -135,6 +136,7 @@ export const PERMISSIONS: PermissionMeta[] = [
   { key: "siteOrders.manage", group: "Планирование", label: "Повторять и закрывать заявки с сайта" },
   { key: "finance.view", group: "Финансы", label: "Видеть финансы" },
   { key: "finance.manage", group: "Финансы", label: "Транзакции, счета, курсы" },
+  { key: "finance.transaction.backdate", group: "Финансы", label: "Создавать и исправлять операции задним числом" },
   { key: "finance.manual_cost.reconcile", group: "Финансы", label: "Подтверждать фактические расходы по смете" },
   { key: "finance.account.adjust", group: "Финансы", label: "Корректировать остатки счетов" },
   { key: "telegram.finance.transactions", group: "Финансы", label: "Проводить транзакции через Telegram-бота" },

@@ -73,6 +73,29 @@ export function createModules(bus: EventBus = new EventBus()) {
     }
   };
   const excludedSiteFinanceProjects = (auth: AuthContext) => auth.permissions.includes("finance.view") ? Promise.resolve([]) : projects.service.siteConvertedProjectIds();
+  // Scoped current obligations for historical payroll/supplier attribution; no private contact metadata.
+  async function historicalPayees(projectId:string,labels=true,excludeTransactionId?:string):Promise<import("@sever/contracts").Finance.BackdatedPayeesDTO>{
+    const project=await projects.service.getProject(projectId);
+    if(!project||!project.financeTracked||project.status==="cancelled")throw BadRequest("Project does not have tracked financial obligations");
+    const [assignments,roles,items,transactions]=await Promise.all([projects.service.listAssignments(projectId),projects.service.listProjectRoles(projectId),projects.service.listContractorItems(projectId),finance.service.listTransactions({projectId,includeVoided:true})]);
+    const round=(v:number)=>Math.max(0,Math.round(v*100)/100);
+    const staff=await Promise.all(assignments.filter(a=>a.status==="added"||a.status==="accepted").map(async a=>{
+      const ledger=transactions.filter(t=>t.assignmentId===a.id&&t.kind==="expense");
+      const paid=ledger.length?ledger.filter(t=>!t.voidedAt&&t.id!==excludeTransactionId).reduce((sum,t)=>sum+t.amountEUR,0):a.paidEUR;
+      const person=labels?await people.service.getById(a.userId):null;
+      return {id:a.id,label:[person?.displayName??a.userId,roles.find(r=>r.id===a.roleId)?.title??a.roleNote].filter(Boolean).join(" · "),remainingEUR:round((a.rateEUR??0)-paid)};
+    }));
+    const payable=items.filter(i=>!i.sitePlanningOnly);
+    const contractorNames=labels?await equipment.service.listContractors():[];
+    const days=project.rentalDays??projectRentalDays(project.startsAt,project.endsAt);
+    const suppliers=[...new Set(payable.map(item=>item.contractorId))].map(id=>{
+      const ledger=transactions.filter(t=>t.contractorId===id&&t.kind==="expense");
+      const due=payable.filter(item=>item.contractorId===id).reduce((sum,item)=>sum+(ledger.length||!item.paidAt?item.costEUR*item.qty*(item.pricingMode==="per_day"?days:1):0),0);
+      const paid=ledger.filter(t=>!t.voidedAt&&t.id!==excludeTransactionId).reduce((sum,t)=>sum+t.amountEUR,0);
+      return {id,label:contractorNames.find(c=>c.id===id)?.name??id,remainingEUR:round(due-paid)};
+    });
+    return {assignments:staff.filter(a=>a.remainingEUR>0),contractors:suppliers.filter(a=>a.remainingEUR>0)};
+  }
   const finance = createFinanceModule(pool, bus, async (input) => {
     if (input.projectId && !await projects.service.getProject(input.projectId)) throw NotFound("project", input.projectId);
     if (input.unitId && !await equipment.service.getUnit(input.unitId)) throw NotFound("unit", input.unitId);
@@ -104,6 +127,10 @@ export function createModules(bus: EventBus = new EventBus()) {
   }, validateSupplier, excludedSiteFinanceProjects, async auth => {
     const [hidden, financeOnly] = await Promise.all([projects.service.hiddenSiteProjectIds(projectViewer(auth.userId, auth.permissions)), excludedSiteFinanceProjects(auth)]);
     return [...new Set([...hidden,...financeOnly])];
+  },async(input,amountEUR,excludeTransactionId)=>{
+    const payees=await historicalPayees(input.projectId!,false,excludeTransactionId);
+    const payee=(input.assignmentId?payees.assignments:payees.contractors).find(p=>p.id===(input.assignmentId??input.contractorId));
+    if(!payee||amountEUR>payee.remainingEUR+0.005)throw BadRequest("Historical payout exceeds the verified outstanding linked obligation");
   });
   bus.on("reservation.deleted", async (event) => {
     await finance.service.removeProjectEstimateLinesBySourceRef(event.reservationId);
@@ -1124,7 +1151,7 @@ export function createModules(bus: EventBus = new EventBus()) {
 
   const modules = [appSettings, people, equipment, contractors, projects, finance, venues, plans, notifications, catalog, supplies, operations, transport, audit, siteIntegration];
 
-  return { bus, appSettings, people, equipment, contractors, projects, finance, venues, plans, notifications, catalog, supplies, operations, transport, audit, siteIntegration, apex, apexFor, billing, modules, authorizeFinanceProject, excludedSiteFinanceProjects, handleTelegramCallback, startReminderScheduler, startProjectProblemScheduler, startClientFollowupScheduler, startInventoryScheduler, reconcileSettledProjects, completeProjectWhenSettled };
+  return { bus, appSettings, people, equipment, contractors, projects, finance, historicalPayees, venues, plans, notifications, catalog, supplies, operations, transport, audit, siteIntegration, apex, apexFor, billing, modules, authorizeFinanceProject, excludedSiteFinanceProjects, handleTelegramCallback, startReminderScheduler, startProjectProblemScheduler, startClientFollowupScheduler, startInventoryScheduler, reconcileSettledProjects, completeProjectWhenSettled };
 }
 
 export type Wiring = ReturnType<typeof createModules>;
@@ -1136,6 +1163,10 @@ export function registerAllRoutes(
 ): void {
   registerSiteProjectGuard(app, ctx, { projects: wiring.projects.service, plans: wiring.plans.service, operations: wiring.operations.service, equipment: wiring.equipment.service });
   for (const m of wiring.modules) m.registerRoutes(app, ctx);
+
+  app.get<{Params:{id:string}}>("/api/backoffice/finance/projects/:id/historical-payees",async req=>{
+    const auth=await ctx.auth(req);requirePermission(auth,"finance.manage");requirePermission(auth,"finance.transaction.backdate");await wiring.authorizeFinanceProject(auth,req.params.id);return wiring.historicalPayees(req.params.id);
+  });
 
   // Manual project completion is coordinated here, rather than in Projects:
   // the composition root is the only place allowed to combine public services
